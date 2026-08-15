@@ -1,0 +1,16 @@
+{
+  "name": "@agc/pocketbase",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Esquema y migraciones de PocketBase para agc",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "migrate": "node --env-file=../.env.local src/cli.js migrate",
+    "status": "node --env-file=../.env.local src/cli.js status",
+    "backup": "node --env-file=../.env.local src/cli.js backup",
+    "rollback": "node --env-file=../.env.local src/cli.js rollback"
+  }
+}

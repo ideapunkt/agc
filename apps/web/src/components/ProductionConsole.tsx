@@ -1,0 +1,195 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
+import type { ProductionProgress } from '@agc/shared'
+
+type Payload = {
+  status: string
+  stage: string
+  review_gate: string
+  slug: string
+  progress: ProductionProgress
+}
+
+const ACTIVE = new Set(['queued', 'fetch', 'script', 'assets', 'tts', 'render'])
+
+export function ProductionConsole({
+  videoId,
+  status,
+  initialProgress,
+}: {
+  videoId: string
+  status: string
+  initialProgress?: ProductionProgress | null
+}) {
+  const router = useRouter()
+  const [payload, setPayload] = useState<Payload>({
+    status,
+    stage: status,
+    review_gate: '',
+    slug: '',
+    progress: initialProgress || {
+      phase: status,
+      percent: 0,
+      etaSec: status === 'tts' || status === 'render' ? 1200 : 40,
+      startedAt: new Date(0).toISOString(),
+      updatedAt: new Date(0).toISOString(),
+      message: 'Procesando',
+      lines: [],
+    },
+  })
+  const [now, setNow] = useState<number | null>(null)
+  const [pulse, setPulse] = useState(0)
+  const scroller = useRef<HTMLDivElement>(null)
+  const prevStatus = useRef(status)
+
+  const running = ACTIVE.has(payload.status)
+
+  useEffect(() => {
+    const tick = () => {
+      setNow(Date.now())
+      setPulse((n) => n + 1)
+    }
+    tick()
+    const id = window.setInterval(tick, 400)
+    return () => window.clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    if (!running) return
+    let cancelled = false
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/videos/${videoId}/progress`, { cache: 'no-store' })
+        if (!res.ok || cancelled) return
+        const data = (await res.json()) as Payload
+        setPayload(data)
+        if (!ACTIVE.has(data.status) && prevStatus.current !== data.status) {
+          prevStatus.current = data.status
+          router.refresh()
+        }
+      } catch {
+        /* keep last frame */
+      }
+    }
+    void poll()
+    const id = window.setInterval(poll, 2500)
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+  }, [running, router, videoId])
+
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+  }, [payload.progress.lines, pulse])
+
+  if (!running && payload.status !== 'tts' && payload.status !== 'render') {
+    if (!ACTIVE.has(status)) return null
+  }
+
+  const snapshot = Date.parse(payload.progress.updatedAt || payload.progress.startedAt)
+  const clockNow = now ?? (Number.isFinite(snapshot) ? snapshot : 0)
+  const eta = liveEta(payload.progress, clockNow)
+  const elapsed = elapsedLabel(payload.progress.startedAt, clockNow)
+  const spinner = now == null ? '·' : '|/-\\'[pulse % 4]
+  const liveLine = heartbeat(payload.progress, now == null ? 0 : pulse)
+
+  return (
+    <section className="mt-8 overflow-hidden border border-line bg-[#0a0a0a]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
+            {payload.progress.phase || payload.status} · en curso
+          </p>
+          <p className="mt-1 text-sm">{payload.progress.message}</p>
+        </div>
+        <div className="text-right font-mono text-xs text-muted">
+          <p>ETA {formatEta(eta)}</p>
+          <p>elapsed {elapsed}</p>
+        </div>
+      </div>
+      <div className="h-1.5 bg-bg">
+        <div
+          className="h-full bg-primary transition-[width] duration-700"
+          style={{ width: `${Math.max(3, payload.progress.percent)}%` }}
+        />
+      </div>
+      <div
+        ref={scroller}
+        className="max-h-56 overflow-auto px-4 py-3 font-mono text-[12px] leading-5 text-[#b7f7c5]"
+      >
+        {payload.progress.lines.length === 0 ? (
+          <p className="text-muted">esperando worker…</p>
+        ) : (
+          payload.progress.lines.map((line, i) => (
+            <p key={`${line.t}-${i}`}>
+              <span className="text-[#5c7a63]">{clock(line.t)} </span>
+              {line.text}
+            </p>
+          ))
+        )}
+        <p>
+          <span className="text-[#5c7a63]">
+            {clock(now == null ? payload.progress.updatedAt : new Date(now).toISOString())}{' '}
+          </span>
+          {spinner} {liveLine}
+          <span className="ml-0.5 inline-block w-1.5 animate-pulse bg-[#b7f7c5]">&nbsp;</span>
+        </p>
+      </div>
+      <p className="border-t border-line px-4 py-2 font-mono text-[11px] text-muted">
+        Voz + render suele tardar 5–12 min. El log se mueve mientras encodea; no recargues.
+      </p>
+    </section>
+  )
+}
+
+function liveEta(progress: ProductionProgress, now: number) {
+  if (progress.etaSec == null) return null
+  const age = Math.max(0, (now - Date.parse(progress.updatedAt || progress.startedAt)) / 1000)
+  return Math.max(0, Math.round(progress.etaSec - age))
+}
+
+function formatEta(sec: number | null) {
+  if (sec == null) return '—'
+  if (sec <= 5) return '< 10 s'
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  if (m <= 0) return `${s}s`
+  return `${m} min ${String(s).padStart(2, '0')}s`
+}
+
+function elapsedLabel(startedAt: string, now: number) {
+  const start = Date.parse(startedAt)
+  if (!Number.isFinite(start) || start <= 0) return '0:00'
+  const sec = Math.max(0, Math.round((now - start) / 1000))
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function clock(iso: string) {
+  const match = String(iso || '').match(/T(\d{2}:\d{2}:\d{2})/)
+  return match?.[1] ?? '--:--:--'
+}
+
+function heartbeat(progress: ProductionProgress, pulse: number) {
+  const phase = progress.phase || ''
+  if (phase === 'tts') {
+    return ['elevenlabs streaming pcm…', 'alinea timestamps…', 'escribe scene-n.mp3…'][pulse % 3]
+  }
+  if (phase === 'render') {
+    return [
+      `chrome-headless frame ${progress.percent}%`,
+      'h264 ultrafast · concurrency 1',
+      'compositor still encoding…',
+    ][pulse % 3]
+  }
+  if (phase === 'assets') return 'descarga clip stock…'
+  if (phase === 'script') return 'openrouter json…'
+  if (phase === 'fetch') return 'readability + jina…'
+  return 'worker tick'
+}

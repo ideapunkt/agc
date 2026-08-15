@@ -1,0 +1,295 @@
+import { access, readFile, rm, writeFile } from 'node:fs/promises'
+import { basename, extname, join } from 'node:path'
+import type PocketBase from 'pocketbase'
+import {
+  DEFAULT_IMAGE_MODEL_KEY,
+  DEFAULT_VIDEO_MODEL_KEY,
+  isKenBurnsVideoModel,
+  videoDraftSchema,
+  type ProductionProgress,
+  type VideoDraft,
+} from '@agc/shared'
+import { writeScript } from './script.js'
+import { persistSceneImage, resolveSceneImage, restoreSceneImage } from './images.js'
+import { generateVideo } from './openrouter.js'
+import {
+  createLogger,
+  ledger,
+  pauseReview,
+  prepareWorkDir,
+  resolveBrand,
+  type JobRow,
+  type ProduceResult,
+} from './common.js'
+import { voiceAndRender } from './voice-render.js'
+
+/** prompt → guión → imágenes IA → (opcional video IA) → voz + música → render. */
+export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<ProduceResult> {
+  const videoId = String(job.video || '')
+  if (!videoId) throw new Error('Job sin video asociado')
+  const video = await pb.collection('videos').getOne(videoId)
+  const payload = (job.payload ?? {}) as {
+    prompt?: string
+    orientation?: 'horizontal' | 'vertical'
+    language?: string
+    voice?: string
+    logo_key?: string
+    music_id?: string
+    image_model?: string
+    video_model?: string
+    mode?: 'auto' | 'guided'
+    resume_from?: 'start' | 'images' | 'tts'
+  }
+  const prompt = String(payload.prompt || video.prompt || '').trim()
+  if (!prompt) throw new Error('Este proyecto no tiene prompt')
+  const orientation = (payload.orientation || video.orientation) as 'horizontal' | 'vertical'
+  const language = String(payload.language || video.language || 'es')
+  const voice = String(payload.voice || video.voice_id || '')
+  const logoKey = String(payload.logo_key || video.logo_key || '').trim().toLowerCase()
+  const musicId = String(payload.music_id || video.music_id || 'cinematic')
+  const imageModel = String(
+    payload.image_model || video.image_model || process.env.OPENROUTER_IMAGE_MODEL || DEFAULT_IMAGE_MODEL_KEY,
+  )
+  const videoModel = String(
+    payload.video_model || video.video_model || process.env.OPENROUTER_VIDEO_MODEL || DEFAULT_VIDEO_MODEL_KEY,
+  )
+  const mode = (payload.mode || video.mode || 'auto') as 'auto' | 'guided'
+  const resumeFrom = payload.resume_from || 'start'
+  const userId = String(video.user)
+  const accountId = String(video.account || video.user)
+  const useKenBurns = isKenBurnsVideoModel(videoModel)
+
+  const { workDir, publicDir } = await prepareWorkDir(videoId)
+  const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)
+  const { log } = logger
+
+  try {
+    const { brandName, logoSrc } = await resolveBrand(pb, video, logoKey, publicDir)
+
+    let draft: VideoDraft
+
+    if (resumeFrom !== 'start' && video.draft) {
+      draft = videoDraftSchema.parse(video.draft)
+    } else {
+      await log({
+        status: 'script',
+        phase: 'script',
+        percent: 8,
+        etaSec: 30,
+        message: 'Escribiendo guión y prompts de imagen',
+        line: `openrouter · guión ia · ${prompt.slice(0, 72)}`,
+      })
+      const script = await writeScript({ prompt, language, visuals: 'ai' })
+      draft = {
+        title: script.title,
+        summary: script.summary,
+        sourceTitle: '',
+        sourceExcerpt: '',
+        prompt,
+        language,
+        musicId,
+        scenes: script.scenes.map((s) => ({
+          narration: s.narration,
+          visualQuery: s.visualQuery,
+          onScreenTitle: s.onScreenTitle || '',
+          imagePrompt: s.imagePrompt || s.visualQuery,
+        })),
+      }
+      await pb.collection('videos').update(videoId, {
+        summary: draft.summary.slice(0, 4000),
+        source_title: draft.title.slice(0, 300),
+        draft,
+        image_model: imageModel,
+        video_model: videoModel,
+      })
+      await log({
+        phase: 'script',
+        percent: 16,
+        etaSec: 8,
+        message: 'Guión listo',
+        line: `guión ${draft.scenes.length} escenas · image=${imageModel} · video=${videoModel}`,
+      })
+      await ledger(pb, userId, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
+
+      if (mode === 'guided') {
+        await pauseReview(pb, job.id, videoId, 'script')
+        return { paused: true, gate: 'script' }
+      }
+    }
+
+    if (resumeFrom !== 'tts') {
+      const total = draft.scenes.length
+      await log({
+        status: 'images',
+        phase: 'images',
+        percent: 20,
+        etaSec: total * 18,
+        message: 'Generando imágenes de escena',
+        line: `image_gen · ${total} escenas · ${imageModel}`,
+      })
+      for (let i = 0; i < total; i++) {
+        const scene = draft.scenes[i]!
+        if (scene.imageUploadId) continue
+        const image = await resolveSceneImage({
+          imagePrompt: scene.imagePrompt || '',
+          visualQuery: scene.visualQuery,
+          title: scene.onScreenTitle || draft.title,
+          orientation,
+          destDir: publicDir,
+          stem: `scene-${i}`,
+          model: imageModel,
+        })
+        scene.imagePath = image.file
+        if (image.source === 'ai') {
+          await ledger(pb, userId, videoId, 'image_gen', 1, { scene: i, model: imageModel })
+        }
+        const uploadId = await persistSceneImage(pb, {
+          userId,
+          accountId,
+          videoId,
+          publicDir,
+          file: image.file,
+          label: scene.onScreenTitle || `escena ${i + 1}`,
+          sortOrder: i,
+        })
+        if (uploadId) {
+          scene.imageUploadId = uploadId
+          scene.imageUrl = `/api/uploads/${uploadId}/file`
+        }
+        await log({
+          phase: 'images',
+          percent: 20 + Math.round(((i + 1) / total) * 14),
+          etaSec: (total - i - 1) * 18,
+          message: `Imagen ${i + 1}/${total}`,
+          line: `image ${i + 1}/${total} · ${image.source} · ${image.file}`,
+        })
+      }
+      await pb.collection('videos').update(videoId, { draft })
+
+      if (mode === 'guided' && resumeFrom === 'images') {
+        await pauseReview(pb, job.id, videoId, 'scene_images')
+        return { paused: true, gate: 'scene_images' }
+      }
+    }
+
+    for (let i = 0; i < draft.scenes.length; i++) {
+      const scene = draft.scenes[i]!
+      if (scene.imagePath && (await exists(join(publicDir, scene.imagePath)))) continue
+      if (scene.imageUploadId) {
+        const restored = await restoreSceneImage(pb, scene.imageUploadId, publicDir, `scene-${i}`)
+        if (restored) {
+          scene.imagePath = restored
+          continue
+        }
+      }
+      const image = await resolveSceneImage({
+        imagePrompt: scene.imagePrompt || '',
+        visualQuery: scene.visualQuery,
+        title: scene.onScreenTitle || draft.title,
+        orientation,
+        destDir: publicDir,
+        stem: `scene-${i}`,
+        model: imageModel,
+      })
+      scene.imagePath = image.file
+    }
+    await pb.collection('videos').update(videoId, { draft })
+
+    if (!useKenBurns) {
+      const total = draft.scenes.length
+      await log({
+        status: 'ai_clips',
+        phase: 'ai_clips',
+        percent: 36,
+        etaSec: total * 90,
+        message: 'Generando clips de video IA',
+        line: `video_gen · ${videoModel} · ${total} escenas`,
+      })
+      for (let i = 0; i < total; i++) {
+        const scene = draft.scenes[i]!
+        if (scene.clipPath && (await exists(join(publicDir, scene.clipPath)))) continue
+        const imageFile = scene.imagePath
+        if (!imageFile) continue
+        const imageAbs = join(publicDir, imageFile)
+        const mime =
+          extname(imageFile).toLowerCase() === '.png'
+            ? 'image/png'
+            : extname(imageFile).toLowerCase() === '.webp'
+              ? 'image/webp'
+              : 'image/jpeg'
+        const dataUrl = `data:${mime};base64,${(await readFile(imageAbs)).toString('base64')}`
+        const clip = await generateVideo({
+          model: videoModel,
+          prompt: scene.imagePrompt || scene.visualQuery || scene.narration,
+          orientation,
+          firstFrameDataUrl: dataUrl,
+          durationSec: 5,
+        })
+        if (clip) {
+          const dest = join(publicDir, `clip-${i}.mp4`)
+          await writeFile(dest, clip.bytes)
+          scene.clipPath = basename(dest)
+          await ledger(pb, userId, videoId, 'video_gen', 1, { scene: i, model: videoModel })
+          await log({
+            phase: 'ai_clips',
+            percent: 36 + Math.round(((i + 1) / total) * 12),
+            message: `Clip ${i + 1}/${total}`,
+            line: `video ${i + 1}/${total} · ${videoModel}`,
+          })
+        } else {
+          await log({
+            phase: 'ai_clips',
+            percent: 36 + Math.round(((i + 1) / total) * 12),
+            message: `Clip ${i + 1}/${total} · fallback Ken Burns`,
+            line: `video ${i + 1}/${total} omitido · usa imagen`,
+          })
+        }
+      }
+      await pb.collection('videos').update(videoId, { draft })
+    }
+
+    await voiceAndRender({
+      pb,
+      logger,
+      videoId,
+      userId,
+      slug: String(video.slug),
+      kind: 'ai_video',
+      workDir,
+      publicDir,
+      orientation,
+      language,
+      voice,
+      brandName,
+      logoSrc,
+      musicId: draft.musicId || musicId,
+      title: draft.title,
+      summary: draft.summary,
+      sourceDomain: '',
+      prompt,
+      scenes: draft.scenes.map((scene) => ({
+        narration: scene.narration,
+        onScreenTitle: scene.onScreenTitle,
+        visualQuery: scene.visualQuery,
+        resolveMedia: async () => {
+          if (scene.clipPath && (await exists(join(publicDir, scene.clipPath)))) {
+            return { videoSrc: scene.clipPath, imageSrc: scene.imagePath }
+          }
+          return { imageSrc: scene.imagePath }
+        },
+      })),
+    })
+    return { paused: false }
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+async function exists(path: string) {
+  try {
+    await access(path)
+    return true
+  } catch {
+    return false
+  }
+}

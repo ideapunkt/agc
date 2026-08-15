@@ -1,0 +1,449 @@
+'use client'
+
+import { useState } from 'react'
+
+export type HubOption = { key: string; label: string; note?: string }
+export type HubLogo = { id: string; key: string; label: string }
+
+export type HubCatalog = {
+  logos: HubLogo[]
+  voices: HubOption[]
+  defaultVoice: string
+  music: HubOption[]
+  defaultMusic: string
+  imageModels: HubOption[]
+  defaultImageModel: string
+  videoModels: HubOption[]
+  defaultVideoModel: string
+  formats: HubOption[]
+  copyVoices: HubOption[]
+}
+
+const TABS = [
+  { id: 'stock', label: 'Video con stock', note: 'prompt → clips reales' },
+  { id: 'ai', label: 'Video con IA', note: 'prompt → imágenes generadas' },
+  { id: 'real_estate', label: 'Real estate', note: 'fotos + ficha → recorrido' },
+  { id: 'social', label: 'Post para redes', note: 'placa o carrusel' },
+] as const
+
+type TabId = (typeof TABS)[number]['id']
+
+const fieldClass = 'mt-2 w-full border border-line bg-bg px-3 py-2'
+const labelClass = 'font-mono text-xs text-muted'
+const submitClass = 'bg-primary px-5 py-3 text-sm font-semibold text-white'
+
+export function CreateProjectHub({ catalog }: { catalog: HubCatalog }) {
+  const [tab, setTab] = useState<TabId>('stock')
+
+  return (
+    <section className="mt-10 border border-line bg-surface p-6">
+      <h2 className="text-xl font-semibold">Nuevo proyecto</h2>
+      <p className="mt-2 max-w-2xl text-sm text-muted">
+        Auto genera de punta a punta. Guiado se detiene en cada etapa (guión, clips, fotos, copy,
+        placas) para que revises antes de gastar voz y render. El logo y la música son por proyecto.
+      </p>
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        {TABS.map((item) => {
+          const active = item.id === tab
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`border px-3 py-2 text-left font-mono text-xs ${
+                active
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-line text-muted hover:border-muted'
+              }`}
+            >
+              {item.label}
+              <span className="mt-0.5 block text-[10px] opacity-70">{item.note}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="mt-6">
+        {tab === 'stock' ? <StockForm catalog={catalog} /> : null}
+        {tab === 'ai' ? <AiForm catalog={catalog} /> : null}
+        {tab === 'real_estate' ? <RealEstateForm catalog={catalog} /> : null}
+        {tab === 'social' ? <SocialForm catalog={catalog} /> : null}
+      </div>
+    </section>
+  )
+}
+
+function ModeField({ defaultValue = 'guided' }: { defaultValue?: string }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>Modo</span>
+      <select name="mode" defaultValue={defaultValue} className={fieldClass}>
+        <option value="guided">Guiado (revisar etapas)</option>
+        <option value="auto">Auto (sin pausas)</option>
+      </select>
+    </label>
+  )
+}
+
+function OrientationField({ defaultValue = 'vertical' }: { defaultValue?: string }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>Formato</span>
+      <select name="orientation" defaultValue={defaultValue} className={fieldClass}>
+        <option value="vertical">Vertical 9:16</option>
+        <option value="horizontal">Horizontal 16:9</option>
+      </select>
+    </label>
+  )
+}
+
+function LanguageField() {
+  return (
+    <label className="block">
+      <span className={labelClass}>Idioma</span>
+      <select name="language" defaultValue="es" className={fieldClass}>
+        <option value="es">Español</option>
+        <option value="en">English</option>
+        <option value="pt">Português</option>
+      </select>
+    </label>
+  )
+}
+
+function VoiceField({ catalog }: { catalog: HubCatalog }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>Voz</span>
+      <select name="voice" defaultValue={catalog.defaultVoice} className={fieldClass}>
+        {catalog.voices.map((voice) => (
+          <option key={voice.key} value={voice.key}>
+            {voice.label}
+            {voice.note ? ` · ${voice.note}` : ''}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function MusicField({ catalog, defaultKey }: { catalog: HubCatalog; defaultKey?: string }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>Música de fondo</span>
+      <select
+        name="music"
+        defaultValue={defaultKey || catalog.defaultMusic}
+        className={fieldClass}
+      >
+        {catalog.music.map((track) => (
+          <option key={track.key} value={track.key}>
+            {track.label}
+            {track.note ? ` · ${track.note}` : ''}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function LogoField({ catalog }: { catalog: HubCatalog }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>Logo de este proyecto</span>
+      <select name="logo" defaultValue="" className={fieldClass}>
+        <option value="">Sin logo</option>
+        {catalog.logos.map((logo) => (
+          <option key={logo.id} value={logo.key}>
+            {logo.key} — {logo.label}
+          </option>
+        ))}
+      </select>
+      {catalog.logos.length === 0 ? (
+        <span className="mt-1 block text-xs text-muted">Subí logos en el catálogo de arriba.</span>
+      ) : null}
+    </label>
+  )
+}
+
+function StockForm({ catalog }: { catalog: HubCatalog }) {
+  return (
+    <form action="/api/videos/create" method="post" className="space-y-5">
+      <label className="block">
+        <span className={labelClass}>Qué querés contar</span>
+        <textarea
+          name="prompt"
+          required
+          minLength={12}
+          rows={4}
+          placeholder="Video para promocionar el servicio de mudanzas locales: rápido, precio fijo y seguro incluido."
+          className={`${fieldClass} leading-relaxed`}
+        />
+        <span className="mt-1 block text-xs text-muted">
+          El guión sale del prompt y los clips vienen de Pexels/Pixabay.
+        </span>
+      </label>
+
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ModeField />
+        <OrientationField />
+        <LanguageField />
+        <VoiceField catalog={catalog} />
+        <MusicField catalog={catalog} />
+        <LogoField catalog={catalog} />
+      </div>
+
+      <button type="submit" className={submitClass}>
+        Generar video con stock
+      </button>
+    </form>
+  )
+}
+
+function AiForm({ catalog }: { catalog: HubCatalog }) {
+  return (
+    <form action="/api/videos/create-ai" method="post" className="space-y-5">
+      <label className="block">
+        <span className={labelClass}>Qué querés contar</span>
+        <textarea
+          name="prompt"
+          required
+          minLength={12}
+          rows={4}
+          placeholder="Video sobre cómo funciona nuestro café de especialidad, del grano al taller de barismo."
+          className={`${fieldClass} leading-relaxed`}
+        />
+        <span className="mt-1 block text-xs text-muted">
+          Elegí modelo de imagen y de video (OpenRouter). Con Ken Burns solo se anima la imagen; con
+          Veo/Sora/etc. se intenta clip por escena.
+        </span>
+      </label>
+
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ModeField />
+        <OrientationField />
+        <LanguageField />
+        <VoiceField catalog={catalog} />
+        <MusicField catalog={catalog} defaultKey="cinematic" />
+        <LogoField catalog={catalog} />
+        <label className="block">
+          <span className={labelClass}>Modelo de imagen</span>
+          <select
+            name="image_model"
+            defaultValue={catalog.defaultImageModel}
+            className={fieldClass}
+          >
+            {catalog.imageModels.map((model) => (
+              <option key={model.key} value={model.key}>
+                {model.label}
+                {model.note ? ` · ${model.note}` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block sm:col-span-2">
+          <span className={labelClass}>Modelo de video</span>
+          <select
+            name="video_model"
+            defaultValue={catalog.defaultVideoModel}
+            className={fieldClass}
+          >
+            {catalog.videoModels.map((model) => (
+              <option key={model.key} value={model.key}>
+                {model.label}
+                {model.note ? ` · ${model.note}` : ''}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs text-muted">
+            Ken Burns anima la imagen en Remotion (barato). Los otros generan clip image→video en
+            OpenRouter; si fallan, caen a Ken Burns.
+          </span>
+        </label>
+      </div>
+
+      <button type="submit" className={submitClass}>
+        Generar video con IA
+      </button>
+    </form>
+  )
+}
+
+function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
+  return (
+    <form
+      action="/api/videos/create-real-estate"
+      method="post"
+      encType="multipart/form-data"
+      className="space-y-5"
+    >
+      <div className="grid gap-5 sm:grid-cols-2">
+        <label className="block">
+          <span className={labelClass}>Título de la propiedad</span>
+          <input name="title" required maxLength={200} className={fieldClass} />
+        </label>
+        <label className="block">
+          <span className={labelClass}>Ubicación</span>
+          <input name="location" required maxLength={200} className={fieldClass} />
+        </label>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="block">
+          <span className={labelClass}>Precio</span>
+          <input name="price" maxLength={80} placeholder="$4,200,000" className={fieldClass} />
+        </label>
+        <label className="block">
+          <span className={labelClass}>Recámaras</span>
+          <input name="bedrooms" maxLength={20} className={fieldClass} />
+        </label>
+        <label className="block">
+          <span className={labelClass}>Baños</span>
+          <input name="bathrooms" maxLength={20} className={fieldClass} />
+        </label>
+        <label className="block">
+          <span className={labelClass}>Superficie</span>
+          <input name="area" maxLength={40} placeholder="180 m²" className={fieldClass} />
+        </label>
+      </div>
+
+      <label className="block">
+        <span className={labelClass}>Amenidades</span>
+        <input
+          name="amenities"
+          maxLength={2000}
+          placeholder="Alberca, roof garden, seguridad 24/7"
+          className={fieldClass}
+        />
+      </label>
+
+      <label className="block">
+        <span className={labelClass}>Notas del asesor</span>
+        <textarea name="notes" rows={3} maxLength={4000} className={`${fieldClass} leading-relaxed`} />
+      </label>
+
+      <label className="block">
+        <span className={labelClass}>Fotos de la propiedad</span>
+        <input
+          type="file"
+          name="files"
+          multiple
+          required
+          accept="image/jpeg,image/png,image/webp"
+          className={`${fieldClass} font-mono text-xs`}
+        />
+        <span className="mt-1 block text-xs text-muted">
+          Hasta 40 fotos. La visión del modelo las etiqueta y las ordena como recorrido; podés
+          reordenarlas en la revisión.
+        </span>
+      </label>
+
+      <fieldset className="border border-line p-4">
+        <legend className={labelClass}>Voces de copy a generar</legend>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {catalog.copyVoices.map((preset, index) => (
+            <label key={preset.key} className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="copyVoices[]"
+                value={preset.key}
+                defaultChecked={index < 3}
+                className="mt-1"
+              />
+              <span>
+                {preset.label}
+                {preset.note ? <span className="block text-xs text-muted">{preset.note}</span> : null}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ModeField />
+        <OrientationField />
+        <LanguageField />
+        <VoiceField catalog={catalog} />
+        <MusicField catalog={catalog} defaultKey="real_estate" />
+        <LogoField catalog={catalog} />
+      </div>
+
+      <button type="submit" className={submitClass}>
+        Generar recorrido de la propiedad
+      </button>
+    </form>
+  )
+}
+
+function SocialForm({ catalog }: { catalog: HubCatalog }) {
+  return (
+    <form
+      action="/api/videos/create-social"
+      method="post"
+      encType="multipart/form-data"
+      className="space-y-5"
+    >
+      <label className="block">
+        <span className={labelClass}>Qué querés postear</span>
+        <textarea
+          name="prompt"
+          required
+          minLength={8}
+          rows={4}
+          placeholder="Carrusel con tres errores al vender una casa y qué hacer en cada caso."
+          className={`${fieldClass} leading-relaxed`}
+        />
+      </label>
+
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="block">
+          <span className={labelClass}>Red y tamaño</span>
+          <select name="format" defaultValue="instagram_feed" className={fieldClass}>
+            {catalog.formats.map((format) => (
+              <option key={format.key} value={format.key}>
+                {format.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelClass}>Tipo</span>
+          <select name="postType" defaultValue="single" className={fieldClass}>
+            <option value="single">Placa única</option>
+            <option value="carousel">Carrusel</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelClass}>Estilo de carrusel</span>
+          <input
+            name="carouselKind"
+            maxLength={40}
+            placeholder="tips, antes y después, checklist"
+            className={fieldClass}
+          />
+        </label>
+        <ModeField />
+        <LanguageField />
+        <LogoField catalog={catalog} />
+      </div>
+
+      <label className="block">
+        <span className={labelClass}>Imágenes propias (opcional)</span>
+        <input
+          type="file"
+          name="files"
+          multiple
+          accept="image/jpeg,image/png,image/webp"
+          className={`${fieldClass} font-mono text-xs`}
+        />
+        <span className="mt-1 block text-xs text-muted">
+          Una por placa, en orden. Sin imágenes, el fondo se genera con IA o cae a foto de stock.
+        </span>
+      </label>
+
+      <button type="submit" className={submitClass}>
+        Generar post
+      </button>
+    </form>
+  )
+}

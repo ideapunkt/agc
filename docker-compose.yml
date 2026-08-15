@@ -1,0 +1,86 @@
+name: agc
+
+services:
+  pocketbase:
+    build:
+      context: ./pocketbase
+      dockerfile: Dockerfile
+      args:
+        PB_VERSION: ${POCKETBASE_VERSION:-0.28.4}
+    restart: unless-stopped
+    ports:
+      - '8090:8090'
+    environment:
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:-admin@localhost}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:-changeme-admin-password}
+    volumes:
+      - ./pocketbase/pb_data:/pb/pb_data
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://127.0.0.1:8090/api/health']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    environment:
+      POCKETBASE_URL: http://pocketbase:8090
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      MCP_URL: ${MCP_URL:-http://localhost:3333}
+      PORT: '3000'
+      HOSTNAME: 0.0.0.0
+    ports:
+      - '3000:3000'
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+
+  mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    environment:
+      POCKETBASE_URL: http://pocketbase:8090
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      PORT: '3333'
+    ports:
+      - '3333:3333'
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    environment:
+      POCKETBASE_URL: http://pocketbase:8090
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      WORKER_CONCURRENCY: '1'
+      PORT: '3001'
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    volumes:
+      - worker_tmp:/tmp/agc-work
+    stop_grace_period: 180s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 4g
+
+volumes:
+  worker_tmp:

@@ -1,0 +1,113 @@
+import type PocketBase from 'pocketbase'
+import {
+  reviewGateSchema,
+  updateVideoDraft,
+  type ReviewGate,
+  type SocialFormat,
+} from '@agc/shared'
+
+export function gateFromValue(value: FormDataEntryValue | null | undefined): ReviewGate {
+  const parsed = reviewGateSchema.safeParse(String(value ?? 'script'))
+  return parsed.success ? parsed.data : 'script'
+}
+
+function text(form: FormData, key: string, fallback = '') {
+  const value = form.get(key)
+  return value === null ? fallback : String(value).trim()
+}
+
+/** Escenas de guión/clips/imágenes: mismos campos, distintos gates. */
+export function sceneDraftFromForm(form: FormData) {
+  const sceneCount = Number(form.get('scene_count') || 0)
+  const scenes = []
+  for (let i = 0; i < sceneCount; i++) {
+    scenes.push({
+      narration: text(form, `scene_${i}_narration`),
+      visualQuery: text(form, `scene_${i}_visualQuery`),
+      onScreenTitle: text(form, `scene_${i}_onScreenTitle`),
+      ...(form.has(`scene_${i}_imagePrompt`)
+        ? { imagePrompt: text(form, `scene_${i}_imagePrompt`) }
+        : {}),
+      ...(text(form, `scene_${i}_imagePath`)
+        ? { imagePath: text(form, `scene_${i}_imagePath`) }
+        : {}),
+      ...(text(form, `scene_${i}_imageUploadId`)
+        ? { imageUploadId: text(form, `scene_${i}_imageUploadId`) }
+        : {}),
+      ...(text(form, `scene_${i}_imageUrl`)
+        ? { imageUrl: text(form, `scene_${i}_imageUrl`) }
+        : {}),
+    })
+  }
+  return {
+    title: text(form, 'title'),
+    summary: text(form, 'summary'),
+    sourceTitle: text(form, 'sourceTitle'),
+    sourceExcerpt: text(form, 'sourceExcerpt'),
+    sourceUrl: text(form, 'sourceUrl') || undefined,
+    prompt: text(form, 'prompt') || undefined,
+    language: text(form, 'language', 'es') || 'es',
+    musicId: text(form, 'musicId') || undefined,
+    scenes,
+  }
+}
+
+export function photosFromForm(form: FormData) {
+  const count = Number(form.get('photo_count') || 0)
+  const photos: { uploadId: string; label: string; order: number }[] = []
+  for (let i = 0; i < count; i++) {
+    const uploadId = text(form, `photo_${i}_uploadId`)
+    if (!uploadId) continue
+    photos.push({
+      uploadId,
+      label: text(form, `photo_${i}_label`),
+      order: Number(form.get(`photo_${i}_order`) ?? i),
+    })
+  }
+  return photos
+}
+
+export function socialDraftFromForm(form: FormData) {
+  const count = Number(form.get('slide_count') || 0)
+  const slides = []
+  for (let i = 0; i < count; i++) {
+    const headline = text(form, `slide_${i}_headline`)
+    if (!headline) continue
+    slides.push({
+      headline,
+      body: text(form, `slide_${i}_body`),
+      imagePrompt: text(form, `slide_${i}_imagePrompt`) || undefined,
+      uploadId: text(form, `slide_${i}_uploadId`) || undefined,
+      imagePath: text(form, `slide_${i}_imagePath`) || undefined,
+    })
+  }
+  return {
+    title: text(form, 'title'),
+    caption: text(form, 'caption'),
+    format: text(form, 'format', 'instagram_feed') as SocialFormat,
+    postType: text(form, 'postType', 'single') === 'carousel' ? ('carousel' as const) : ('single' as const),
+    carouselKind: text(form, 'carouselKind') || undefined,
+    slides,
+  }
+}
+
+/** Guarda el borrador del gate correspondiente si el form trae sus campos. */
+export async function saveDraftFromForm(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+  form: FormData,
+  gate: ReviewGate,
+) {
+  if (gate === 'layout') {
+    return updateVideoDraft(pb, accountId, videoId, socialDraftFromForm(form), gate)
+  }
+  return updateVideoDraft(pb, accountId, videoId, sceneDraftFromForm(form), gate)
+}
+
+export function formHasDraft(form: FormData, gate: ReviewGate) {
+  if (gate === 'layout') return form.has('slide_count') && form.has('caption')
+  if (gate === 'photo_order') return form.has('photo_count')
+  if (gate === 'copy') return form.has('copy_key')
+  return form.has('title') && form.has('scene_count')
+}

@@ -1,0 +1,27 @@
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    chromium \
+    ffmpeg \
+    fonts-liberation \
+    fonts-noto-core \
+    ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY package.json package-lock.json* ./
+COPY apps/worker/package.json apps/worker/
+COPY packages/shared/package.json packages/shared/
+COPY packages/remotion/package.json packages/remotion/
+COPY apps/web/package.json apps/web/
+COPY apps/mcp/package.json apps/mcp/
+COPY pocketbase/package.json pocketbase/
+RUN npm install
+COPY packages/shared packages/shared
+COPY packages/remotion packages/remotion
+COPY apps/worker apps/worker
+WORKDIR /app/apps/worker
+ENV NODE_ENV=production
+ENV REMOTION_CHROME_EXECUTABLE=/usr/bin/chromium
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+EXPOSE 3001
+CMD ["node", "--import", "tsx", "src/index.ts"]

@@ -1,0 +1,271 @@
+import { z } from 'zod'
+import { PROJECT_KINDS, SOCIAL_FORMATS } from './constants'
+
+export const orientationSchema = z.enum(['horizontal', 'vertical'])
+export const productionModeSchema = z.enum(['auto', 'guided'])
+export const projectKindSchema = z.enum(PROJECT_KINDS)
+export const reviewGateSchema = z.enum([
+  'script',
+  'assets',
+  'photo_order',
+  'copy',
+  'layout',
+  'scene_images',
+  'clips',
+])
+
+export const draftSceneSchema = z.object({
+  narration: z.string().min(1),
+  visualQuery: z.string().min(1),
+  onScreenTitle: z.string().optional().default(''),
+  imagePrompt: z.string().optional(),
+  imageUrl: z.string().optional(),
+  imagePath: z.string().optional(),
+  /** Upload donde quedó guardada la imagen generada, para no regenerarla. */
+  imageUploadId: z.string().optional(),
+  clipUrl: z.string().optional(),
+  clipPath: z.string().optional(),
+})
+
+export const draftStockSchema = z.object({
+  provider: z.enum(['pexels', 'pixabay']),
+  id: z.string(),
+  url: z.string(),
+  downloadUrl: z.string(),
+  previewUrl: z.string().optional(),
+  previewVideoUrl: z.string().optional(),
+  author: z.string(),
+  license: z.string().optional(),
+})
+
+export const draftSceneWithStockSchema = draftSceneSchema.extend({
+  stock: draftStockSchema.optional(),
+  stockOptions: z.array(draftStockSchema).max(4).optional(),
+})
+
+export const videoDraftSchema = z.object({
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  sourceTitle: z.string().optional().default(''),
+  sourceExcerpt: z.string().optional().default(''),
+  sourceUrl: z.string().optional(),
+  prompt: z.string().optional(),
+  language: z.string().min(2).max(16).optional(),
+  musicId: z.string().optional(),
+  scenes: z.array(draftSceneSchema).min(1).max(12),
+})
+
+export const assetsDraftSchema = videoDraftSchema.extend({
+  scenes: z.array(draftSceneWithStockSchema).min(1).max(12),
+})
+
+export const photoDraftItemSchema = z.object({
+  uploadId: z.string(),
+  label: z.string().default(''),
+  order: z.number().int().min(0),
+  visionNotes: z.string().optional().default(''),
+  fileName: z.string().optional(),
+})
+
+export const copyVariantSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  narration: z.string(),
+  scenes: z
+    .array(
+      z.object({
+        narration: z.string(),
+        onScreenTitle: z.string().optional().default(''),
+        photoUploadId: z.string().optional(),
+      }),
+    )
+    .optional(),
+})
+
+export const realEstateDraftSchema = z.object({
+  title: z.string().optional().default(''),
+  summary: z.string().optional().default(''),
+  language: z.string().optional(),
+  photos: z.array(photoDraftItemSchema).default([]),
+  copyVariants: z.array(copyVariantSchema).default([]),
+  selectedCopyKey: z.string().optional(),
+  scenes: z
+    .array(
+      z.object({
+        narration: z.string(),
+        onScreenTitle: z.string().optional().default(''),
+        photoUploadId: z.string(),
+        visualQuery: z.string().optional().default('property interior'),
+      }),
+    )
+    .optional(),
+})
+
+export const socialSlideSchema = z.object({
+  headline: z.string(),
+  body: z.string().optional().default(''),
+  imagePrompt: z.string().optional(),
+  uploadId: z.string().optional(),
+  imagePath: z.string().optional(),
+})
+
+export const socialDraftSchema = z.object({
+  title: z.string(),
+  caption: z.string(),
+  format: z.enum(SOCIAL_FORMATS),
+  postType: z.enum(['single', 'carousel']),
+  carouselKind: z.string().optional(),
+  slides: z.array(socialSlideSchema).min(1).max(12),
+})
+
+export const propertyInputSchema = z.object({
+  title: z.string().min(1).max(200),
+  location: z.string().min(1).max(200),
+  price: z.string().max(80).optional().default(''),
+  bedrooms: z.string().max(20).optional().default(''),
+  bathrooms: z.string().max(20).optional().default(''),
+  area: z.string().max(40).optional().default(''),
+  amenities: z.string().max(2000).optional().default(''),
+  notes: z.string().max(4000).optional().default(''),
+  copyVoices: z.array(z.string()).optional(),
+})
+
+export const createStockVideoInput = z.object({
+  kind: z.literal('stock_video').default('stock_video'),
+  prompt: z.string().trim().min(12).max(8000),
+  orientation: orientationSchema,
+  language: z.string().min(2).max(16).optional(),
+  voice: z.string().trim().min(1).max(64).optional(),
+  include_logo: z.boolean().optional(),
+  logo: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1)
+    .max(24)
+    .regex(/^[a-z0-9_-]+$/)
+    .optional(),
+  mode: productionModeSchema.optional(),
+  music: z.string().trim().max(40).optional(),
+})
+
+export const createAiVideoInput = createStockVideoInput.extend({
+  kind: z.literal('ai_video').default('ai_video'),
+  image_model: z.string().trim().min(3).max(120).optional(),
+  video_model: z.string().trim().min(3).max(120).optional(),
+})
+
+export const createRealEstateInput = z.object({
+  kind: z.literal('real_estate').default('real_estate'),
+  orientation: orientationSchema.default('vertical'),
+  language: z.string().min(2).max(16).optional(),
+  voice: z.string().trim().min(1).max(64).optional(),
+  logo: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1)
+    .max(24)
+    .regex(/^[a-z0-9_-]+$/)
+    .optional(),
+  mode: productionModeSchema.optional(),
+  music: z.string().trim().max(40).optional(),
+  property: propertyInputSchema,
+  upload_ids: z.array(z.string().min(10)).min(1).max(40),
+})
+
+export const createSocialPostInput = z.object({
+  kind: z.literal('social_post').default('social_post'),
+  prompt: z.string().trim().min(8).max(8000),
+  format: z.enum(SOCIAL_FORMATS),
+  postType: z.enum(['single', 'carousel']).default('single'),
+  carouselKind: z.string().max(40).optional(),
+  language: z.string().min(2).max(16).optional(),
+  mode: productionModeSchema.optional(),
+  logo: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1)
+    .max(24)
+    .regex(/^[a-z0-9_-]+$/)
+    .optional(),
+  upload_ids: z.array(z.string().min(10)).max(20).optional(),
+})
+
+/** @deprecated use createStockVideoInput */
+export const createNewsVideoInput = createStockVideoInput
+
+export const updateStageInput = z.object({
+  video_id: z.string().min(10),
+  gate: reviewGateSchema.optional(),
+  draft: z.union([
+    videoDraftSchema,
+    assetsDraftSchema,
+    realEstateDraftSchema,
+    socialDraftSchema,
+  ]),
+})
+
+export const approveStageInput = z.object({
+  video_id: z.string().min(10),
+  gate: reviewGateSchema.default('script'),
+})
+
+export const sceneCaptionSchema = z.object({
+  text: z.string(),
+  startMs: z.number(),
+  endMs: z.number(),
+})
+
+export const sceneManifestSchema = z.object({
+  index: z.number(),
+  narration: z.string(),
+  visualQuery: z.string().optional(),
+  onScreenTitle: z.string().optional(),
+  durationSec: z.number(),
+  videoPath: z.string().optional(),
+  audioPath: z.string().optional(),
+  stock: z
+    .object({
+      provider: z.enum(['pexels', 'pixabay']),
+      id: z.string(),
+      url: z.string(),
+      author: z.string(),
+      license: z.string().optional(),
+    })
+    .optional(),
+  captions: z.array(sceneCaptionSchema).optional(),
+})
+
+export const videoManifestSchema = z.object({
+  title: z.string(),
+  summary: z.string(),
+  language: z.string(),
+  orientation: orientationSchema,
+  kind: projectKindSchema.optional(),
+  sourceUrl: z.string().optional(),
+  sourceDomain: z.string().optional(),
+  prompt: z.string().optional(),
+  musicId: z.string().optional(),
+  scenes: z.array(sceneManifestSchema),
+})
+
+export type CreateStockVideoInput = z.input<typeof createStockVideoInput>
+export type CreateAiVideoInput = z.input<typeof createAiVideoInput>
+export type CreateRealEstateInput = z.input<typeof createRealEstateInput>
+export type CreateSocialPostInput = z.input<typeof createSocialPostInput>
+/** @deprecated */
+export type CreateNewsVideoInput = CreateStockVideoInput
+export type VideoDraft = z.infer<typeof videoDraftSchema>
+export type AssetsDraft = z.infer<typeof assetsDraftSchema>
+export type RealEstateDraft = z.infer<typeof realEstateDraftSchema>
+export type SocialDraft = z.infer<typeof socialDraftSchema>
+export type DraftScene = z.infer<typeof draftSceneSchema>
+export type DraftStock = z.infer<typeof draftStockSchema>
+export type ReviewGate = z.infer<typeof reviewGateSchema>
+export type SceneManifest = z.infer<typeof sceneManifestSchema>
+export type VideoManifest = z.infer<typeof videoManifestSchema>
+export type PropertyInput = z.input<typeof propertyInputSchema>

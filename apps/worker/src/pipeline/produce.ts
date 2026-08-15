@@ -1,0 +1,221 @@
+import { rm } from 'node:fs/promises'
+import { basename } from 'node:path'
+import type PocketBase from 'pocketbase'
+import {
+  assetsDraftSchema,
+  findStockCandidates,
+  STOCK_CHOICES,
+  type AssetsDraft,
+  type ProductionProgress,
+  type VideoDraft,
+} from '@agc/shared'
+import { writeScript } from './script.js'
+import { downloadStockClip } from './stock.js'
+import {
+  createLogger,
+  ledger,
+  pauseReview,
+  prepareWorkDir,
+  resolveBrand,
+  type JobRow,
+  type ProduceResult,
+} from './common.js'
+import { voiceAndRender } from './voice-render.js'
+
+/** prompt → guión → clips de stock → voz + música → render. */
+export async function produceVideo(pb: PocketBase, job: JobRow): Promise<ProduceResult> {
+  const videoId = String(job.video || '')
+  if (!videoId) throw new Error('Job sin video asociado')
+  const video = await pb.collection('videos').getOne(videoId)
+  const payload = (job.payload ?? {}) as {
+    prompt?: string
+    orientation?: 'horizontal' | 'vertical'
+    language?: string
+    voice?: string
+    logo_key?: string
+    music_id?: string
+    mode?: 'auto' | 'guided'
+    resume_from?: 'start' | 'assets' | 'tts'
+  }
+  const prompt = String(payload.prompt || video.prompt || '').trim()
+  if (!prompt) throw new Error('Este proyecto no tiene prompt')
+  const orientation = (payload.orientation || video.orientation) as 'horizontal' | 'vertical'
+  const language = String(payload.language || video.language || 'es')
+  const voice = String(payload.voice || video.voice_id || '')
+  const logoKey = String(payload.logo_key || video.logo_key || '').trim().toLowerCase()
+  const musicId = String(payload.music_id || video.music_id || '')
+  const mode = (payload.mode || video.mode || 'auto') as 'auto' | 'guided'
+  const resumeFrom = payload.resume_from || 'start'
+
+  const { workDir, publicDir } = await prepareWorkDir(videoId)
+  const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)
+  const { log } = logger
+
+  try {
+    const { brandName, logoSrc } = await resolveBrand(pb, video, logoKey, publicDir)
+
+    let draft: VideoDraft | AssetsDraft
+
+    if (resumeFrom === 'tts' && video.draft) {
+      draft = assetsDraftSchema.parse(video.draft)
+    } else if (resumeFrom === 'assets' && video.draft) {
+      draft = video.draft as VideoDraft
+    } else {
+      await log({
+        status: 'script',
+        phase: 'script',
+        percent: 8,
+        etaSec: 30,
+        message: 'Escribiendo resumen y guión',
+        line: `openrouter · guión · ${prompt.slice(0, 72)}`,
+      })
+      const script = await writeScript({ prompt, language, visuals: 'stock' })
+      draft = {
+        title: script.title,
+        summary: script.summary,
+        sourceTitle: '',
+        sourceExcerpt: '',
+        prompt,
+        language,
+        musicId,
+        scenes: script.scenes.map((s) => ({
+          narration: s.narration,
+          visualQuery: s.visualQuery,
+          onScreenTitle: s.onScreenTitle || '',
+        })),
+      }
+      await log({
+        phase: 'script',
+        percent: 16,
+        etaSec: 8,
+        message: 'Guión listo',
+        line: `guión ${draft.scenes.length} escenas · ${draft.summary.slice(0, 80)}`,
+      })
+      await pb.collection('videos').update(videoId, {
+        summary: draft.summary.slice(0, 4000),
+        source_title: draft.title.slice(0, 300),
+        draft,
+        progress: logger.snapshot(),
+      })
+      await ledger(pb, video.user, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
+
+      if (mode === 'guided') {
+        await pauseReview(pb, job.id, videoId, 'script')
+        return { paused: true, gate: 'script' }
+      }
+    }
+
+    if (resumeFrom !== 'tts') {
+      await log({
+        status: 'assets',
+        phase: 'assets',
+        percent: 22,
+        etaSec: 30,
+        message: 'Buscando clips de stock',
+        line: `stock search · ${draft.scenes.length} escenas · ${orientation}`,
+      })
+      const assetsDraft: AssetsDraft = { ...draft, scenes: [] }
+      const usedIds: string[] = []
+      for (let i = 0; i < draft.scenes.length; i++) {
+        const scene = draft.scenes[i]!
+        const existing = 'stock' in scene ? (scene as AssetsDraft['scenes'][number]).stock : undefined
+        const existingOptions =
+          'stockOptions' in scene ? (scene as AssetsDraft['scenes'][number]).stockOptions : undefined
+        let stock = existing
+        let stockOptions = existingOptions
+        if (!stock) {
+          const found = await findStockCandidates(scene.visualQuery, orientation, {
+            limit: STOCK_CHOICES,
+            excludeIds: usedIds,
+          })
+          if (!found.length) throw new Error(`Sin stock para "${scene.visualQuery}"`)
+          const picked = found[0]!
+          stock = picked
+          stockOptions = found
+          await ledger(pb, video.user, videoId, picked.provider, 1, {
+            id: picked.id,
+            query: scene.visualQuery,
+          })
+          await log({
+            phase: 'assets',
+            percent: 22 + Math.round(((i + 1) / draft.scenes.length) * 10),
+            message: `Clip escena ${i + 1}`,
+            line: `stock ${picked.provider}:${picked.id} · ${scene.visualQuery}`,
+          })
+        } else if (!stockOptions?.length) {
+          const extras = await findStockCandidates(scene.visualQuery, orientation, {
+            limit: STOCK_CHOICES - 1,
+            excludeIds: [...usedIds, stock.id],
+          })
+          stockOptions = [stock, ...extras]
+        }
+        if (!stock) throw new Error(`Sin stock para "${scene.visualQuery}"`)
+        usedIds.push(stock.id)
+        assetsDraft.scenes.push({ ...scene, stock, stockOptions })
+      }
+      draft = assetsDraft
+      await pb.collection('videos').update(videoId, { draft: assetsDraft })
+
+      if (mode === 'guided' && resumeFrom === 'assets') {
+        await pauseReview(pb, job.id, videoId, 'assets')
+        return { paused: true, gate: 'assets' }
+      }
+    }
+
+    const assetsDraft = assetsDraftSchema.parse(draft)
+    await voiceAndRender({
+      pb,
+      logger,
+      videoId,
+      userId: String(video.user),
+      slug: String(video.slug),
+      kind: 'stock_video',
+      workDir,
+      publicDir,
+      orientation,
+      language,
+      voice,
+      brandName,
+      logoSrc,
+      musicId: assetsDraft.musicId || musicId,
+      title: assetsDraft.title,
+      summary: assetsDraft.summary,
+      sourceDomain: '',
+      prompt,
+      scenes: assetsDraft.scenes.map((scene) => ({
+        narration: scene.narration,
+        onScreenTitle: scene.onScreenTitle,
+        visualQuery: scene.visualQuery,
+        resolveMedia: async (index) => {
+          if (!scene.stock) throw new Error(`Escena ${index + 1} sin stock`)
+          const clip = await downloadStockClip(
+            {
+              provider: scene.stock.provider,
+              id: scene.stock.id,
+              url: scene.stock.url,
+              downloadUrl: scene.stock.downloadUrl,
+              previewUrl: scene.stock.previewUrl || '',
+              author: scene.stock.author,
+              license: scene.stock.license || '',
+            },
+            publicDir,
+            index,
+          )
+          return {
+            videoSrc: basename(clip.path),
+            stock: {
+              provider: scene.stock.provider,
+              id: scene.stock.id,
+              url: scene.stock.url,
+              author: scene.stock.author,
+              license: scene.stock.license,
+            },
+          }
+        },
+      })),
+    })
+    return { paused: false }
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "agc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AGC: videos y posts para redes (stock, IA, real estate) con Remotion y MCP",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "pocketbase"
+  ],
+  "scripts": {
+    "dev": "concurrently -n web,worker -c blue,green \"npm run dev -w @agc/web\" \"npm run dev -w @agc/worker\"",
+    "dev:all": "concurrently -n web,mcp,worker -c blue,magenta,green \"npm run dev -w @agc/web\" \"npm run dev -w @agc/mcp\" \"npm run dev -w @agc/worker\"",
+    "dev:web": "npm run dev -w @agc/web",
+    "dev:mcp": "npm run dev -w @agc/mcp",
+    "dev:worker": "npm run dev -w @agc/worker",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:migrate": "npm run migrate -w @agc/pocketbase",
+    "db:status": "npm run status -w @agc/pocketbase"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.2"
+  }
+}

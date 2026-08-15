@@ -1,0 +1,774 @@
+import cors from 'cors'
+import express from 'express'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { z } from 'zod'
+import {
+  COPY_VOICE_PRESETS,
+  IMAGE_MODEL_CATALOG,
+  MUSIC_CATALOG,
+  SOCIAL_FORMATS,
+  SOCIAL_SIZES,
+  VIDEO_MODEL_CATALOG,
+  approveVideoStage,
+  assertAccountCanProduce,
+  authAsSuperuser,
+  createServiceClient,
+  enqueueAiVideo,
+  enqueueRealEstate,
+  enqueueSocialPost,
+  enqueueStockVideo,
+  ensurePersonalAccount,
+  hashApiKey,
+  listBrandLogos,
+  listCatalogVoices,
+  looksLikeApiKey,
+  moreSceneStock,
+  pickSceneStock,
+  selectCopyVariant,
+  updateRealEstatePhotos,
+  AccountError,
+  QuotaError,
+  ReviewError,
+  updateVideoDraft,
+  videoDraftSchema,
+  assetsDraftSchema,
+  realEstateDraftSchema,
+  socialDraftSchema,
+} from '@agc/shared'
+
+const PORT = Number(process.env.PORT || 3333)
+const APP_URL = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '')
+
+const pb = createServiceClient()
+await authAsSuperuser(pb)
+
+type Tenant = { userId: string; accountId: string; keyId: string }
+
+async function tenantFromAuth(header?: string): Promise<Tenant | null> {
+  if (!header?.toLowerCase().startsWith('bearer ')) return null
+  const raw = header.slice(7).trim()
+  if (!looksLikeApiKey(raw)) return null
+  const hash = hashApiKey(raw)
+  try {
+    const key = await pb.collection('api_keys').getFirstListItem(`key_hash = "${hash}" && revoked_at = null`)
+    void pb.collection('api_keys').update(key.id, { last_used_at: new Date().toISOString() })
+    const userId = key.user as string
+    let accountId = String(key.account || '')
+    if (!accountId) {
+      const ensured = await ensurePersonalAccount(pb, userId)
+      accountId = ensured.accountId
+      void pb.collection('api_keys').update(key.id, { account: accountId })
+    }
+    const membership = await pb.collection('account_members').getFirstListItem(
+      `account = "${accountId}" && user = "${userId}" && status != "removed"`,
+    )
+    assertAccountCanProduce({
+      accountId,
+      accountName: '',
+      membershipId: membership.id,
+      userId,
+      role: membership.role as 'owner' | 'member',
+      status: membership.status as 'active' | 'paused' | 'removed',
+      label: String(membership.label || ''),
+      quotaOverride: 0,
+    })
+    return { userId, accountId, keyId: key.id }
+  } catch (err) {
+    if (err instanceof AccountError) throw err
+    return null
+  }
+}
+
+function publicUrls(slug: string, videoId: string, kind?: string) {
+  const isPost = kind === 'social_post'
+  return {
+    watch_url: `${APP_URL}/v/${slug}`,
+    download_url: isPost
+      ? `${APP_URL}/api/v/${slug}/download?kind=zip`
+      : `${APP_URL}/api/v/${slug}/download`,
+    review_url: `${APP_URL}/app/videos/${videoId}`,
+    video_id: videoId,
+  }
+}
+
+function jsonResult(payload: unknown, isError = false) {
+  return {
+    content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
+    isError,
+  }
+}
+
+function errorResult(err: unknown, fallback = 'Error') {
+  const message =
+    err instanceof QuotaError || err instanceof AccountError || err instanceof ReviewError
+      ? err.message
+      : err instanceof Error
+        ? err.message
+        : fallback
+  return jsonResult({ error: message }, true)
+}
+
+const gateEnum = z.enum([
+  'script',
+  'assets',
+  'photo_order',
+  'copy',
+  'layout',
+  'scene_images',
+  'clips',
+])
+
+const promptVideoSchema = {
+  prompt: z
+    .string()
+    .min(12)
+    .max(8000)
+    .describe('Qué querés contar. El guión sale de acá; no hace falta URL.'),
+  orientation: z.enum(['horizontal', 'vertical']).describe('horizontal 16:9 o vertical 9:16'),
+  language: z.string().min(2).max(16).optional().describe('Código BCP 47, por defecto es'),
+  voice: z
+    .string()
+    .min(1)
+    .max(64)
+    .optional()
+    .describe('Clave del catálogo (jose, janninn, enrique, arthur, esme, fernanda) o voice_id. list_voices. Default: jose.'),
+  music: z
+    .string()
+    .max(40)
+    .optional()
+    .describe('Clave de música (none, upbeat, calm, cinematic, real_estate). list_music. Default: upbeat.'),
+  logo: z
+    .string()
+    .min(1)
+    .max(24)
+    .optional()
+    .describe('Clave del catálogo (a, b, brujula). Omitir = sin logo.'),
+  mode: z
+    .enum(['auto', 'guided'])
+    .optional()
+    .describe('auto: sin pausas. guided: pausa en cada etapa revisable.'),
+}
+
+const aiVideoSchema = {
+  ...promptVideoSchema,
+  image_model: z
+    .string()
+    .min(3)
+    .max(120)
+    .optional()
+    .describe('Modelo OpenRouter de imagen. list_image_models. Default: google/gemini-2.5-flash-image'),
+  video_model: z
+    .string()
+    .min(3)
+    .max(120)
+    .optional()
+    .describe(
+      'Modelo OpenRouter de video o ken_burns. list_video_models. Default: ken_burns (anima la imagen sin API de video).',
+    ),
+}
+
+function createAGCServer(tenant: Tenant) {
+  const server = new McpServer({ name: 'agc', version: '0.1.0' })
+  const opts = { userId: tenant.userId, accountId: tenant.accountId }
+
+  const stockHandler = async (input: {
+    prompt: string
+    orientation: 'horizontal' | 'vertical'
+    language?: string
+    voice?: string
+    music?: string
+    logo?: string
+    mode?: 'auto' | 'guided'
+  }) => {
+    try {
+      const created = await enqueueStockVideo(pb, opts, { ...input, kind: 'stock_video' })
+      return jsonResult({
+        ...created,
+        review_url: `${APP_URL}/app/videos/${created.video_id}`,
+        hint:
+          input.mode === 'guided'
+            ? 'Modo guiado: pausa en guión (gate=script) y clips (gate=assets). approve_stage para continuar.'
+            : 'El render tarda varios minutos. Llamá get_job hasta status=done o failed.',
+      })
+    } catch (err) {
+      return errorResult(err, 'No se pudo crear el video.')
+    }
+  }
+
+  server.registerTool(
+    'create_stock_video',
+    {
+      description:
+        'Crea un video a partir de un prompt con clips de stock reales (Pexels/Pixabay) + voz + música. mode=auto corre todo; mode=guided pausa para revisión.',
+      inputSchema: promptVideoSchema,
+    },
+    stockHandler,
+  )
+
+  server.registerTool(
+    'create_news_video',
+    {
+      description:
+        'Alias histórico de create_stock_video: ahora recibe prompt en lugar de URL de noticia.',
+      inputSchema: promptVideoSchema,
+    },
+    stockHandler,
+  )
+
+  server.registerTool(
+    'create_ai_video',
+    {
+      description:
+        'Crea un video con imágenes IA + voz + música. Elegí image_model y video_model (OpenRouter). video_model=ken_burns anima la imagen; otros intentan image→video y caen a Ken Burns si fallan.',
+      inputSchema: aiVideoSchema,
+    },
+    async (input) => {
+      try {
+        const created = await enqueueAiVideo(pb, opts, { ...input, kind: 'ai_video' })
+        return jsonResult({
+          ...created,
+          review_url: `${APP_URL}/app/videos/${created.video_id}`,
+          hint:
+            input.mode === 'guided'
+              ? 'Guiado: pausa en guión (gate=script) y en imágenes (gate=scene_images).'
+              : 'Llamá get_job hasta status=done o failed.',
+        })
+      } catch (err) {
+        return errorResult(err, 'No se pudo crear el video IA.')
+      }
+    },
+  )
+
+  server.registerTool(
+    'create_real_estate',
+    {
+      description:
+        'Crea un recorrido de propiedad con fotos ya subidas al panel. La visión etiqueta y ordena las fotos, y se generan variantes de copy por voz (list_copy_voices). Los upload_ids salen de POST /api/uploads en el panel.',
+      inputSchema: {
+        property: z.object({
+          title: z.string().min(1).max(200),
+          location: z.string().min(1).max(200),
+          price: z.string().max(80).optional(),
+          bedrooms: z.string().max(20).optional(),
+          bathrooms: z.string().max(20).optional(),
+          area: z.string().max(40).optional(),
+          amenities: z.string().max(2000).optional(),
+          notes: z.string().max(4000).optional(),
+          copyVoices: z
+            .array(z.string())
+            .optional()
+            .describe(`Claves de voz de copy: ${COPY_VOICE_PRESETS.map((p) => p.key).join(', ')}`),
+        }),
+        upload_ids: z.array(z.string().min(10)).min(1).max(40).describe('Fotos de la propiedad'),
+        orientation: z.enum(['horizontal', 'vertical']).optional().describe('Default: vertical'),
+        language: z.string().min(2).max(16).optional(),
+        voice: z.string().min(1).max(64).optional(),
+        music: z.string().max(40).optional().describe('Default: real_estate'),
+        logo: z.string().min(1).max(24).optional(),
+        mode: z.enum(['auto', 'guided']).optional().describe('Default: guided'),
+      },
+    },
+    async (input) => {
+      try {
+        const created = await enqueueRealEstate(pb, opts, {
+          ...input,
+          kind: 'real_estate',
+          property: {
+            ...input.property,
+            price: input.property.price ?? '',
+            bedrooms: input.property.bedrooms ?? '',
+            bathrooms: input.property.bathrooms ?? '',
+            area: input.property.area ?? '',
+            amenities: input.property.amenities ?? '',
+            notes: input.property.notes ?? '',
+          },
+        })
+        return jsonResult({
+          ...created,
+          review_url: `${APP_URL}/app/videos/${created.video_id}`,
+          hint:
+            'Guiado: pausa en orden de fotos (gate=photo_order) y en copy (gate=copy). update_photo_order / select_copy y approve_stage.',
+        })
+      } catch (err) {
+        return errorResult(err, 'No se pudo crear el proyecto real estate.')
+      }
+    },
+  )
+
+  server.registerTool(
+    'create_social_post',
+    {
+      description:
+        'Crea una placa o un carrusel para redes, con el tamaño de cada red. Devuelve un ZIP con los PNG y el caption.',
+      inputSchema: {
+        prompt: z.string().min(8).max(8000).describe('Qué querés postear'),
+        format: z.enum(SOCIAL_FORMATS).describe('Red y tamaño. Ver list_formats.'),
+        postType: z.enum(['single', 'carousel']).optional().describe('Default: single'),
+        carouselKind: z
+          .string()
+          .max(40)
+          .optional()
+          .describe('Estilo del carrusel: tips, checklist, antes y después…'),
+        language: z.string().min(2).max(16).optional(),
+        logo: z.string().min(1).max(24).optional(),
+        mode: z.enum(['auto', 'guided']).optional().describe('Default: guided'),
+        upload_ids: z
+          .array(z.string().min(10))
+          .max(20)
+          .optional()
+          .describe('Fotos propias, una por placa y en orden'),
+      },
+    },
+    async (input) => {
+      try {
+        const created = await enqueueSocialPost(pb, opts, {
+          ...input,
+          kind: 'social_post',
+          postType: input.postType || 'single',
+        })
+        return jsonResult({
+          ...created,
+          review_url: `${APP_URL}/app/videos/${created.video_id}`,
+          hint: 'Guiado: pausa en el borrador de placas (gate=layout). approve_stage gate=layout.',
+        })
+      } catch (err) {
+        return errorResult(err, 'No se pudo crear el post.')
+      }
+    },
+  )
+
+  server.registerTool(
+    'get_job',
+    {
+      description:
+        'Estado del job. Si video_status=awaiting_review incluye draft y review_url. Cuando está ready incluye las URLs de descarga.',
+      inputSchema: { job_id: z.string().min(10).describe('ID devuelto por create_*') },
+    },
+    async ({ job_id }) => {
+      try {
+        const job = await pb.collection('jobs').getFirstListItem(`id = "${job_id}" && account = "${tenant.accountId}"`)
+        let video: Record<string, unknown> | null = null
+        if (job.video) video = await pb.collection('videos').getOne(job.video as string)
+        const ready = video?.status === 'ready'
+        const reviewing = video?.status === 'awaiting_review'
+        return jsonResult({
+          job_id: job.id,
+          status: job.status,
+          type: job.type,
+          attempts: job.attempts,
+          error: job.error || video?.error || null,
+          kind: video?.kind ?? null,
+          stage: video?.stage ?? null,
+          video_status: video?.status ?? null,
+          mode: video?.mode ?? null,
+          review_gate: video?.review_gate || null,
+          logo_key: video?.logo_key || null,
+          voice_id: video?.voice_id || null,
+          music_id: video?.music_id || null,
+          progress: video?.progress ?? null,
+          ...(reviewing && video
+            ? {
+                draft: video.draft,
+                review_url: `${APP_URL}/app/videos/${video.id}`,
+                hint: reviewHint(String(video.review_gate || '')),
+              }
+            : {}),
+          ...(ready && video
+            ? publicUrls(String(video.slug), String(video.id), String(video.kind || ''))
+            : {}),
+        })
+      } catch {
+        return jsonResult({ error: 'Job no encontrado' }, true)
+      }
+    },
+  )
+
+  server.registerTool(
+    'update_stage',
+    {
+      description:
+        'Actualiza el borrador en awaiting_review. gate=script/scene_images: título, resumen y escenas. gate=assets: visualQuery (rebusca 4 clips). gate=photo_order/copy: draft de real estate. gate=layout: placas del post.',
+      inputSchema: {
+        video_id: z.string().min(10),
+        gate: gateEnum.optional(),
+        draft: z.union([
+          videoDraftSchema,
+          assetsDraftSchema,
+          realEstateDraftSchema,
+          socialDraftSchema,
+        ]),
+      },
+    },
+    async ({ video_id, draft, gate }) => {
+      try {
+        const updated = await updateVideoDraft(pb, tenant.accountId, video_id, draft, gate || 'script')
+        return jsonResult(updated)
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'update_photo_order',
+    {
+      description:
+        'Reordena y reetiqueta las fotos de un proyecto real estate en gate=photo_order. order arranca en 0.',
+      inputSchema: {
+        video_id: z.string().min(10),
+        photos: z
+          .array(
+            z.object({
+              upload_id: z.string().min(10),
+              label: z.string().max(60).optional(),
+              order: z.number().int().min(0).optional(),
+            }),
+          )
+          .min(1),
+      },
+    },
+    async ({ video_id, photos }) => {
+      try {
+        const updated = await updateRealEstatePhotos(
+          pb,
+          tenant.accountId,
+          video_id,
+          photos.map((row, i) => ({
+            uploadId: row.upload_id,
+            label: row.label,
+            order: row.order ?? i,
+          })),
+        )
+        return jsonResult(updated)
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'select_copy',
+    {
+      description:
+        'Elige (y opcionalmente edita) una variante de copy en gate=copy de un proyecto real estate.',
+      inputSchema: {
+        video_id: z.string().min(10),
+        copy_key: z.string().min(1).describe('Clave de la variante: rory_sutherland, luxury_broker…'),
+        title: z.string().max(200).optional(),
+        summary: z.string().max(2000).optional(),
+        narration: z.string().max(4000).optional(),
+      },
+    },
+    async ({ video_id, copy_key, title, summary, narration }) => {
+      try {
+        const updated = await selectCopyVariant(pb, tenant.accountId, video_id, copy_key, {
+          title,
+          summary,
+          narration,
+        })
+        return jsonResult(updated)
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'pick_stock',
+    {
+      description:
+        'Elige uno de los 4 clips (stockOptions) de una escena en gate=assets. scene es 0-based.',
+      inputSchema: {
+        video_id: z.string().min(10),
+        scene: z.number().int().min(0).max(11),
+        stock_id: z.string().min(1),
+      },
+    },
+    async ({ video_id, scene, stock_id }) => {
+      try {
+        const picked = await pickSceneStock(pb, tenant.accountId, video_id, scene, stock_id)
+        return jsonResult(picked)
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'more_stock',
+    {
+      description:
+        'Reemplaza los thumbnails no elegidos de una escena. El clip seleccionado se conserva.',
+      inputSchema: {
+        video_id: z.string().min(10),
+        scene: z.number().int().min(0).max(11),
+      },
+    },
+    async ({ video_id, scene }) => {
+      try {
+        const more = await moreSceneStock(pb, tenant.accountId, video_id, scene)
+        return jsonResult(more)
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'approve_stage',
+    {
+      description:
+        'Aprueba el gate actual y reencola el job: script → clips o imágenes, assets/scene_images → voz+render, photo_order → copy, copy → voz+render, layout → placas.',
+      inputSchema: {
+        video_id: z.string().min(10),
+        gate: gateEnum.optional(),
+      },
+    },
+    async ({ video_id, gate }) => {
+      try {
+        const approved = await approveVideoStage(pb, tenant.accountId, video_id, gate || 'script')
+        return jsonResult({
+          ...approved,
+          hint: 'Job reencolado. Seguí con get_job hasta done/failed.',
+        })
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'list_voices',
+    {
+      description:
+        'Lista el catálogo de voces. Usá la clave (jose, esme, fernanda, …) en create_stock_video({ voice: "jose" }). Default: jose.',
+    },
+    async () => {
+      return jsonResult({
+        items: listCatalogVoices(),
+        hint: 'create_stock_video({ ..., voice: "jose" }). Default = jose.',
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_music',
+    {
+      description:
+        'Lista las camas musicales disponibles. Usá la clave en create_* ({ music: "calm" }). none = sin música.',
+    },
+    async () => {
+      return jsonResult({
+        items: MUSIC_CATALOG.map((track) => ({
+          key: track.key,
+          label: track.label,
+          note: track.note,
+          volume: track.volume,
+        })),
+        hint: 'create_stock_video({ ..., music: "calm" }). Default = upbeat.',
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_image_models',
+    {
+      description: 'Modelos OpenRouter de imagen para create_ai_video ({ image_model }).',
+    },
+    async () => {
+      return jsonResult({
+        items: IMAGE_MODEL_CATALOG,
+        hint: 'create_ai_video({ ..., image_model: "google/gemini-2.5-flash-image" })',
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_video_models',
+    {
+      description:
+        'Modelos OpenRouter de video para create_ai_video ({ video_model }). ken_burns = solo anima la imagen.',
+    },
+    async () => {
+      return jsonResult({
+        items: VIDEO_MODEL_CATALOG,
+        hint: 'create_ai_video({ ..., video_model: "ken_burns" | "google/veo-3.1" })',
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_formats',
+    {
+      description: 'Lista los formatos de post con su tamaño en píxeles.',
+    },
+    async () => {
+      return jsonResult({
+        items: Object.entries(SOCIAL_SIZES).map(([key, size]) => ({ key, ...size })),
+        copy_voices: COPY_VOICE_PRESETS,
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_logos',
+    {
+      description:
+        'Lista el catálogo de logos de este tenant. Usá la clave (a, b, brujula) en create_*. Si omitís logo, el proyecto sale sin marca.',
+    },
+    async () => {
+      try {
+        const logos = await listBrandLogos(pb, tenant.accountId)
+        return jsonResult({
+          items: logos.map((logo) => ({ key: logo.key, label: logo.label })),
+          hint: 'create_stock_video({ ..., logo: "a" }). Sin logo = sin marca.',
+        })
+      } catch (err) {
+        return errorResult(err, 'No se pudo listar logos')
+      }
+    },
+  )
+
+  server.registerTool(
+    'list_videos',
+    {
+      description: 'Lista los proyectos de esta cuenta (más recientes primero).',
+      inputSchema: {
+        limit: z.number().int().min(1).max(50).optional(),
+        kind: z
+          .enum(['stock_video', 'ai_video', 'real_estate', 'social_post'])
+          .optional()
+          .describe('Filtra por tipo de proyecto'),
+      },
+    },
+    async ({ limit, kind }) => {
+      const filter = kind
+        ? `account = "${tenant.accountId}" && kind = "${kind}"`
+        : `account = "${tenant.accountId}"`
+      const page = await pb.collection('videos').getList(1, limit ?? 20, {
+        filter,
+        sort: '-created',
+      })
+      const items = page.items.map((v) => ({
+        id: v.id,
+        slug: v.slug,
+        kind: v.kind || 'stock_video',
+        status: v.status,
+        stage: v.stage,
+        mode: v.mode,
+        review_gate: v.review_gate,
+        orientation: v.orientation,
+        logo_key: v.logo_key || null,
+        voice_id: v.voice_id || null,
+        music_id: v.music_id || null,
+        prompt: v.prompt || null,
+        title: v.source_title || null,
+        created: v.created,
+        ...(v.status === 'awaiting_review' ? { review_url: `${APP_URL}/app/videos/${v.id}` } : {}),
+        ...(v.status === 'ready' ? publicUrls(String(v.slug), v.id, String(v.kind || '')) : {}),
+      }))
+      return jsonResult({ total: page.totalItems, items })
+    },
+  )
+
+  server.registerTool(
+    'get_video',
+    {
+      description: 'Detalle de un proyecto propio: estado, draft/manifiesto y URLs si aplica.',
+      inputSchema: { video_id: z.string().min(10) },
+    },
+    async ({ video_id }) => {
+      try {
+        const v = await pb.collection('videos').getFirstListItem(`id = "${video_id}" && account = "${tenant.accountId}"`)
+        return jsonResult({
+          id: v.id,
+          slug: v.slug,
+          kind: v.kind || 'stock_video',
+          status: v.status,
+          stage: v.stage,
+          mode: v.mode,
+          review_gate: v.review_gate,
+          error: v.error,
+          orientation: v.orientation,
+          language: v.language,
+          voice_id: v.voice_id || null,
+          music_id: v.music_id || null,
+          logo_key: v.logo_key || null,
+          prompt: v.prompt || null,
+          property: v.property || null,
+          post_spec: v.post_spec || null,
+          title: v.source_title || null,
+          summary: v.summary,
+          draft: v.draft,
+          manifest: v.manifest || null,
+          duration_sec: v.duration_sec,
+          ...(v.status === 'awaiting_review'
+            ? { review_url: `${APP_URL}/app/videos/${v.id}`, hint: reviewHint(String(v.review_gate || '')) }
+            : {}),
+          ...(v.status === 'ready' ? publicUrls(String(v.slug), v.id, String(v.kind || '')) : {}),
+        })
+      } catch {
+        return jsonResult({ error: 'Proyecto no encontrado' }, true)
+      }
+    },
+  )
+
+  return server
+}
+
+function reviewHint(gate: string) {
+  if (gate === 'assets') {
+    return 'Revisá clips (stock + stockOptions). pick_stock / more_stock, luego approve_stage gate=assets.'
+  }
+  if (gate === 'photo_order') {
+    return 'Revisá el orden de fotos con update_photo_order, luego approve_stage gate=photo_order.'
+  }
+  if (gate === 'copy') {
+    return 'Elegí variante con select_copy, luego approve_stage gate=copy.'
+  }
+  if (gate === 'layout') {
+    return 'Editá las placas con update_stage gate=layout, luego approve_stage gate=layout.'
+  }
+  if (gate === 'scene_images') {
+    return 'Revisá los imagePrompt con update_stage gate=scene_images, luego approve_stage.'
+  }
+  return 'Revisá/editá el draft y approve_stage con gate=script.'
+}
+
+const app = express()
+app.use(cors({ origin: '*', exposedHeaders: ['Mcp-Session-Id'] }))
+app.use(express.json({ limit: '4mb' }))
+
+app.get('/health', (_req, res) => {
+  res.json({ ok: true, service: 'mcp' })
+})
+
+app.all('/mcp', async (req, res) => {
+  try {
+    const tenant = await tenantFromAuth(req.header('authorization') ?? req.header('Authorization'))
+    if (!tenant) {
+      res.status(401).json({ error: 'API key inválida. Usa Authorization: Bearer agc_…' })
+      return
+    }
+
+    const server = createAGCServer(tenant)
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+    await server.connect(transport)
+    await transport.handleRequest(req, res, req.body)
+    res.on('close', () => {
+      void transport.close()
+      void server.close()
+    })
+  } catch (err) {
+    if (err instanceof AccountError) {
+      res.status(403).json({ error: err.message })
+      return
+    }
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Error MCP' })
+  }
+})
+
+app.listen(PORT, () => {
+  console.log(`agc MCP en http://0.0.0.0:${PORT}/mcp`)
+})

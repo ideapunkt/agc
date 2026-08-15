@@ -1,0 +1,171 @@
+import { notFound } from 'next/navigation'
+import {
+  SOCIAL_SIZES,
+  findVoice,
+  type AssetsDraft,
+  type ProductionProgress,
+  type RealEstateDraft,
+  type SocialDraft,
+  type SocialFormat,
+  type VideoDraft,
+} from '@agc/shared'
+import { authService } from '@/server/pb'
+import { requireAccount } from '@/server/auth'
+import { ScriptReviewForm } from '@/components/ScriptReviewForm'
+import { AssetsReviewForm } from '@/components/AssetsReviewForm'
+import { PhotoOrderForm } from '@/components/PhotoOrderForm'
+import { CopyVariantsForm } from '@/components/CopyVariantsForm'
+import { SocialLayoutForm } from '@/components/SocialLayoutForm'
+import { ProductionSteps } from '@/components/ProductionSteps'
+import { ProductionConsole } from '@/components/ProductionConsole'
+
+export default async function VideoDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ saved?: string; approved?: string; error?: string }>
+}) {
+  const { account } = await requireAccount()
+  const { id } = await params
+  const q = await searchParams
+  const pb = await authService()
+
+  let video
+  try {
+    video = await pb.collection('videos').getFirstListItem(
+      `id = "${id}" && account = "${account.accountId}"`,
+    )
+  } catch {
+    notFound()
+  }
+
+  const kind = String(video.kind || 'stock_video')
+  const isPost = kind === 'social_post'
+  const gate = String(video.review_gate || '')
+  const reviewing = video.status === 'awaiting_review' && Boolean(video.draft)
+  const processing = !['ready', 'failed', 'awaiting_review'].includes(String(video.status))
+  const voice = findVoice(String(video.voice_id || ''))
+  const postSpec = (video.post_spec || {}) as { format?: SocialFormat }
+  const size = postSpec.format ? SOCIAL_SIZES[postSpec.format] : undefined
+  const zipFile = String(video.output_zip || '')
+
+  return (
+    <main className="mx-auto max-w-4xl px-6 py-12">
+      <a href="/app" className="font-mono text-xs text-accent">
+        ← Panel
+      </a>
+      <p className="mt-6 font-mono text-xs tracking-[0.16em] text-accent uppercase">
+        {kind} · {video.mode || 'auto'} · {video.status}
+        {gate ? ` · gate ${gate}` : ''}
+      </p>
+      <h1 className="mt-2 text-3xl font-semibold text-balance">
+        {video.source_title || String(video.prompt || '').slice(0, 120) || video.slug}
+      </h1>
+      <p className="mt-2 font-mono text-sm text-muted">
+        {isPost ? size?.label || 'post' : video.orientation}
+        {voice && !isPost ? ` · ${voice.label}` : ''} · {video.slug}
+        {video.stage ? ` · ${video.stage}` : ''}
+      </p>
+      <ProductionSteps
+        current={String(video.status)}
+        reviewGate={gate || undefined}
+        mode={String(video.mode || 'auto')}
+        kind={kind}
+      />
+
+      {q.saved ? (
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">Cambios guardados.</p>
+      ) : null}
+      {q.approved ? (
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
+          Aprobado. {isPost ? 'Las placas tardan 1–3 minutos' : 'Voz + render tarda 5–12 minutos'}; el
+          log de abajo se mueve mientras trabaja.
+        </p>
+      ) : null}
+      {q.error ? (
+        <p className="mt-6 border border-primary/40 bg-surface px-4 py-3 text-sm text-primary">
+          {q.error}
+        </p>
+      ) : null}
+
+      {processing ? (
+        <ProductionConsole
+          videoId={video.id}
+          status={String(video.status)}
+          initialProgress={(video.progress || null) as ProductionProgress | null}
+        />
+      ) : null}
+
+      {reviewing && (gate === 'script' || gate === 'scene_images') ? (
+        <div className="mt-10">
+          <ScriptReviewForm
+            videoId={video.id}
+            draft={video.draft as VideoDraft}
+            kind={kind}
+            gate={gate}
+          />
+        </div>
+      ) : reviewing && gate === 'assets' ? (
+        <div className="mt-10">
+          <AssetsReviewForm videoId={video.id} draft={video.draft as AssetsDraft} />
+        </div>
+      ) : reviewing && gate === 'photo_order' ? (
+        <div className="mt-10">
+          <PhotoOrderForm videoId={video.id} draft={video.draft as RealEstateDraft} />
+        </div>
+      ) : reviewing && gate === 'copy' ? (
+        <div className="mt-10">
+          <CopyVariantsForm videoId={video.id} draft={video.draft as RealEstateDraft} />
+        </div>
+      ) : reviewing && gate === 'layout' ? (
+        <div className="mt-10">
+          <SocialLayoutForm
+            videoId={video.id}
+            draft={video.draft as SocialDraft}
+            sizeLabel={size?.label}
+          />
+        </div>
+      ) : processing ? (
+        video.summary ? (
+          <p className="mt-8 max-w-2xl text-sm leading-relaxed text-muted">{video.summary}</p>
+        ) : null
+      ) : (
+        <section className="mt-10 space-y-4 border border-line bg-surface p-6">
+          <p className="text-sm text-muted">
+            {video.status === 'ready'
+              ? isPost
+                ? 'Placas listas.'
+                : 'Video listo.'
+              : video.error || 'Falló la producción.'}
+          </p>
+          {video.summary ? (
+            <div>
+              <p className="font-mono text-xs text-muted">{isPost ? 'Caption' : 'Resumen'}</p>
+              <p className="mt-2 leading-relaxed whitespace-pre-line">{video.summary}</p>
+            </div>
+          ) : null}
+          {video.status === 'ready' ? (
+            isPost ? (
+              zipFile ? (
+                <a
+                  href={`/api/v/${video.slug}/download?kind=zip`}
+                  className="inline-block bg-primary px-5 py-3 text-sm font-semibold text-white"
+                >
+                  Descargar placas (ZIP)
+                </a>
+              ) : null
+            ) : (
+              <a
+                href={`/v/${video.slug}`}
+                className="inline-block bg-primary px-5 py-3 text-sm font-semibold text-white"
+              >
+                Ver / descargar
+              </a>
+            )
+          ) : null}
+        </section>
+      )}
+    </main>
+  )
+}

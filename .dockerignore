@@ -1,0 +1,9 @@
+node_modules
+.next
+.git
+pocketbase/pb_data
+**/.env.local
+apps/worker/tmp
+apps/worker/work
+*.mp4
+*.mp3

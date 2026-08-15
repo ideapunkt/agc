@@ -1,0 +1,97 @@
+import { countWords, MAX_NARRATION_WORDS, MIN_NARRATION_WORDS } from '@agc/shared'
+import { chatJson } from './openrouter.js'
+
+export type ScriptScene = {
+  narration: string
+  visualQuery: string
+  onScreenTitle?: string
+  imagePrompt?: string
+}
+
+export type ScriptResult = {
+  title: string
+  summary: string
+  scenes: ScriptScene[]
+}
+
+/**
+ * Guión hablado a partir de un prompt libre. visuals='stock' pide queries de
+ * stock reales; visuals='ai' pide además un imagePrompt por escena.
+ */
+export async function writeScript(input: {
+  prompt: string
+  language: string
+  visuals?: 'stock' | 'ai'
+}): Promise<ScriptResult> {
+  const visuals = input.visuals || 'stock'
+  const aiBlock =
+    visuals === 'ai'
+      ? `- imagePrompt: prompt en INGLÉS para generar la imagen de la escena. Fotográfico y concreto:
+  sujeto, acción, lugar, luz, lente. Sin texto ni logos en la imagen. 25 a 45 palabras.
+`
+      : ''
+
+  const prompt = `Eres guionista de una mesa de producción de video corto. A partir del pedido del cliente, escribe un guión hablado de 40 a 50 segundos.
+
+Reglas:
+- Idioma de salida (title, summary, narration, onScreenTitle): ${input.language}
+- Entre ${MIN_NARRATION_WORDS} y ${MAX_NARRATION_WORDS} palabras en TOTAL (todas las narraciones juntas).
+- 5 a 6 escenas. Cada escena tiene locución independiente.
+- Frases completas y naturales para voz: no cortes ideas a mitad.
+- Arco narrativo obligatorio: gancho → contexto → desarrollo → prueba o detalle → cierre con acción.
+- Cada escena aporta algo nuevo; no repitas datos ni rellenes.
+- No inventes cifras, precios ni promesas que el pedido no mencione.
+- summary: 4 a 5 frases completas que cuenten la idea entera. No lo dejes a medias.
+- title: titular corto para overlay (máx 8 palabras).
+- onScreenTitle: etiqueta corta en ${input.language} (máx 6 palabras).
+- visualQuery: 3 a 6 palabras en INGLÉS para buscar video stock de acción REAL (personas, lugares, objetos).
+  Prohibido en visualQuery: animation, animated, illustration, typography, text, infographic, whiteboard, kinetic, 3d, render, motion graphics, savings chart, UI mockup.
+  Preferí consultas concretas tipo "delivery rider mexico city", "apartment keys hand", "payroll deposit phone".
+${aiBlock}
+Responde SOLO JSON:
+{
+  "title": string,
+  "summary": string,
+  "scenes": [{ "narration": string, "visualQuery": string, "onScreenTitle": string${
+    visuals === 'ai' ? ', "imagePrompt": string' : ''
+  } }]
+}
+
+Pedido del cliente:
+${input.prompt.slice(0, 6000)}`
+
+  const parsed = await chatJson<ScriptResult>({ prompt, temperature: 0.4 })
+  parsed.scenes = (parsed.scenes || []).map((scene) => ({
+    ...scene,
+    visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
+    ...(visuals === 'ai' ? { imagePrompt: (scene.imagePrompt || '').trim() } : {}),
+  }))
+  if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
+  const words = countWords(parsed.scenes.map((s) => s.narration).join(' '))
+  if (words > MAX_NARRATION_WORDS + 25) {
+    parsed.scenes = trimScenes(parsed.scenes)
+  }
+  return parsed
+}
+
+export function sanitizeVisualQuery(query: string) {
+  const banned =
+    /\b(animation|animated|illustration|typography|infographic|whiteboard|kinetic|motion\s*graphics?|3d|render|mockup|ui|text overlay|savings chart)\b/gi
+  const cleaned = query.replace(banned, ' ').replace(/[^\w\s,-]/g, ' ').replace(/\s+/g, ' ').trim()
+  return cleaned || 'people working city street'
+}
+
+function trimScenes(scenes: ScriptScene[]): ScriptScene[] {
+  const joined = scenes.map((s) => s.narration).join(' ')
+  const words = joined.split(/\s+/).slice(0, MAX_NARRATION_WORDS)
+  let remaining = words
+  return scenes.map((scene) => {
+    const n = Math.max(
+      8,
+      Math.round((scene.narration.split(/\s+/).length / joined.split(/\s+/).length) * words.length),
+    )
+    const chunk = remaining.slice(0, n)
+    remaining = remaining.slice(n)
+    return { ...scene, narration: chunk.join(' ') }
+  })
+}

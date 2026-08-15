@@ -1,0 +1,22 @@
+{
+  "name": "@agc/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=../../.env.local --import tsx --watch src/index.ts",
+    "start": "node --import tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agc/shared": "*",
+    "@remotion/bundler": "^4.0.297",
+    "@remotion/renderer": "^4.0.297",
+    "pocketbase": "^0.26.2",
+    "@agc/remotion": "*",
+    "tsx": "^4.19.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
