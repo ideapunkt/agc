@@ -14,7 +14,7 @@ services:
       POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:-admin@localhost}
       POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:-changeme-admin-password}
     volumes:
-      - ./pocketbase/pb_data:/pb/pb_data
+      - pocketbase_data:/pb/pb_data
     healthcheck:
       test: ['CMD', 'wget', '--spider', '-q', 'http://127.0.0.1:8090/api/health']
       interval: 10s
@@ -28,15 +28,21 @@ services:
       dockerfile: Dockerfile.web
     restart: unless-stopped
     env_file:
-      - .env.local
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD}
       APP_URL: ${APP_URL:-http://localhost:3000}
       MCP_URL: ${MCP_URL:-http://localhost:3333}
       PORT: '3000'
       HOSTNAME: 0.0.0.0
-    ports:
-      - '3000:3000'
+    expose:
+      - '3000'
     depends_on:
       pocketbase:
         condition: service_healthy
@@ -47,13 +53,19 @@ services:
       dockerfile: Dockerfile.mcp
     restart: unless-stopped
     env_file:
-      - .env.local
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD}
       APP_URL: ${APP_URL:-http://localhost:3000}
       PORT: '3333'
-    ports:
-      - '3333:3333'
+    expose:
+      - '3333'
     depends_on:
       pocketbase:
         condition: service_healthy
@@ -64,11 +76,28 @@ services:
       dockerfile: Dockerfile.worker
     restart: unless-stopped
     env_file:
-      - .env.local
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD}
       APP_URL: ${APP_URL:-http://localhost:3000}
-      WORKER_CONCURRENCY: '1'
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
+      OPENROUTER_IMAGE_MODEL: ${OPENROUTER_IMAGE_MODEL:-google/gemini-2.5-flash-image}
+      OPENROUTER_VIDEO_MODEL: ${OPENROUTER_VIDEO_MODEL:-bytedance/seedance-2.0-fast}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID}
+      ELEVENLABS_MODEL_ID: ${ELEVENLABS_MODEL_ID:-eleven_multilingual_v2}
+      PEXELS_API_KEY: ${PEXELS_API_KEY}
+      PIXABAY_API_KEY: ${PIXABAY_API_KEY}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
+      FFMPEG_PATH: ${FFMPEG_PATH:-ffmpeg}
+      FFPROBE_PATH: ${FFPROBE_PATH:-ffprobe}
       PORT: '3001'
     depends_on:
       pocketbase:
@@ -83,4 +112,5 @@ services:
           memory: 4g
 
 volumes:
+  pocketbase_data:
   worker_tmp:
