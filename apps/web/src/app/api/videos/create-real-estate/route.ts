@@ -71,7 +71,7 @@ export async function POST(req: Request) {
         contact_phone: contact_phone || undefined,
         bumper: bumper === 'none' || bumper === 'in_out' ? bumper : 'out',
         mode,
-        duration_sec: parseDurationSec(str(body, 'duration_sec') || body.duration_sec),
+        duration_sec: parseDurationSec(str(body, 'duration_sec')),
         property,
         upload_ids: uploadIds,
       },

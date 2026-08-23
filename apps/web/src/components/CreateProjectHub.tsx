@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES } from '@agc/shared'
+import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES } from '@agc/shared/client'
 import { SocialImagePicker } from '@/components/SocialImagePicker'
 
 export type HubOption = { key: string; label: string; note?: string }

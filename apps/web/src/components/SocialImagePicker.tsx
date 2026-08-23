@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { MAX_SOCIAL_SLIDES } from '@agc/shared'
+import { MAX_SOCIAL_SLIDES } from '@agc/shared/client'
 
 type Item = { id: string; file: File; url: string }
 

@@ -7,7 +7,7 @@ import {
   type SocialDraft,
   type SocialLayoutKey,
   type SocialPaletteKey,
-} from '@agc/shared'
+} from '@agc/shared/client'
 
 export type SocialUploadThumb = { id: string; label: string }
 
