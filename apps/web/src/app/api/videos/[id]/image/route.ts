@@ -10,7 +10,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const form = await req.formData()
   const scene = Number(form.get('scene'))
 
-  if (!Number.isInteger(scene) || scene < 0 || scene > 11) {
+  if (!Number.isInteger(scene) || scene < 0 || scene > 15) {
     return redirect303(req, `/app/videos/${id}?error=Escena%20inv%C3%A1lida`)
   }
 

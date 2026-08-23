@@ -104,7 +104,10 @@ export async function renderAgcVideo(opts: {
     codec: 'h264',
     outputLocation: opts.outputPath,
     inputProps: opts.props,
-    timeoutInMilliseconds: 12 * 60 * 1000,
+    timeoutInMilliseconds: Math.max(
+      12 * 60 * 1000,
+      Math.round((composition.durationInFrames / VIDEO_FPS) * 8000) + 8 * 60 * 1000,
+    ),
     concurrency: Math.max(1, Math.min(2, cores - 1)),
     x264Preset: 'ultrafast',
     crf: 26,

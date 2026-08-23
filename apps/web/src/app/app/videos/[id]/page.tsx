@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import {
   SOCIAL_SIZES,
   findVoice,
+  formatDurationLabel,
   type AssetsDraft,
   type ProductionProgress,
   type RealEstateDraft,
@@ -19,6 +20,7 @@ import { CopyVariantsForm } from '@/components/CopyVariantsForm'
 import { SocialLayoutForm } from '@/components/SocialLayoutForm'
 import { ProductionSteps } from '@/components/ProductionSteps'
 import { ProductionConsole } from '@/components/ProductionConsole'
+import { RestartClipsButton } from '@/components/RestartClipsButton'
 import { VideoProgressPoller } from '@/components/VideoProgressPoller'
 
 export default async function VideoDetailPage({
@@ -26,7 +28,7 @@ export default async function VideoDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ saved?: string; approved?: string; error?: string }>
+  searchParams: Promise<{ saved?: string; approved?: string; error?: string; restarted?: string }>
 }) {
   const { account } = await requireAccount()
   const { id } = await params
@@ -70,6 +72,9 @@ export default async function VideoDetailPage({
         {kind === 'ai_video' && (video.draft as VideoDraft | undefined)?.visualStyle
           ? ` · ${(video.draft as VideoDraft).visualStyle}`
           : ''}
+        {(video.draft as VideoDraft | undefined)?.targetDurationSec
+          ? ` · ${formatDurationLabel((video.draft as VideoDraft).targetDurationSec!)}`
+          : ''}
         {' · '}
         {video.slug}
         {video.stage ? ` · ${video.stage}` : ''}
@@ -93,6 +98,11 @@ export default async function VideoDetailPage({
               ? 'Siguiente: stills, prompts de animación o Seedance + voz'
               : 'Voz + render tarda 5–12 minutos'}
           ; el log de abajo se mueve mientras trabaja.
+        </p>
+      ) : null}
+      {q.restarted ? (
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
+          Reencolado. Seedance vuelve a animar las stills; guión y prompts de acción siguen iguales.
         </p>
       ) : null}
       {q.error ? (
@@ -163,6 +173,9 @@ export default async function VideoDetailPage({
               <p className="font-mono text-xs text-muted">{isPost ? 'Caption' : 'Resumen'}</p>
               <p className="mt-2 leading-relaxed whitespace-pre-line">{video.summary}</p>
             </div>
+          ) : null}
+          {kind === 'ai_video' && video.status === 'failed' ? (
+            <RestartClipsButton videoId={video.id} />
           ) : null}
           {video.status === 'ready' ? (
             isPost ? (

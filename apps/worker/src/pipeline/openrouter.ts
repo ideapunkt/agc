@@ -169,6 +169,35 @@ export type VideoGenResult =
   | { ok: true; bytes: Buffer; contentType: string }
   | { ok: false; error: string }
 
+type OpenRouterVideoJob = {
+  id?: string
+  status?: string
+  error?: string | { message?: string }
+  video_url?: string
+  url?: string
+  signed_url?: string
+  unsigned_urls?: string[]
+  output?: { url?: string }
+  result?: { video_url?: string; url?: string }
+}
+
+/** OpenRouter entrega el mp4 en `unsigned_urls` o en /videos/{id}/content. */
+function videoUrlFromJob(job: OpenRouterVideoJob) {
+  const fromList = job.unsigned_urls?.find((row) => typeof row === 'string' && row.trim())
+  if (fromList) return fromList.trim()
+  const legacy =
+    job.video_url ||
+    job.signed_url ||
+    job.url ||
+    job.output?.url ||
+    job.result?.video_url ||
+    job.result?.url ||
+    ''
+  if (legacy) return legacy
+  if (job.id) return `https://openrouter.ai/api/v1/videos/${job.id}/content?index=0`
+  return ''
+}
+
 /**
  * Image→video vía OpenRouter `/api/v1/videos`.
  * El caller decide el fallback; no tragamos el error en silencio.
@@ -253,32 +282,17 @@ export async function generateVideo(opts: {
       console.warn(`video_gen poll ${res.status}`)
       continue
     }
-    const job = (await res.json()) as {
-      status?: string
-      error?: string | { message?: string }
-      video_url?: string
-      url?: string
-      signed_url?: string
-      output?: { url?: string }
-      result?: { video_url?: string; url?: string }
-    }
+    const job = (await res.json()) as OpenRouterVideoJob
     const status = String(job.status || '').toLowerCase()
-    if (status === 'failed' || status === 'error') {
+    if (status === 'failed' || status === 'error' || status === 'cancelled' || status === 'expired') {
       const detail = typeof job.error === 'string' ? job.error : job.error?.message || status
       console.warn('video_gen failed:', detail)
       return { ok: false, error: String(detail) }
     }
     if (status === 'completed' || status === 'succeeded' || status === 'ready' || status === 'success') {
-      const url =
-        job.video_url ||
-        job.signed_url ||
-        job.url ||
-        job.output?.url ||
-        job.result?.video_url ||
-        job.result?.url ||
-        ''
+      const url = videoUrlFromJob(job)
       if (!url) {
-        console.warn('video_gen completed sin URL')
+        console.warn('video_gen completed sin URL · keys=', Object.keys(job).join(','))
         return { ok: false, error: 'Job completed sin URL de video' }
       }
       try {

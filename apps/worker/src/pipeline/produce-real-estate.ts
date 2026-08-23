@@ -10,6 +10,9 @@ import {
   type ProductionProgress,
   type RealEstateDraft,
   type UploadRow,
+  formatDurationLabel,
+  narrationBudget,
+  parseDurationSec,
 } from '@agc/shared'
 import { chatJson, visionJson } from './openrouter.js'
 import {
@@ -43,6 +46,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     mode?: 'auto' | 'guided'
     property?: PropertyInput
     resume_from?: 'start' | 'copy' | 'tts'
+    target_duration_sec?: number
   }
   const orientation = (payload.orientation || video.orientation || 'vertical') as
     | 'horizontal'
@@ -53,6 +57,9 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
   const musicId = String(payload.music_id || video.music_id || 'real_estate')
   const mode = (payload.mode || video.mode || 'guided') as 'auto' | 'guided'
   const resumeFrom = payload.resume_from || 'start'
+  const durationSec = parseDurationSec(
+    payload.target_duration_sec ?? (video.draft as RealEstateDraft | undefined)?.targetDurationSec,
+  )
   const property = (payload.property || video.property || {}) as PropertyInput
   const voiceKeys: string[] = property.copyVoices?.length
     ? [...property.copyVoices]
@@ -71,7 +78,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     let draft: RealEstateDraft =
       resumeFrom !== 'start' && video.draft
         ? realEstateDraftSchema.parse(video.draft)
-        : { title: '', summary: '', language, photos: [], copyVariants: [] }
+        : { title: '', summary: '', language, targetDurationSec: durationSec, photos: [], copyVariants: [] }
 
     if (resumeFrom === 'start') {
       await log({
@@ -134,11 +141,13 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
         message: 'Escribiendo variantes de copy',
         line: `copy · ${voiceKeys.join(', ')}`,
       })
+      draft.targetDurationSec = durationSec
       draft.copyVariants = await writeCopyVariants({
         property,
         language,
         voiceKeys,
         photos: draft.photos,
+        durationSec,
       })
       if (!draft.selectedCopyKey) draft.selectedCopyKey = draft.copyVariants[0]?.key
       const selected = draft.copyVariants.find((row) => row.key === draft.selectedCopyKey)
@@ -284,6 +293,7 @@ async function writeCopyVariants(opts: {
   language: string
   voiceKeys: string[]
   photos: RealEstateDraft['photos']
+  durationSec: number
 }) {
   const presets = COPY_VOICE_PRESETS.filter((preset) => opts.voiceKeys.includes(preset.key))
   const chosen = presets.length ? presets : COPY_VOICE_PRESETS.slice(0, 3)
@@ -291,7 +301,8 @@ async function writeCopyVariants(opts: {
     .map((photo, i) => `${i + 1}. ${photo.label || 'espacio'} — ${photo.visionNotes || ''}`)
     .join('\n')
 
-  const prompt = `Eres copywriter inmobiliario. Escribí ${chosen.length} variantes de guión hablado para un video vertical de 40 a 50 segundos.
+  const budget = narrationBudget(opts.durationSec)
+  const prompt = `Eres copywriter inmobiliario. Escribí ${chosen.length} variantes de guión hablado para un video de ${formatDurationLabel(budget.durationSec)} (${budget.durationSec} segundos).
 
 Propiedad:
 - Título: ${opts.property.title}
@@ -306,7 +317,7 @@ ${chosen.map((preset) => `- ${preset.key}: ${preset.label} — ${preset.note}`).
 Reglas:
 - Idioma: ${opts.language}
 - Cada variante trae una escena por foto (${opts.photos.length} escenas), en el mismo orden.
-- narration: 1 o 2 frases completas por escena, para voz. Total 100 a 145 palabras.
+- narration: frases completas por escena, para voz. Total ${budget.minWords} a ${budget.maxWords} palabras.
 - onScreenTitle: máx 5 palabras.
 - No inventes precios, medidas ni amenidades que no estén arriba.
 - title: titular corto (máx 8 palabras). summary: 3 a 4 frases para la descripción del post.

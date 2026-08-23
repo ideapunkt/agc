@@ -1,7 +1,7 @@
 export const APP_NAME = 'agc'
 export const API_KEY_PREFIX = 'agc_'
-export const TARGET_DURATION_MIN = 40
-export const TARGET_DURATION_MAX = 50
+export const TARGET_DURATION_MIN = 20
+export const TARGET_DURATION_MAX = 240
 export const MAX_NARRATION_WORDS = 145
 export const MIN_NARRATION_WORDS = 100
 export const COOKIE_NAME = 'agc_session'

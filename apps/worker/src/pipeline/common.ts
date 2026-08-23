@@ -20,7 +20,10 @@ import {
 const exec = promisify(execFile)
 const MAX_UPLOAD_BYTES = 40 * 1024 * 1024
 
-export type ProduceResult = { paused: true; gate: ReviewGate } | { paused: false }
+export type ProduceResult =
+  | { paused: true; gate: ReviewGate }
+  | { paused: false }
+  | { abandoned: true }
 
 export type JobRow = { id: string; video?: string; type?: string; payload?: unknown }
 

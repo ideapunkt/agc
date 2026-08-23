@@ -1,4 +1,4 @@
-import { findVisualStyle, type VideoDraft } from '@agc/shared'
+import { findVisualStyle, formatDurationLabel, type VideoDraft } from '@agc/shared'
 
 export function ScriptReviewForm({
   videoId,
@@ -25,6 +25,7 @@ export function ScriptReviewForm({
       <input type="hidden" name="sourceExcerpt" value={draft.sourceExcerpt || ''} />
       <input type="hidden" name="visualStyle" value={draft.visualStyle || style?.key || ''} />
       <input type="hidden" name="styleLabel" value={draft.styleLabel || style?.label || ''} />
+      <input type="hidden" name="targetDurationSec" value={draft.targetDurationSec || ''} />
       <input type="hidden" name="cast_json" value={JSON.stringify(draft.cast || [])} />
 
       <section className="border border-line bg-surface p-6">
@@ -102,6 +103,9 @@ export function ScriptReviewForm({
             : isAi
               ? 'Cada escena tiene locución y un prompt de contenido. El estilo de arriba se inyecta al generar.'
               : 'Cada escena tiene locución, título en pantalla y query de stock en inglés.'}
+          {draft.targetDurationSec
+            ? ` Objetivo: ${formatDurationLabel(draft.targetDurationSec)}.`
+            : ''}
         </p>
         <div className="mt-6 space-y-6">
           {draft.scenes.map((scene, index) => (

@@ -156,6 +156,13 @@ const promptVideoSchema = {
     .enum(['auto', 'guided'])
     .optional()
     .describe('auto: sin pausas. guided: pausa en cada etapa revisable.'),
+  duration_sec: z
+    .number()
+    .int()
+    .min(20)
+    .max(240)
+    .optional()
+    .describe('Duración objetivo en segundos (20–240, máx 4 min). Default: 45.'),
 }
 
 const aiVideoSchema = {
@@ -196,6 +203,7 @@ function createAGCServer(tenant: Tenant) {
     music?: string
     logo?: string
     mode?: 'auto' | 'guided'
+    duration_sec?: number
   }) => {
     try {
       const created = await enqueueStockVideo(pb, opts, { ...input, kind: 'stock_video' })
@@ -286,6 +294,13 @@ function createAGCServer(tenant: Tenant) {
         contact_phone: z.string().max(40).optional(),
         bumper: z.enum(['none', 'out', 'in_out']).optional(),
         mode: z.enum(['auto', 'guided']).optional().describe('Default: guided'),
+        duration_sec: z
+          .number()
+          .int()
+          .min(20)
+          .max(240)
+          .optional()
+          .describe('Duración objetivo en segundos (20–240). Default: 45.'),
       },
     },
     async (input) => {
@@ -502,7 +517,7 @@ function createAGCServer(tenant: Tenant) {
         'Elige uno de los 4 clips (stockOptions) de una escena en gate=assets. scene es 0-based.',
       inputSchema: {
         video_id: z.string().min(10),
-        scene: z.number().int().min(0).max(11),
+        scene: z.number().int().min(0).max(15),
         stock_id: z.string().min(1),
       },
     },
@@ -523,7 +538,7 @@ function createAGCServer(tenant: Tenant) {
         'Reemplaza los thumbnails no elegidos de una escena. El clip seleccionado se conserva.',
       inputSchema: {
         video_id: z.string().min(10),
-        scene: z.number().int().min(0).max(11),
+        scene: z.number().int().min(0).max(15),
       },
     },
     async ({ video_id, scene }) => {

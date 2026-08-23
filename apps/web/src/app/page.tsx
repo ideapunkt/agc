@@ -3,7 +3,7 @@ import { env } from '@/server/env'
 
 const STEPS = [
   'Contás qué querés: un prompt, las fotos de una propiedad o el brief del post.',
-  'Se escribe un guión de 40–50 s partido en escenas (audio y subtítulos por escena).',
+  'Se escribe un guión a la duración que pediste (hasta 4 min), partido en escenas con audio y subtítulos.',
   'Los visuales salen de stock real, de imágenes generadas o de tus propias fotos.',
   'ElevenLabs pone la voz y se suma una cama musical con licencia.',
   'Remotion ensambla el video o exporta las placas al tamaño de cada red.',

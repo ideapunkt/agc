@@ -1,8 +1,8 @@
 import {
   countWords,
   findVisualStyle,
-  MAX_NARRATION_WORDS,
-  MIN_NARRATION_WORDS,
+  formatDurationLabel,
+  narrationBudget,
   type VisualStyle,
 } from '@agc/shared'
 import { chatJson } from './openrouter.js'
@@ -32,8 +32,10 @@ export async function writeScript(input: {
   language: string
   visuals?: 'stock' | 'ai'
   style?: VisualStyle | string
+  durationSec?: number
 }): Promise<ScriptResult> {
   const visuals = input.visuals || 'stock'
+  const budget = narrationBudget(input.durationSec)
   const style = visuals === 'ai' ? findVisualStyle(typeof input.style === 'string' ? input.style : input.style?.key) : null
   const aiBlock =
     visuals === 'ai' && style
@@ -45,12 +47,12 @@ export async function writeScript(input: {
 `
       : ''
 
-  const prompt = `Eres guionista de una mesa de producción de video corto. A partir del pedido del cliente, escribe un guión hablado de 40 a 50 segundos.
+  const prompt = `Eres guionista de una mesa de producción de video. A partir del pedido del cliente, escribe un guión hablado de ${formatDurationLabel(budget.durationSec)} (${budget.durationSec} segundos).
 
 Reglas:
 - Idioma de salida (title, summary, narration, onScreenTitle): ${input.language}
-- Entre ${MIN_NARRATION_WORDS} y ${MAX_NARRATION_WORDS} palabras en TOTAL (todas las narraciones juntas).
-- 5 a 6 escenas. Cada escena tiene locución independiente.
+- Entre ${budget.minWords} y ${budget.maxWords} palabras en TOTAL (todas las narraciones juntas). Eso cubre ~${budget.durationSec}s de voz.
+- ${budget.sceneMin} a ${budget.sceneMax} escenas. Cada escena tiene locución independiente.
 - Frases completas y naturales para voz: no cortes ideas a mitad.
 - Arco narrativo obligatorio: gancho → contexto → desarrollo → prueba o detalle → cierre con acción.
 - Cada escena aporta algo nuevo; no repitas datos ni rellenes.
@@ -96,9 +98,10 @@ ${input.prompt.slice(0, 6000)}`
   }
   if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
   const words = countWords(parsed.scenes.map((s) => s.narration).join(' '))
-  if (words > MAX_NARRATION_WORDS + 25) {
-    parsed.scenes = trimScenes(parsed.scenes)
+  if (words > budget.maxWords + 40) {
+    parsed.scenes = trimScenes(parsed.scenes, budget.maxWords)
   }
+  parsed.scenes = parsed.scenes.slice(0, budget.sceneMax)
   return parsed
 }
 
@@ -151,9 +154,9 @@ export function sanitizeVisualQuery(query: string) {
   return cleaned || 'people working city street'
 }
 
-function trimScenes(scenes: ScriptScene[]): ScriptScene[] {
+function trimScenes(scenes: ScriptScene[], maxWords: number): ScriptScene[] {
   const joined = scenes.map((s) => s.narration).join(' ')
-  const words = joined.split(/\s+/).slice(0, MAX_NARRATION_WORDS)
+  const words = joined.split(/\s+/).slice(0, maxWords)
   let remaining = words
   return scenes.map((scene) => {
     const n = Math.max(

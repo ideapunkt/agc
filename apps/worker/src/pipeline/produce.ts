@@ -8,6 +8,7 @@ import {
   type AssetsDraft,
   type ProductionProgress,
   type VideoDraft,
+  parseDurationSec,
 } from '@agc/shared'
 import { writeScript } from './script.js'
 import { downloadStockClip } from './stock.js'
@@ -40,6 +41,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     bumper?: string
     mode?: 'auto' | 'guided'
     resume_from?: 'start' | 'assets' | 'tts'
+    target_duration_sec?: number
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -50,6 +52,9 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const musicId = String(payload.music_id || video.music_id || '')
   const mode = (payload.mode || video.mode || 'auto') as 'auto' | 'guided'
   const resumeFrom = payload.resume_from || 'start'
+  const durationSec = parseDurationSec(
+    payload.target_duration_sec ?? (video.draft as VideoDraft | undefined)?.targetDurationSec,
+  )
 
   const { workDir, publicDir } = await prepareWorkDir(videoId)
   const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)
@@ -73,7 +78,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         message: 'Escribiendo resumen y guión',
         line: `openrouter · guión · ${prompt.slice(0, 72)}`,
       })
-      const script = await writeScript({ prompt, language, visuals: 'stock' })
+      const script = await writeScript({ prompt, language, visuals: 'stock', durationSec })
       draft = {
         title: script.title,
         summary: script.summary,
@@ -82,6 +87,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         prompt,
         language,
         musicId,
+        targetDurationSec: durationSec,
         scenes: script.scenes.map((s) => ({
           narration: s.narration,
           visualQuery: s.visualQuery,

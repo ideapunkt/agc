@@ -16,6 +16,7 @@ export function MotionReviewForm({ videoId, draft }: { videoId: string; draft: V
       <input type="hidden" name="summary" value={draft.summary} />
       <input type="hidden" name="visualStyle" value={draft.visualStyle || style.key} />
       <input type="hidden" name="styleLabel" value={draft.styleLabel || style.label} />
+      <input type="hidden" name="targetDurationSec" value={draft.targetDurationSec || ''} />
       <input type="hidden" name="cast_json" value={JSON.stringify(draft.cast || [])} />
 
       <section className="border border-line bg-surface p-6">

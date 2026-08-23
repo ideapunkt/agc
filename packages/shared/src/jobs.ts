@@ -22,6 +22,7 @@ import {
   findVideoModel,
 } from './models'
 import { DEFAULT_STYLE_KEY, findVisualStyle } from './styles'
+import { DEFAULT_DURATION_SEC, parseDurationSec } from './duration'
 
 type EnqueueOpts = { userId: string; accountId: string }
 
@@ -78,6 +79,7 @@ export async function enqueueStockVideo(
   const logoKey = await resolveLogo(pb, opts.accountId, input.logo, input.include_logo)
   const music = findMusic(input.music || DEFAULT_MUSIC_KEY)
   const brand = brandFields(input)
+  const durationSec = parseDurationSec(input.duration_sec ?? DEFAULT_DURATION_SEC)
 
   const video = await pb.collection('videos').create({
     user: opts.userId,
@@ -99,7 +101,7 @@ export async function enqueueStockVideo(
       mode,
       input.orientation,
       language,
-      `voice=${findVoice(voice)?.key || voice} music=${music.key}${logoKey ? ` logo=${logoKey}` : ''} bumper=${brand.bumper}`,
+      `voice=${findVoice(voice)?.key || voice} music=${music.key}${logoKey ? ` logo=${logoKey}` : ''} bumper=${brand.bumper} duration=${durationSec}s`,
     ),
   })
 
@@ -117,6 +119,7 @@ export async function enqueueStockVideo(
       logo_key: logoKey,
       music_id: music.key,
       mode,
+      target_duration_sec: durationSec,
       ...brand,
       resume_from: 'start',
     },
@@ -160,6 +163,7 @@ export async function enqueueAiVideo(
   const videoModel = findVideoModel(input.video_model || DEFAULT_VIDEO_MODEL_KEY).key
   const style = findVisualStyle(input.visual_style || DEFAULT_STYLE_KEY)
   const brand = brandFields(input)
+  const durationSec = parseDurationSec(input.duration_sec ?? DEFAULT_DURATION_SEC)
 
   const video = await pb.collection('videos').create({
     user: opts.userId,
@@ -183,7 +187,7 @@ export async function enqueueAiVideo(
       mode,
       input.orientation,
       language,
-      `ai style=${style.key} image=${imageModel} video=${videoModel} music=${music.key} bumper=${brand.bumper}`,
+      `ai style=${style.key} image=${imageModel} video=${videoModel} music=${music.key} bumper=${brand.bumper} duration=${durationSec}s`,
     ),
   })
 
@@ -204,6 +208,7 @@ export async function enqueueAiVideo(
       video_model: videoModel,
       visual_style: style.key,
       mode,
+      target_duration_sec: durationSec,
       ...brand,
       resume_from: 'start',
     },
@@ -242,6 +247,7 @@ export async function enqueueRealEstate(
   const logoKey = await resolveLogo(pb, opts.accountId, input.logo)
   const music = findMusic(input.music || 'real_estate')
   const brand = brandFields(input)
+  const durationSec = parseDurationSec(input.duration_sec ?? DEFAULT_DURATION_SEC)
 
   for (const uploadId of input.upload_ids) {
     const upload = await pb.collection('uploads').getOne(uploadId)
@@ -271,7 +277,7 @@ export async function enqueueRealEstate(
       mode,
       orientation,
       language,
-      `real_estate photos=${input.upload_ids.length} bumper=${brand.bumper}`,
+      `real_estate photos=${input.upload_ids.length} bumper=${brand.bumper} duration=${durationSec}s`,
     ),
   })
 
@@ -297,6 +303,7 @@ export async function enqueueRealEstate(
       mode,
       property: input.property,
       upload_ids: input.upload_ids,
+      target_duration_sec: durationSec,
       ...brand,
       resume_from: 'start',
     },

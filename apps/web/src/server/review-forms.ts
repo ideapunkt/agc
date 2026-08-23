@@ -72,6 +72,9 @@ export function sceneDraftFromForm(form: FormData) {
     musicId: text(form, 'musicId') || undefined,
     visualStyle: text(form, 'visualStyle') || undefined,
     styleLabel: text(form, 'styleLabel') || undefined,
+    ...(form.has('targetDurationSec')
+      ? { targetDurationSec: Number(form.get('targetDurationSec')) || undefined }
+      : {}),
     cast,
     scenes,
   }

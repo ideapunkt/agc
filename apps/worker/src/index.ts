@@ -45,6 +45,7 @@ async function tick() {
     const produce = producerFor(type)
     if (!produce) throw new Error(`Tipo de job desconocido: ${type}`)
     const result = await produce(job)
+    if ('abandoned' in result && result.abandoned) return
     if (result.paused) return
     await pb.collection('jobs').update(job.id, { status: 'done', error: '' })
   } catch (err) {

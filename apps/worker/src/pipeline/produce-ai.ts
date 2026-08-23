@@ -7,8 +7,10 @@ import {
   DEFAULT_IMAGE_MODEL_KEY,
   DEFAULT_STYLE_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
+  clipDurationSec,
   findVisualStyle,
   isKenBurnsVideoModel,
+  parseDurationSec,
   videoDraftSchema,
   type ProductionProgress,
   type VideoDraft,
@@ -48,6 +50,8 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     bumper?: string
     mode?: 'auto' | 'guided'
     resume_from?: 'start' | 'images' | 'images_continue' | 'motion' | 'ai_clips' | 'tts'
+    run_token?: string
+    target_duration_sec?: number
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -67,6 +71,10 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
   )
   const mode = (payload.mode || video.mode || 'auto') as 'auto' | 'guided'
   const resumeFrom = payload.resume_from || 'start'
+  const runToken = String(payload.run_token || '')
+  const durationSec = parseDurationSec(
+    payload.target_duration_sec ?? (video.draft as VideoDraft | undefined)?.targetDurationSec,
+  )
   const userId = String(video.user)
   const accountId = String(video.account || video.user)
   const useKenBurns = isKenBurnsVideoModel(videoModel)
@@ -86,6 +94,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         draft.visualStyle = style.key
         draft.styleLabel = style.label
       }
+      if (!draft.targetDurationSec) draft.targetDurationSec = durationSec
     } else {
       await log({
         status: 'script',
@@ -95,7 +104,13 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         message: 'Escribiendo guión y prompts de imagen',
         line: `openrouter · guión ia · ${prompt.slice(0, 72)}`,
       })
-      const script = await writeScript({ prompt, language, visuals: 'ai', style })
+      const script = await writeScript({
+        prompt,
+        language,
+        visuals: 'ai',
+        style,
+        durationSec,
+      })
       draft = {
         title: script.title,
         summary: script.summary,
@@ -104,6 +119,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         prompt,
         language,
         musicId,
+        targetDurationSec: durationSec,
         visualStyle: style.key,
         styleLabel: style.label,
         cast: script.cast || [],
@@ -269,6 +285,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     }
 
     if (!useKenBurns) {
+      if (!(await jobStillCurrent(pb, job.id, runToken))) return { abandoned: true }
       const total = draft.scenes.length
       await log({
         status: 'ai_clips',
@@ -302,12 +319,13 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
           scenePrompt: scene.motionPrompt || scene.imagePrompt || scene.visualQuery || scene.narration,
           style,
         })
+        const clipSec = clipDurationSec(draft.targetDurationSec || durationSec, total)
         let clip = await generateVideo({
           model: videoModel,
           prompt: motion,
           orientation,
           firstFrameDataUrl: dataUrl,
-          durationSec: 5,
+          durationSec: clipSec,
         })
         if (!clip.ok) {
           console.warn(`video_gen escena ${i + 1} reintento: ${clip.error}`)
@@ -322,10 +340,11 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
             prompt: motion,
             orientation,
             firstFrameDataUrl: dataUrl,
-            durationSec: 5,
+            durationSec: clipSec,
           })
         }
         if (clip.ok) {
+          if (!(await jobStillCurrent(pb, job.id, runToken))) return { abandoned: true }
           const dest = join(publicDir, `clip-${i}.mp4`)
           await writeFile(dest, clip.bytes)
           scene.clipPath = basename(dest)
@@ -351,6 +370,8 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         await pb.collection('videos').update(videoId, { draft })
       }
     }
+
+    if (!(await jobStillCurrent(pb, job.id, runToken))) return { abandoned: true }
 
     await voiceAndRender({
       pb,
@@ -389,6 +410,17 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     return { paused: false }
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+async function jobStillCurrent(pb: PocketBase, jobId: string, runToken: string) {
+  try {
+    const fresh = await pb.collection('jobs').getOne(jobId)
+    const token = String(((fresh.payload as { run_token?: string } | undefined)?.run_token) || '')
+    if (!runToken) return !token
+    return token === runToken
+  } catch {
+    return false
   }
 }
 

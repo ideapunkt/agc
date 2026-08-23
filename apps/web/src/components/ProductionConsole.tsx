@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import type { ProductionProgress } from '@agc/shared'
+import { RestartClipsButton } from '@/components/RestartClipsButton'
 
 type StillSlot = { index: number; title: string; imageUrl: string; hasClip: boolean }
 
@@ -160,13 +161,16 @@ export function ProductionConsole({
           <span className="ml-0.5 inline-block w-1.5 animate-pulse bg-[#b7f7c5]">&nbsp;</span>
         </p>
       </div>
-      <p className="border-t border-line px-4 py-2 font-mono text-[11px] text-muted">
-        {phase === 'images'
-          ? 'Cada still tarda 15–25 s. Las cajas se llenan al llegar. No recargues.'
-          : phase === 'ai_clips'
-            ? 'Seedance anima cada still (1–2 min por escena). Los personajes deben moverse, no solo la cámara.'
-            : 'Voz + render suele tardar 5–12 min. El log se mueve mientras encodea; no recargues.'}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2">
+        <p className="font-mono text-[11px] text-muted">
+          {phase === 'images'
+            ? 'Cada still tarda 15–25 s. Las cajas se llenan al llegar. No recargues.'
+            : phase === 'ai_clips'
+              ? 'Seedance anima cada still (1–2 min por escena). Los personajes deben moverse, no solo la cámara.'
+              : 'Voz + render suele tardar 5–12 min. El log se mueve mientras encodea; no recargues.'}
+        </p>
+        {phase === 'ai_clips' ? <RestartClipsButton videoId={videoId} compact /> : null}
+      </div>
     </section>
   )
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { DEFAULT_DURATION_SEC, DURATION_PRESETS } from '@agc/shared'
 
 export type HubOption = { key: string; label: string; note?: string }
 export type HubLogo = { id: string; key: string; label: string }
@@ -98,6 +99,24 @@ function OrientationField({ defaultValue = 'vertical' }: { defaultValue?: string
         <option value="vertical">Vertical 9:16</option>
         <option value="horizontal">Horizontal 16:9</option>
       </select>
+    </label>
+  )
+}
+
+function DurationField({ defaultSec = DEFAULT_DURATION_SEC }: { defaultSec?: number }) {
+  return (
+    <label className="block">
+      <span className={labelClass}>Duración</span>
+      <select name="duration_sec" defaultValue={String(defaultSec)} className={fieldClass}>
+        {DURATION_PRESETS.map((row) => (
+          <option key={row.sec} value={row.sec}>
+            {row.label}
+          </option>
+        ))}
+      </select>
+      <span className="mt-1 block text-xs text-muted">
+        El guión y las escenas se escriben para esa duración. Máximo 4 minutos.
+      </span>
     </label>
   )
 }
@@ -238,6 +257,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
         <OrientationField />
+        <DurationField />
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} />
@@ -284,7 +304,7 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
           ))}
         </select>
         <span className="mt-1 block text-xs text-muted">
-          Candado de look: mismo material, luz y elenco en las 5–6 stills. El cliente firma las
+          Candado de look: mismo material, luz y elenco en todas las stills. El cliente firma las
           imágenes antes de gastar en animación.
         </span>
       </label>
@@ -292,6 +312,7 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
         <OrientationField />
+        <DurationField />
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="cinematic" />
@@ -432,6 +453,7 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
         <OrientationField />
+        <DurationField />
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="real_estate" />

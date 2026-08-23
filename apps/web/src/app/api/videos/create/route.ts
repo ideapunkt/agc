@@ -1,4 +1,4 @@
-import { DEFAULT_MUSIC_KEY, DEFAULT_VOICE_KEY, enqueueStockVideo } from '@agc/shared'
+import { DEFAULT_MUSIC_KEY, DEFAULT_VOICE_KEY, enqueueStockVideo, parseDurationSec } from '@agc/shared'
 import { authService } from '@/server/pb'
 import { requireAccount } from '@/server/auth'
 import { redirect303 } from '@/server/http'
@@ -53,6 +53,7 @@ export async function POST(req: Request) {
         contact_phone: contact_phone || undefined,
         bumper: bumper === 'none' || bumper === 'in_out' ? bumper : 'out',
         mode,
+        duration_sec: parseDurationSec(str(body, 'duration_sec') || body.duration_sec),
       },
     )
     return createdResponse(req, isJson, created)

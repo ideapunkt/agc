@@ -347,7 +347,7 @@ export async function regenerateSceneImage(
   videoId: string,
   sceneIndex: number,
 ) {
-  if (!Number.isInteger(sceneIndex) || sceneIndex < 0 || sceneIndex > 11) {
+  if (!Number.isInteger(sceneIndex) || sceneIndex < 0 || sceneIndex > 15) {
     throw new ReviewError('Escena inválida')
   }
   const video = await loadGateVideo(pb, accountId, videoId, 'scene_images')
@@ -364,6 +364,72 @@ export async function regenerateSceneImage(
   }
   await pb.collection('videos').update(video.id, { draft })
   return requeueWaitingJob(pb, video.id as string, 'images')
+}
+
+/**
+ * Reencola Seedance desde cero. Conserva guión, stills y motionPrompt;
+ * solo suelta clipPath para volver a animar.
+ */
+export async function restartAiClipsStage(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+) {
+  const video = await loadOwnedVideo(pb, accountId, videoId)
+  if (String(video.kind || '') !== 'ai_video') {
+    throw new ReviewError('Solo aplica a video IA.')
+  }
+  if (!video.draft) throw new ReviewError('Falta el borrador.')
+  const draft = videoDraftSchema.parse(video.draft)
+  if (draft.scenes.every((scene) => !scene.imageUploadId && !scene.imageUrl && !scene.imagePath)) {
+    throw new ReviewError('Todavía no hay stills para animar.')
+  }
+  if (isKenBurnsVideoModel(String(video.video_model || ''))) {
+    throw new ReviewError('Este proyecto usa solo paneo; no hay clips que regenerar.')
+  }
+
+  draft.scenes = draft.scenes.map((scene) => ({
+    ...scene,
+    clipPath: undefined,
+    clipUrl: undefined,
+  }))
+
+  const jobs = await pb.collection('jobs').getList(1, 8, {
+    filter: `video = "${videoId}"`,
+    sort: '-created',
+  })
+  const job = jobs.items.find((row) =>
+    ['waiting', 'pending', 'claimed', 'failed'].includes(String(row.status)),
+  )
+  if (!job) throw new ReviewError('No hay job para reencolar.')
+
+  const payload = {
+    ...((job.payload as Record<string, unknown>) || {}),
+    resume_from: 'ai_clips',
+    run_token: crypto.randomUUID(),
+  }
+
+  await pb.collection('videos').update(video.id, {
+    draft,
+    status: 'queued',
+    stage: 'queued',
+    review_gate: '',
+    error: '',
+  })
+  await pb.collection('jobs').update(job.id, {
+    status: 'pending',
+    payload,
+    error: '',
+    run_after: new Date().toISOString(),
+    attempts: 0,
+    claimed_by: '',
+  })
+
+  return {
+    video_id: video.id as string,
+    job_id: job.id as string,
+    resume_from: 'ai_clips' as const,
+  }
 }
 
 async function requeueWaitingJob(pb: PocketBase, videoId: string, resumeFrom: string) {
