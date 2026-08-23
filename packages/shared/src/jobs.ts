@@ -14,12 +14,14 @@ import {
 import { getBrandLogo } from './logos'
 import { findVoice, resolveVoiceId } from './voices'
 import { findMusic, DEFAULT_MUSIC_KEY } from './music'
+import { findBumper, normalizeContactPhone, normalizeContactUrl } from './branding'
 import {
   DEFAULT_IMAGE_MODEL_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
   findImageModel,
   findVideoModel,
 } from './models'
+import { DEFAULT_STYLE_KEY, findVisualStyle } from './styles'
 
 type EnqueueOpts = { userId: string; accountId: string }
 
@@ -38,6 +40,14 @@ async function resolveLogo(
     throw new Error('Elegí un logo del catálogo (logo=a) o dejá el video sin logo.')
   }
   return ''
+}
+
+function brandFields(input: { contact_url?: string; contact_phone?: string; bumper?: string }) {
+  return {
+    contact_url: normalizeContactUrl(input.contact_url),
+    contact_phone: normalizeContactPhone(input.contact_phone),
+    bumper: findBumper(input.bumper),
+  }
 }
 
 function progressSeed(mode: string, orientation: string, language: string, extra: string) {
@@ -67,6 +77,7 @@ export async function enqueueStockVideo(
   const slug = randomSlug(12)
   const logoKey = await resolveLogo(pb, opts.accountId, input.logo, input.include_logo)
   const music = findMusic(input.music || DEFAULT_MUSIC_KEY)
+  const brand = brandFields(input)
 
   const video = await pb.collection('videos').create({
     user: opts.userId,
@@ -88,7 +99,7 @@ export async function enqueueStockVideo(
       mode,
       input.orientation,
       language,
-      `voice=${findVoice(voice)?.key || voice} music=${music.key}${logoKey ? ` logo=${logoKey}` : ''}`,
+      `voice=${findVoice(voice)?.key || voice} music=${music.key}${logoKey ? ` logo=${logoKey}` : ''} bumper=${brand.bumper}`,
     ),
   })
 
@@ -106,6 +117,7 @@ export async function enqueueStockVideo(
       logo_key: logoKey,
       music_id: music.key,
       mode,
+      ...brand,
       resume_from: 'start',
     },
     status: 'pending',
@@ -146,6 +158,8 @@ export async function enqueueAiVideo(
   const music = findMusic(input.music || DEFAULT_MUSIC_KEY)
   const imageModel = findImageModel(input.image_model || DEFAULT_IMAGE_MODEL_KEY).key
   const videoModel = findVideoModel(input.video_model || DEFAULT_VIDEO_MODEL_KEY).key
+  const style = findVisualStyle(input.visual_style || DEFAULT_STYLE_KEY)
+  const brand = brandFields(input)
 
   const video = await pb.collection('videos').create({
     user: opts.userId,
@@ -169,7 +183,7 @@ export async function enqueueAiVideo(
       mode,
       input.orientation,
       language,
-      `ai image=${imageModel} video=${videoModel} music=${music.key}`,
+      `ai style=${style.key} image=${imageModel} video=${videoModel} music=${music.key} bumper=${brand.bumper}`,
     ),
   })
 
@@ -188,7 +202,9 @@ export async function enqueueAiVideo(
       music_id: music.key,
       image_model: imageModel,
       video_model: videoModel,
+      visual_style: style.key,
       mode,
+      ...brand,
       resume_from: 'start',
     },
     status: 'pending',
@@ -204,6 +220,7 @@ export async function enqueueAiVideo(
     mode,
     image_model: imageModel,
     video_model: videoModel,
+    visual_style: style.key,
     status: 'pending' as const,
     stage: 'queued' as const,
   }
@@ -224,6 +241,7 @@ export async function enqueueRealEstate(
   const slug = randomSlug(12)
   const logoKey = await resolveLogo(pb, opts.accountId, input.logo)
   const music = findMusic(input.music || 'real_estate')
+  const brand = brandFields(input)
 
   for (const uploadId of input.upload_ids) {
     const upload = await pb.collection('uploads').getOne(uploadId)
@@ -249,7 +267,12 @@ export async function enqueueRealEstate(
     review_gate: '',
     status: 'queued',
     stage: 'queued',
-    progress: progressSeed(mode, orientation, language, `real_estate photos=${input.upload_ids.length}`),
+    progress: progressSeed(
+      mode,
+      orientation,
+      language,
+      `real_estate photos=${input.upload_ids.length} bumper=${brand.bumper}`,
+    ),
   })
 
   for (let i = 0; i < input.upload_ids.length; i++) {
@@ -274,6 +297,7 @@ export async function enqueueRealEstate(
       mode,
       property: input.property,
       upload_ids: input.upload_ids,
+      ...brand,
       resume_from: 'start',
     },
     status: 'pending',
@@ -304,6 +328,10 @@ export async function enqueueSocialPost(
   const mode = input.mode || 'guided'
   const slug = randomSlug(12)
   const logoKey = await resolveLogo(pb, opts.accountId, input.logo)
+  const brand = {
+    contact_url: normalizeContactUrl(input.contact_url),
+    contact_phone: normalizeContactPhone(input.contact_phone),
+  }
 
   const video = await pb.collection('videos').create({
     user: opts.userId,
@@ -354,6 +382,7 @@ export async function enqueueSocialPost(
       logo_key: logoKey,
       mode,
       upload_ids: input.upload_ids || [],
+      ...brand,
       resume_from: 'start',
     },
     status: 'pending',

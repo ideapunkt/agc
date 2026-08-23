@@ -23,6 +23,8 @@ export async function POST(req: Request) {
   const carouselKind = str(body, 'carouselKind')
   const language = str(body, 'language', 'es') || 'es'
   const logo = str(body, 'logo')
+  const contact_url = str(body, 'contact_url')
+  const contact_phone = str(body, 'contact_phone')
   const mode = str(body, 'mode', 'guided') === 'auto' ? 'auto' : 'guided'
 
   if (prompt.length < 8) {
@@ -51,6 +53,8 @@ export async function POST(req: Request) {
         carouselKind: carouselKind || undefined,
         language,
         logo: logo || undefined,
+        contact_url: contact_url || undefined,
+        contact_phone: contact_phone || undefined,
         mode,
         upload_ids: uploadIds.length ? uploadIds : undefined,
       },

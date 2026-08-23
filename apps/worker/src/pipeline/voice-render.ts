@@ -39,6 +39,9 @@ export async function voiceAndRender(opts: {
   voice?: string
   brandName: string
   logoSrc?: string
+  contactUrl?: string
+  contactPhone?: string
+  bumper?: string
   musicId?: string | null
   title: string
   summary: string
@@ -152,6 +155,9 @@ export async function voiceAndRender(opts: {
       orientation: opts.orientation,
       brandName: opts.brandName,
       logoSrc: opts.logoSrc || undefined,
+      contactUrl: opts.contactUrl || undefined,
+      contactPhone: opts.contactPhone || undefined,
+      bumper: opts.bumper || 'none',
       musicSrc: music?.src,
       musicVolume: music?.volume,
       scenes: scenesOut,
@@ -218,6 +224,9 @@ export async function voiceAndRender(opts: {
         kind: opts.kind,
         brandName: opts.brandName,
         hasLogo: Boolean(opts.logoSrc),
+        contactUrl: opts.contactUrl || '',
+        contactPhone: opts.contactPhone || '',
+        bumper: opts.bumper || 'none',
         prompt: opts.prompt || '',
         sourceDomain: opts.sourceDomain || '',
         musicId: music?.trackKey || 'none',

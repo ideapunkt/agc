@@ -9,6 +9,7 @@ import {
   MUSIC_CATALOG,
   SOCIAL_FORMATS,
   SOCIAL_SIZES,
+  STYLE_CATALOG,
   VIDEO_MODEL_CATALOG,
   approveVideoStage,
   assertAccountCanProduce,
@@ -137,13 +138,19 @@ const promptVideoSchema = {
     .string()
     .max(40)
     .optional()
-    .describe('Clave de música (none, upbeat, calm, cinematic, real_estate). list_music. Default: upbeat.'),
+    .describe('Clave del catálogo local (none, upbeat, calm, cinematic, real_estate). list_music. Default: upbeat.'),
   logo: z
     .string()
     .min(1)
     .max(24)
     .optional()
     .describe('Clave del catálogo (a, b, brujula). Omitir = sin logo.'),
+  contact_url: z.string().max(200).optional().describe('URL de contacto en cortinilla y pie.'),
+  contact_phone: z.string().max(40).optional().describe('Teléfono de contacto en cortinilla y pie.'),
+  bumper: z
+    .enum(['none', 'out', 'in_out'])
+    .optional()
+    .describe('Cortinillas: none, out (default, pack shot), in_out (entrada + salida).'),
   mode: z
     .enum(['auto', 'guided'])
     .optional()
@@ -164,7 +171,15 @@ const aiVideoSchema = {
     .max(120)
     .optional()
     .describe(
-      'Modelo OpenRouter de video o ken_burns. list_video_models. Default: ken_burns (anima la imagen sin API de video).',
+      'Modelo OpenRouter de video o ken_burns. list_video_models. Default: bytedance/seedance-1-5-pro (anima la still).',
+    ),
+  visual_style: z
+    .string()
+    .min(2)
+    .max(40)
+    .optional()
+    .describe(
+      'Candado de look para todas las stills. list_visual_styles. Default: cinematic. clay | hyperreal | flat | cinematic | isometric | paper.',
     ),
 }
 
@@ -220,7 +235,7 @@ function createAGCServer(tenant: Tenant) {
     'create_ai_video',
     {
       description:
-        'Crea un video con imágenes IA + voz + música. Elegí image_model y video_model (OpenRouter). video_model=ken_burns anima la imagen; otros intentan image→video y caen a Ken Burns si fallan.',
+        'Crea un video IA: stills con un estilo bloqueado (visual_style), revisión de imágenes, luego Seedance anima cada still y sigue voz + Remotion. ken_burns salta el API de video.',
       inputSchema: aiVideoSchema,
     },
     async (input) => {
@@ -231,7 +246,7 @@ function createAGCServer(tenant: Tenant) {
           review_url: `${APP_URL}/app/videos/${created.video_id}`,
           hint:
             input.mode === 'guided'
-              ? 'Guiado: pausa en guión (gate=script) y en imágenes (gate=scene_images).'
+              ? 'Guiado: pausa en guión (gate=script) y stills (gate=scene_images). Regenerá stills antes de approve_stage.'
               : 'Llamá get_job hasta status=done o failed.',
         })
       } catch (err) {
@@ -266,6 +281,9 @@ function createAGCServer(tenant: Tenant) {
         voice: z.string().min(1).max(64).optional(),
         music: z.string().max(40).optional().describe('Default: real_estate'),
         logo: z.string().min(1).max(24).optional(),
+        contact_url: z.string().max(200).optional(),
+        contact_phone: z.string().max(40).optional(),
+        bumper: z.enum(['none', 'out', 'in_out']).optional(),
         mode: z.enum(['auto', 'guided']).optional().describe('Default: guided'),
       },
     },
@@ -312,6 +330,8 @@ function createAGCServer(tenant: Tenant) {
           .describe('Estilo del carrusel: tips, checklist, antes y después…'),
         language: z.string().min(2).max(16).optional(),
         logo: z.string().min(1).max(24).optional(),
+        contact_url: z.string().max(200).optional(),
+        contact_phone: z.string().max(40).optional(),
         mode: z.enum(['auto', 'guided']).optional().describe('Default: guided'),
         upload_ids: z
           .array(z.string().min(10))
@@ -593,7 +613,25 @@ function createAGCServer(tenant: Tenant) {
     async () => {
       return jsonResult({
         items: VIDEO_MODEL_CATALOG,
-        hint: 'create_ai_video({ ..., video_model: "ken_burns" | "google/veo-3.1" })',
+        hint: 'create_ai_video({ ..., video_model: "bytedance/seedance-1-5-pro" | "ken_burns" })',
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_visual_styles',
+    {
+      description:
+        'Estilos visuales bloqueados para create_ai_video ({ visual_style }). Mismo look en todas las stills.',
+    },
+    async () => {
+      return jsonResult({
+        items: STYLE_CATALOG.map((style) => ({
+          key: style.key,
+          label: style.label,
+          note: style.note,
+        })),
+        hint: 'create_ai_video({ ..., visual_style: "clay" | "hyperreal" | "flat" | "cinematic" | "isometric" | "paper" })',
       })
     },
   )
@@ -731,7 +769,7 @@ function reviewHint(gate: string) {
     return 'Editá las placas con update_stage gate=layout, luego approve_stage gate=layout.'
   }
   if (gate === 'scene_images') {
-    return 'Revisá los imagePrompt con update_stage gate=scene_images, luego approve_stage.'
+    return 'Revisá stills (estilo bloqueado). update_stage si cambiás imagePrompt; approve_stage anima con Seedance.'
   }
   return 'Revisá/editá el draft y approve_stage con gate=script.'
 }

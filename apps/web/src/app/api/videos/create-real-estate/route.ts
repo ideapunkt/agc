@@ -44,6 +44,9 @@ export async function POST(req: Request) {
   const voice = str(body, 'voice')
   const logo = str(body, 'logo')
   const music = str(body, 'music') || 'real_estate'
+  const contact_url = str(body, 'contact_url')
+  const contact_phone = str(body, 'contact_phone')
+  const bumper = str(body, 'bumper', 'out')
   const mode = str(body, 'mode', 'guided') === 'auto' ? 'auto' : 'guided'
 
   try {
@@ -64,6 +67,9 @@ export async function POST(req: Request) {
         voice: voice || DEFAULT_VOICE_KEY,
         logo: logo || undefined,
         music,
+        contact_url: contact_url || undefined,
+        contact_phone: contact_phone || undefined,
+        bumper: bumper === 'none' || bumper === 'in_out' ? bumper : 'out',
         mode,
         property,
         upload_ids: uploadIds,

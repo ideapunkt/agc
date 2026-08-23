@@ -1,65 +1,43 @@
-import { join } from 'node:path'
+import { copyFile, access } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 import { findMusic } from '@agc/shared'
-import { downloadFile } from './common.js'
 
 export type MusicBed = { src: string; volume: number; trackKey: string; query: string }
 
+const CATALOG_DIR = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../packages/remotion/public/music',
+)
+
 /**
- * Resuelve la cama musical del video. Devuelve null cuando el track es "none",
- * cuando falta PIXABAY_API_KEY o cuando la búsqueda no trae audio: la música es
- * opcional y nunca debe tumbar un render.
+ * Copia una cama del catálogo local al publicDir de Remotion.
+ * Ya no depende de Pixabay (la API de audio devolvía 403).
  */
 export async function downloadMusicTrack(opts: {
   musicId?: string | null
   destDir: string
 }): Promise<MusicBed | null> {
   const track = findMusic(opts.musicId)
-  if (!track || track.key === 'none' || !track.query || track.volume <= 0) return null
+  if (!track || track.key === 'none' || !track.file || track.volume <= 0) return null
 
-  const key = process.env.PIXABAY_API_KEY
-  if (!key) {
-    console.warn('música omitida: falta PIXABAY_API_KEY')
-    return null
-  }
-
+  let source = join(CATALOG_DIR, track.file)
   try {
-    const url = new URL('https://pixabay.com/api/audio/')
-    url.searchParams.set('key', key)
-    url.searchParams.set('q', track.query)
-    url.searchParams.set('per_page', '10')
-    const res = await fetch(url)
-    if (!res.ok) {
-      console.warn(`música omitida: pixabay audio ${res.status}`)
+    await access(source)
+  } catch {
+    spawnSync('node', [join(CATALOG_DIR, '../../../../scripts/ensure-music.mjs')], {
+      stdio: 'inherit',
+    })
+    try {
+      await access(source)
+    } catch {
+      console.warn(`música omitida: no está ${track.file} en el catálogo`)
       return null
     }
-    const data = (await res.json()) as { hits?: Record<string, unknown>[] }
-    const link = pickAudioUrl(data.hits ?? [])
-    if (!link) {
-      console.warn(`música omitida: sin resultados para "${track.query}"`)
-      return null
-    }
-    const dest = join(opts.destDir, 'bgm.mp3')
-    await downloadFile(link, dest)
-    return { src: 'bgm.mp3', volume: track.volume, trackKey: track.key, query: track.query }
-  } catch (err) {
-    console.warn('música omitida:', err instanceof Error ? err.message : err)
-    return null
   }
-}
 
-/** La API de audio de Pixabay no es estable en sus nombres de campo. */
-function pickAudioUrl(hits: Record<string, unknown>[]) {
-  for (const hit of hits) {
-    const candidates = [
-      hit.audio,
-      hit.audio_url,
-      hit.previewURL,
-      hit.preview_url,
-      (hit.audios as Record<string, { url?: string }> | undefined)?.mp3?.url,
-    ]
-    for (const candidate of candidates) {
-      if (typeof candidate === 'string' && /^https?:\/\//.test(candidate)) return candidate
-    }
-  }
-  return ''
+  const dest = join(opts.destDir, 'bgm.mp3')
+  await copyFile(source, dest)
+  return { src: 'bgm.mp3', volume: track.volume, trackKey: track.key, query: track.file }
 }

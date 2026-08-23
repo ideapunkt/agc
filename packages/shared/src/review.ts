@@ -153,10 +153,13 @@ export async function updateVideoDraft(
   }
 
   if (activeGate === 'script' || activeGate === 'scene_images') {
-    const parsed = videoDraftSchema.parse(draftRaw) as VideoDraft
+    const previous = videoDraftSchema.safeParse(video.draft)
+    const parsed = videoDraftSchema.parse({
+      ...(previous.success ? previous.data : {}),
+      ...(draftRaw as object),
+    }) as VideoDraft
     if (activeGate === 'scene_images') {
       // Si cambió el imagePrompt hay que regenerar: soltamos la imagen vieja.
-      const previous = videoDraftSchema.safeParse(video.draft)
       parsed.scenes = parsed.scenes.map((scene, i) => {
         const before = previous.success ? previous.data.scenes[i] : undefined
         const changed = (before?.imagePrompt || '').trim() !== (scene.imagePrompt || '').trim()
@@ -317,21 +320,56 @@ export async function approveVideoStage(
     socialDraftSchema.parse(video.draft)
   }
 
+  const kind = String(video.kind || 'stock_video')
+  let resumeFrom = resumeFromForGate(gate, kind)
+  if (gate === 'scene_images') {
+    const draft = videoDraftSchema.parse(video.draft)
+    if (draft.scenes.some((scene) => !scene.imageUploadId)) resumeFrom = 'images_continue'
+  }
+
+  return requeueWaitingJob(pb, video.id as string, resumeFrom)
+}
+
+/** Suelta la still de una escena y reencola el job en gate=scene_images. */
+export async function regenerateSceneImage(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+  sceneIndex: number,
+) {
+  if (!Number.isInteger(sceneIndex) || sceneIndex < 0 || sceneIndex > 11) {
+    throw new ReviewError('Escena inválida')
+  }
+  const video = await loadGateVideo(pb, accountId, videoId, 'scene_images')
+  const draft = videoDraftSchema.parse(video.draft)
+  const scene = draft.scenes[sceneIndex]
+  if (!scene) throw new ReviewError(`No existe la escena ${sceneIndex + 1}`)
+  draft.scenes[sceneIndex] = {
+    ...scene,
+    imageUploadId: undefined,
+    imageUrl: undefined,
+    imagePath: undefined,
+    clipPath: undefined,
+    clipUrl: undefined,
+  }
+  await pb.collection('videos').update(video.id, { draft })
+  return requeueWaitingJob(pb, video.id as string, 'images')
+}
+
+async function requeueWaitingJob(pb: PocketBase, videoId: string, resumeFrom: string) {
   const jobs = await pb.collection('jobs').getList(1, 1, {
-    filter: `video = "${video.id}" && status = "waiting"`,
+    filter: `video = "${videoId}" && status = "waiting"`,
     sort: '-created',
   })
   const job = jobs.items[0]
   if (!job) throw new ReviewError('No hay job en espera para este video.')
 
-  const kind = String(video.kind || 'stock_video')
-  const resumeFrom = resumeFromForGate(gate, kind)
   const payload = {
     ...((job.payload as Record<string, unknown>) || {}),
     resume_from: resumeFrom,
   }
 
-  await pb.collection('videos').update(video.id, {
+  await pb.collection('videos').update(videoId, {
     status: 'queued',
     stage: 'queued',
     review_gate: '',
@@ -347,7 +385,7 @@ export async function approveVideoStage(
   })
 
   return {
-    video_id: video.id as string,
+    video_id: videoId,
     job_id: job.id as string,
     status: 'pending' as const,
     stage: 'queued' as const,

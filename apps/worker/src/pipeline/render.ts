@@ -24,6 +24,9 @@ export type RenderProps = {
   orientation: 'horizontal' | 'vertical'
   brandName?: string
   logoSrc?: string
+  contactUrl?: string
+  contactPhone?: string
+  bumper?: string
   musicSrc?: string
   musicVolume?: number
   scenes: RenderScene[]
@@ -34,6 +37,8 @@ export type PostCardProps = {
   body?: string
   brandName?: string
   logoSrc?: string
+  contactUrl?: string
+  contactPhone?: string
   imageSrc?: string
   kicker?: string
   width: number

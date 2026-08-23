@@ -1,7 +1,7 @@
 import React from 'react'
 import { Composition } from 'remotion'
 import { VIDEO_FPS, VIDEO_SIZE } from './config'
-import { NewsVideo, type NewsVideoProps } from './compositions/NewsVideo'
+import { NewsVideo, videoDurationFrames, type NewsVideoProps } from './compositions/NewsVideo'
 import { PostCard, type PostCardProps } from './compositions/PostCard'
 
 const preview: NewsVideoProps = {
@@ -29,10 +29,7 @@ const postPreview: PostCardProps = {
 }
 
 function totalFrames(props: NewsVideoProps) {
-  return Math.max(
-    1,
-    props.scenes.reduce((sum, s) => sum + s.durationInFrames, 0),
-  )
+  return videoDurationFrames(props)
 }
 
 export const RemotionRoot: React.FC = () => {

@@ -19,6 +19,7 @@ import {
   downloadFile,
   ledger,
   pauseReview,
+  mergeProjectBrand,
   prepareWorkDir,
   resolveBrand,
   withRetry,
@@ -39,6 +40,8 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
     carouselKind?: string
     language?: string
     logo_key?: string
+    contact_url?: string
+    contact_phone?: string
     mode?: 'auto' | 'guided'
     resume_from?: 'start' | 'render'
   }
@@ -63,7 +66,8 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
   const { log } = logger
 
   try {
-    const { brandName, logoSrc } = await resolveBrand(pb, video, logoKey, publicDir)
+    const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
+    const { brandName, logoSrc } = brand
     const uploads = await listVideoUploads(pb, videoId)
 
     let draft: SocialDraft
@@ -194,6 +198,8 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
           body: slide.body || '',
           brandName,
           logoSrc: logoSrc || undefined,
+          contactUrl: brand.contactUrl || undefined,
+          contactPhone: brand.contactPhone || undefined,
           imageSrc: slide.imagePath || undefined,
           kicker: total > 1 ? `${i + 1} / ${total}` : size.label,
           width: size.width,

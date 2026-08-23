@@ -2,8 +2,12 @@ import { access, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import type PocketBase from 'pocketbase'
 import {
+  composeImagePrompt,
+  composeMotionPrompt,
   DEFAULT_IMAGE_MODEL_KEY,
+  DEFAULT_STYLE_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
+  findVisualStyle,
   isKenBurnsVideoModel,
   videoDraftSchema,
   type ProductionProgress,
@@ -16,6 +20,7 @@ import {
   createLogger,
   ledger,
   pauseReview,
+  mergeProjectBrand,
   prepareWorkDir,
   resolveBrand,
   type JobRow,
@@ -37,8 +42,12 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     music_id?: string
     image_model?: string
     video_model?: string
+    visual_style?: string
+    contact_url?: string
+    contact_phone?: string
+    bumper?: string
     mode?: 'auto' | 'guided'
-    resume_from?: 'start' | 'images' | 'tts'
+    resume_from?: 'start' | 'images' | 'images_continue' | 'tts'
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -53,6 +62,9 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
   const videoModel = String(
     payload.video_model || video.video_model || process.env.OPENROUTER_VIDEO_MODEL || DEFAULT_VIDEO_MODEL_KEY,
   )
+  const style = findVisualStyle(
+    payload.visual_style || video.visual_style || DEFAULT_STYLE_KEY,
+  )
   const mode = (payload.mode || video.mode || 'auto') as 'auto' | 'guided'
   const resumeFrom = payload.resume_from || 'start'
   const userId = String(video.user)
@@ -64,12 +76,16 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
   const { log } = logger
 
   try {
-    const { brandName, logoSrc } = await resolveBrand(pb, video, logoKey, publicDir)
+    const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
 
     let draft: VideoDraft
 
     if (resumeFrom !== 'start' && video.draft) {
       draft = videoDraftSchema.parse(video.draft)
+      if (!draft.visualStyle) {
+        draft.visualStyle = style.key
+        draft.styleLabel = style.label
+      }
     } else {
       await log({
         status: 'script',
@@ -79,7 +95,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         message: 'Escribiendo guión y prompts de imagen',
         line: `openrouter · guión ia · ${prompt.slice(0, 72)}`,
       })
-      const script = await writeScript({ prompt, language, visuals: 'ai' })
+      const script = await writeScript({ prompt, language, visuals: 'ai', style })
       draft = {
         title: script.title,
         summary: script.summary,
@@ -88,6 +104,9 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         prompt,
         language,
         musicId,
+        visualStyle: style.key,
+        styleLabel: style.label,
+        cast: script.cast || [],
         scenes: script.scenes.map((s) => ({
           narration: s.narration,
           visualQuery: s.visualQuery,
@@ -107,7 +126,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         percent: 16,
         etaSec: 8,
         message: 'Guión listo',
-        line: `guión ${draft.scenes.length} escenas · image=${imageModel} · video=${videoModel}`,
+        line: `guión ${draft.scenes.length} escenas · style=${style.key} · image=${imageModel} · video=${videoModel}`,
       })
       await ledger(pb, userId, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
 
@@ -124,14 +143,19 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         phase: 'images',
         percent: 20,
         etaSec: total * 18,
-        message: 'Generando imágenes de escena',
-        line: `image_gen · ${total} escenas · ${imageModel}`,
+        message: `Generando stills · ${style.label}`,
+        line: `image_gen · ${total} escenas · ${style.key} · ${imageModel}`,
       })
       for (let i = 0; i < total; i++) {
         const scene = draft.scenes[i]!
         if (scene.imageUploadId) continue
         const image = await resolveSceneImage({
-          imagePrompt: scene.imagePrompt || '',
+          imagePrompt: composeImagePrompt({
+            scenePrompt: scene.imagePrompt || scene.visualQuery,
+            style,
+            cast: draft.cast,
+            orientation,
+          }),
           visualQuery: scene.visualQuery,
           title: scene.onScreenTitle || draft.title,
           orientation,
@@ -141,7 +165,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         })
         scene.imagePath = image.file
         if (image.source === 'ai') {
-          await ledger(pb, userId, videoId, 'image_gen', 1, { scene: i, model: imageModel })
+          await ledger(pb, userId, videoId, 'image_gen', 1, { scene: i, model: imageModel, style: style.key })
         }
         const uploadId = await persistSceneImage(pb, {
           userId,
@@ -183,7 +207,12 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         }
       }
       const image = await resolveSceneImage({
-        imagePrompt: scene.imagePrompt || '',
+        imagePrompt: composeImagePrompt({
+          scenePrompt: scene.imagePrompt || scene.visualQuery,
+          style,
+          cast: draft.cast,
+          orientation,
+        }),
         visualQuery: scene.visualQuery,
         title: scene.onScreenTitle || draft.title,
         orientation,
@@ -202,8 +231,8 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         phase: 'ai_clips',
         percent: 36,
         etaSec: total * 90,
-        message: 'Generando clips de video IA',
-        line: `video_gen · ${videoModel} · ${total} escenas`,
+        message: `Animando stills · ${videoModel}`,
+        line: `video_gen · ${videoModel} · style=${style.key} · ${total} escenas`,
       })
       for (let i = 0; i < total; i++) {
         const scene = draft.scenes[i]!
@@ -220,7 +249,10 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         const dataUrl = `data:${mime};base64,${(await readFile(imageAbs)).toString('base64')}`
         const clip = await generateVideo({
           model: videoModel,
-          prompt: scene.imagePrompt || scene.visualQuery || scene.narration,
+          prompt: composeMotionPrompt({
+            scenePrompt: scene.imagePrompt || scene.visualQuery || scene.narration,
+            style,
+          }),
           orientation,
           firstFrameDataUrl: dataUrl,
           durationSec: 5,
@@ -260,8 +292,11 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       orientation,
       language,
       voice,
-      brandName,
-      logoSrc,
+      brandName: brand.brandName,
+      logoSrc: brand.logoSrc,
+      contactUrl: brand.contactUrl,
+      contactPhone: brand.contactPhone,
+      bumper: brand.bumper,
       musicId: draft.musicId || musicId,
       title: draft.title,
       summary: draft.summary,

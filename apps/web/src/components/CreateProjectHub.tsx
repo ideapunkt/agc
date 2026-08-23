@@ -15,8 +15,12 @@ export type HubCatalog = {
   defaultImageModel: string
   videoModels: HubOption[]
   defaultVideoModel: string
+  visualStyles: HubOption[]
+  defaultVisualStyle: string
   formats: HubOption[]
   copyVoices: HubOption[]
+  defaultContactUrl: string
+  defaultContactPhone: string
 }
 
 const TABS = [
@@ -147,6 +151,53 @@ function MusicField({ catalog, defaultKey }: { catalog: HubCatalog; defaultKey?:
   )
 }
 
+function BrandFields({
+  catalog,
+  includeBumper = true,
+}: {
+  catalog: HubCatalog
+  includeBumper?: boolean
+}) {
+  return (
+    <>
+      <LogoField catalog={catalog} />
+      <label className="block">
+        <span className={labelClass}>Sitio (url)</span>
+        <input
+          name="contact_url"
+          defaultValue={catalog.defaultContactUrl}
+          maxLength={200}
+          placeholder="https://tu-sitio.com"
+          className={fieldClass}
+        />
+      </label>
+      <label className="block">
+        <span className={labelClass}>Teléfono</span>
+        <input
+          name="contact_phone"
+          defaultValue={catalog.defaultContactPhone}
+          maxLength={40}
+          placeholder="+52 55 0000 0000"
+          className={fieldClass}
+        />
+      </label>
+      {includeBumper ? (
+        <label className="block">
+          <span className={labelClass}>Cortinillas</span>
+          <select name="bumper" defaultValue="out" className={fieldClass}>
+            <option value="none">Sin cortinillas</option>
+            <option value="out">Solo salida</option>
+            <option value="in_out">Entrada y salida</option>
+          </select>
+          <span className="mt-1 block text-xs text-muted">
+            La de salida es el pack shot (logo + contacto).
+          </span>
+        </label>
+      ) : null}
+    </>
+  )
+}
+
 function LogoField({ catalog }: { catalog: HubCatalog }) {
   return (
     <label className="block">
@@ -190,7 +241,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} />
-        <LogoField catalog={catalog} />
+        <BrandFields catalog={catalog} />
       </div>
 
       <button type="submit" className={submitClass}>
@@ -214,8 +265,27 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
           className={`${fieldClass} leading-relaxed`}
         />
         <span className="mt-1 block text-xs text-muted">
-          Elegí modelo de imagen y de video (OpenRouter). Con Ken Burns solo se anima la imagen; con
-          Veo/Sora/etc. se intenta clip por escena.
+          El estilo se aplica a todas las stills. Después las animás con Seedance (u otro modelo).
+        </span>
+      </label>
+
+      <label className="block">
+        <span className={labelClass}>Estilo visual</span>
+        <select
+          name="visual_style"
+          defaultValue={catalog.defaultVisualStyle}
+          className={fieldClass}
+        >
+          {catalog.visualStyles.map((style) => (
+            <option key={style.key} value={style.key}>
+              {style.label}
+              {style.note ? ` · ${style.note}` : ''}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-xs text-muted">
+          Candado de look: mismo material, luz y elenco en las 5–6 stills. El cliente firma las
+          imágenes antes de gastar en animación.
         </span>
       </label>
 
@@ -225,7 +295,7 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="cinematic" />
-        <LogoField catalog={catalog} />
+        <BrandFields catalog={catalog} />
         <label className="block">
           <span className={labelClass}>Modelo de imagen</span>
           <select
@@ -256,8 +326,8 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
             ))}
           </select>
           <span className="mt-1 block text-xs text-muted">
-            Ken Burns anima la imagen en Remotion (barato). Los otros generan clip image→video en
-            OpenRouter; si fallan, caen a Ken Burns.
+            Seedance anima cada still aprobada. Ken Burns es el fallback barato (paneo). Si el
+            modelo de video falla, cae a Ken Burns.
           </span>
         </label>
       </div>
@@ -365,7 +435,7 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="real_estate" />
-        <LogoField catalog={catalog} />
+        <BrandFields catalog={catalog} />
       </div>
 
       <button type="submit" className={submitClass}>
@@ -424,7 +494,7 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
         </label>
         <ModeField />
         <LanguageField />
-        <LogoField catalog={catalog} />
+        <BrandFields catalog={catalog} includeBumper={false} />
       </div>
 
       <label className="block">

@@ -9,6 +9,18 @@ import {
   staticFile,
   useCurrentFrame,
 } from 'remotion'
+const INTRO_FRAMES = 48
+const OUTRO_FRAMES = 72
+
+function bumperExtra(mode?: string) {
+  if (mode === 'in_out') return INTRO_FRAMES + OUTRO_FRAMES
+  if (mode === 'out') return OUTRO_FRAMES
+  return 0
+}
+
+function displayUrl(url?: string) {
+  return (url || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+}
 
 function mediaSrc(src: string) {
   if (!src) return src
@@ -35,9 +47,17 @@ export type NewsVideoProps = {
   orientation: 'horizontal' | 'vertical'
   brandName?: string
   logoSrc?: string
+  contactUrl?: string
+  contactPhone?: string
+  bumper?: 'none' | 'in_out' | 'out' | string
   musicSrc?: string
   musicVolume?: number
   scenes: SceneProps[]
+}
+
+export function videoDurationFrames(props: Pick<NewsVideoProps, 'scenes' | 'bumper'>) {
+  const scenes = props.scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0)
+  return Math.max(1, scenes + bumperExtra(props.bumper))
 }
 
 export const NewsVideo: React.FC<NewsVideoProps> = ({
@@ -46,15 +66,35 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
   orientation,
   brandName,
   logoSrc,
+  contactUrl,
+  contactPhone,
+  bumper: bumperRaw,
   musicSrc,
   musicVolume,
   scenes,
 }) => {
   const vertical = orientation === 'vertical'
-  let cursor = 0
+  const bumper = bumperRaw === 'in_out' || bumperRaw === 'out' ? bumperRaw : 'none'
+  const hasIntro = bumper === 'in_out'
+  const hasOutro = bumper === 'in_out' || bumper === 'out'
+  let cursor = hasIntro ? INTRO_FRAMES : 0
+  const contentStart = cursor
+  const contentFrames = scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0)
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#0c0c0c' }}>
+      {hasIntro ? (
+        <Sequence from={0} durationInFrames={INTRO_FRAMES}>
+          <BumperCard
+            kind="in"
+            vertical={vertical}
+            brandName={brandName || 'agc'}
+            logoSrc={logoSrc}
+            contactUrl={contactUrl}
+            contactPhone={contactPhone}
+          />
+        </Sequence>
+      ) : null}
       {scenes.map((scene, index) => {
         const from = cursor
         cursor += scene.durationInFrames
@@ -64,16 +104,33 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
           </Sequence>
         )
       })}
+      {hasOutro ? (
+        <Sequence from={cursor} durationInFrames={OUTRO_FRAMES}>
+          <BumperCard
+            kind="out"
+            vertical={vertical}
+            brandName={brandName || 'agc'}
+            logoSrc={logoSrc}
+            contactUrl={contactUrl}
+            contactPhone={contactPhone}
+          />
+        </Sequence>
+      ) : null}
       {musicSrc ? (
         <Audio src={mediaSrc(musicSrc)} volume={musicVolume ?? 0.1} loop />
       ) : null}
-      <LowerThird
-        title={title}
-        sourceDomain={sourceDomain}
-        vertical={vertical}
-        brandName={brandName || 'agc'}
-      />
-      {logoSrc ? <CornerLogo logoSrc={logoSrc} vertical={vertical} /> : null}
+      <Sequence from={contentStart} durationInFrames={Math.max(1, contentFrames)}>
+        <LowerThird
+          title={title}
+          sourceDomain={sourceDomain}
+          vertical={vertical}
+          brandName={brandName || 'agc'}
+        />
+        {logoSrc ? <CornerLogo logoSrc={logoSrc} vertical={vertical} /> : null}
+        {contactUrl || contactPhone ? (
+          <ContactStrip url={contactUrl} phone={contactPhone} vertical={vertical} />
+        ) : null}
+      </Sequence>
     </AbsoluteFill>
   )
 }
@@ -260,5 +317,109 @@ const LowerThird: React.FC<{
         <div style={{ marginTop: 8, fontSize: 13, opacity: 0.75 }}>Fuente: {sourceDomain}</div>
       ) : null}
     </div>
+  )
+}
+
+const ContactStrip: React.FC<{ url?: string; phone?: string; vertical: boolean }> = ({
+  url,
+  phone,
+  vertical,
+}) => {
+  const line = [displayUrl(url), phone].filter(Boolean).join('  ·  ')
+  if (!line) return null
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: vertical ? 28 : 48,
+        right: vertical ? 28 : 48,
+        bottom: vertical ? 36 : 28,
+        textAlign: 'center',
+        color: 'rgba(255,255,255,0.78)',
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: vertical ? 16 : 15,
+        letterSpacing: '0.04em',
+      }}
+    >
+      {line}
+    </div>
+  )
+}
+
+const BumperCard: React.FC<{
+  kind: 'in' | 'out'
+  vertical: boolean
+  brandName: string
+  logoSrc?: string
+  contactUrl?: string
+  contactPhone?: string
+}> = ({ kind, vertical, brandName, logoSrc, contactUrl, contactPhone }) => {
+  const frame = useCurrentFrame()
+  const span = kind === 'in' ? INTRO_FRAMES : OUTRO_FRAMES
+  const opacity = interpolate(frame, [0, 10, span - 10, span], [0, 1, 1, 0], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  })
+  const contact = [displayUrl(contactUrl), contactPhone].filter(Boolean).join('  ·  ')
+
+  return (
+    <AbsoluteFill
+      style={{
+        background:
+          'radial-gradient(90% 70% at 50% 40%, oklch(0.28 0.04 35) 0%, #0c0c0c 70%)',
+        opacity,
+        color: '#fff',
+        fontFamily: 'system-ui, sans-serif',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: vertical ? 22 : 18,
+          padding: vertical ? 48 : 40,
+          textAlign: 'center',
+        }}
+      >
+        {logoSrc ? (
+          <Img
+            src={mediaSrc(logoSrc)}
+            style={{
+              width: vertical ? 220 : 200,
+              maxHeight: vertical ? 140 : 120,
+              objectFit: 'contain',
+            }}
+          />
+        ) : null}
+        <div
+          style={{
+            background: 'oklch(0.59 0.188 35.8)',
+            color: '#fff',
+            fontSize: 12,
+            letterSpacing: '0.18em',
+            textTransform: 'uppercase',
+            padding: '6px 10px',
+            fontWeight: 700,
+          }}
+        >
+          {brandName}
+        </div>
+        {kind === 'out' && contact ? (
+          <div
+            style={{
+              fontSize: vertical ? 22 : 20,
+              opacity: 0.88,
+              letterSpacing: '0.02em',
+            }}
+          >
+            {contact}
+          </div>
+        ) : null}
+      </div>
+    </AbsoluteFill>
   )
 }

@@ -39,6 +39,23 @@ export function sceneDraftFromForm(form: FormData) {
         : {}),
     })
   }
+  let cast: { name: string; look: string }[] | undefined
+  const castJson = text(form, 'cast_json')
+  if (castJson) {
+    try {
+      const parsed = JSON.parse(castJson) as { name?: string; look?: string }[]
+      if (Array.isArray(parsed)) {
+        cast = parsed
+          .map((member) => ({
+            name: String(member?.name || '').trim(),
+            look: String(member?.look || '').trim(),
+          }))
+          .filter((member) => member.name && member.look)
+      }
+    } catch {
+      cast = undefined
+    }
+  }
   return {
     title: text(form, 'title'),
     summary: text(form, 'summary'),
@@ -48,6 +65,9 @@ export function sceneDraftFromForm(form: FormData) {
     prompt: text(form, 'prompt') || undefined,
     language: text(form, 'language', 'es') || 'es',
     musicId: text(form, 'musicId') || undefined,
+    visualStyle: text(form, 'visualStyle') || undefined,
+    styleLabel: text(form, 'styleLabel') || undefined,
+    cast,
     scenes,
   }
 }

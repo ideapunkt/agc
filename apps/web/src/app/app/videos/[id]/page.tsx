@@ -64,7 +64,12 @@ export default async function VideoDetailPage({
       </h1>
       <p className="mt-2 font-mono text-sm text-muted">
         {isPost ? size?.label || 'post' : video.orientation}
-        {voice && !isPost ? ` · ${voice.label}` : ''} · {video.slug}
+        {voice && !isPost ? ` · ${voice.label}` : ''}
+        {kind === 'ai_video' && (video.draft as VideoDraft | undefined)?.visualStyle
+          ? ` · ${(video.draft as VideoDraft).visualStyle}`
+          : ''}
+        {' · '}
+        {video.slug}
         {video.stage ? ` · ${video.stage}` : ''}
       </p>
       <ProductionSteps
@@ -79,8 +84,13 @@ export default async function VideoDetailPage({
       ) : null}
       {q.approved ? (
         <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
-          Aprobado. {isPost ? 'Las placas tardan 1–3 minutos' : 'Voz + render tarda 5–12 minutos'}; el
-          log de abajo se mueve mientras trabaja.
+          Aprobado.{' '}
+          {isPost
+            ? 'Las placas tardan 1–3 minutos'
+            : kind === 'ai_video'
+              ? 'Stills o Seedance + voz: varios minutos'
+              : 'Voz + render tarda 5–12 minutos'}
+          ; el log de abajo se mueve mientras trabaja.
         </p>
       ) : null}
       {q.error ? (

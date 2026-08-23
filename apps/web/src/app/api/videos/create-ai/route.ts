@@ -1,6 +1,7 @@
 import {
   DEFAULT_IMAGE_MODEL_KEY,
   DEFAULT_MUSIC_KEY,
+  DEFAULT_STYLE_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
   DEFAULT_VOICE_KEY,
   enqueueAiVideo,
@@ -29,6 +30,10 @@ export async function POST(req: Request) {
   const music = str(body, 'music') || DEFAULT_MUSIC_KEY
   const image_model = str(body, 'image_model') || DEFAULT_IMAGE_MODEL_KEY
   const video_model = str(body, 'video_model') || DEFAULT_VIDEO_MODEL_KEY
+  const visual_style = str(body, 'visual_style') || DEFAULT_STYLE_KEY
+  const contact_url = str(body, 'contact_url')
+  const contact_phone = str(body, 'contact_phone')
+  const bumper = str(body, 'bumper', 'out')
   const mode = str(body, 'mode', 'guided') === 'auto' ? 'auto' : 'guided'
 
   if (prompt.length < 12) {
@@ -57,6 +62,10 @@ export async function POST(req: Request) {
         music,
         image_model,
         video_model,
+        visual_style,
+        contact_url: contact_url || undefined,
+        contact_phone: contact_phone || undefined,
+        bumper: bumper === 'none' || bumper === 'in_out' ? bumper : 'out',
         mode,
       },
     )

@@ -4,9 +4,11 @@ import {
   DEFAULT_MUSIC_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
   DEFAULT_VOICE_KEY,
+  DEFAULT_STYLE_KEY,
   IMAGE_MODEL_CATALOG,
   MUSIC_CATALOG,
   SOCIAL_SIZES,
+  STYLE_CATALOG,
   VIDEO_MODEL_CATALOG,
   VOICE_CATALOG,
   listAccountMembers,
@@ -99,6 +101,14 @@ export default async function AppPage({
       note: model.note,
     })),
     defaultVideoModel: DEFAULT_VIDEO_MODEL_KEY,
+    visualStyles: STYLE_CATALOG.map((style) => ({
+      key: style.key,
+      label: style.label,
+      note: style.note,
+    })),
+    defaultVisualStyle: DEFAULT_STYLE_KEY,
+    defaultContactUrl: String(profile.contact_url || ''),
+    defaultContactPhone: String(profile.contact_phone || ''),
     formats: Object.entries(SOCIAL_SIZES).map(([key, size]) => ({
       key,
       label: `${size.label} · ${size.width}×${size.height}`,
@@ -162,7 +172,14 @@ export default async function AppPage({
 
       {isOwner ? <TeamPanel members={members} invites={invites} /> : null}
 
-      {canProduce ? <BrandingPanel brandName={String(profile.brand_name || '')} logos={logos} /> : null}
+      {canProduce ? (
+        <BrandingPanel
+          brandName={String(profile.brand_name || '')}
+          contactUrl={String(profile.contact_url || '')}
+          contactPhone={String(profile.contact_phone || '')}
+          logos={logos}
+        />
+      ) : null}
       {canProduce ? <CreateProjectHub catalog={catalog} /> : null}
 
       <section className="mt-14">

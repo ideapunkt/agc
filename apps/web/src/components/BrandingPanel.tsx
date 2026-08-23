@@ -4,23 +4,27 @@ export type LogoItem = { id: string; key: string; label: string }
 
 export function BrandingPanel({
   brandName,
+  contactUrl,
+  contactPhone,
   logos,
 }: {
   brandName: string
+  contactUrl?: string
+  contactPhone?: string
   logos: LogoItem[]
 }) {
   return (
     <section className="mt-10 border border-line bg-surface p-6">
-      <h2 className="text-xl font-semibold">Catálogo de logos</h2>
+      <h2 className="text-xl font-semibold">Marca</h2>
       <p className="mt-2 max-w-2xl text-sm text-muted">
-        Guardá varios logos (A, B, C…). Cada video elige uno; si no elegís ninguno, sale sin logo.
-        En MCP: <code>logo: &quot;a&quot;</code>. Los miembros del equipo ven el mismo catálogo (
+        Nombre, contacto y logos. Cada proyecto puede overridear URL y teléfono. En MCP:{' '}
+        <code>logo: &quot;a&quot;</code>. El catálogo es el mismo para todo el equipo (
         {logos.length} {logos.length === 1 ? 'logo' : 'logos'}).
       </p>
 
-      <form action="/api/branding" method="post" className="mt-6">
-        <label className="block max-w-md">
-          <span className="font-mono text-xs text-muted">Nombre en pantalla (lower third)</span>
+      <form action="/api/branding" method="post" className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+        <label className="block sm:col-span-2">
+          <span className="font-mono text-xs text-muted">Nombre en pantalla</span>
           <input
             name="brand_name"
             defaultValue={brandName}
@@ -29,9 +33,31 @@ export function BrandingPanel({
             className="mt-2 w-full border border-line bg-bg px-3 py-2"
           />
         </label>
-        <button type="submit" className="mt-3 border border-line px-4 py-2 text-sm hover:border-muted">
-          Guardar nombre
-        </button>
+        <label className="block">
+          <span className="font-mono text-xs text-muted">Sitio (url)</span>
+          <input
+            name="contact_url"
+            defaultValue={contactUrl}
+            maxLength={200}
+            placeholder="https://tu-sitio.com"
+            className="mt-2 w-full border border-line bg-bg px-3 py-2"
+          />
+        </label>
+        <label className="block">
+          <span className="font-mono text-xs text-muted">Teléfono</span>
+          <input
+            name="contact_phone"
+            defaultValue={contactPhone}
+            maxLength={40}
+            placeholder="+52 55 0000 0000"
+            className="mt-2 w-full border border-line bg-bg px-3 py-2"
+          />
+        </label>
+        <div className="sm:col-span-2">
+          <button type="submit" className="border border-line px-4 py-2 text-sm hover:border-muted">
+            Guardar marca
+          </button>
+        </div>
       </form>
 
       {logos.length === 0 ? (

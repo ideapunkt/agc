@@ -17,6 +17,7 @@ import {
   ledger,
   pauseReview,
   prepareWorkDir,
+  mergeProjectBrand,
   resolveBrand,
   type JobRow,
   type ProduceResult,
@@ -36,6 +37,9 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     voice?: string
     logo_key?: string
     music_id?: string
+    contact_url?: string
+    contact_phone?: string
+    bumper?: string
     mode?: 'auto' | 'guided'
     property?: PropertyInput
     resume_from?: 'start' | 'copy' | 'tts'
@@ -59,7 +63,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
   const { log } = logger
 
   try {
-    const { brandName, logoSrc } = await resolveBrand(pb, video, logoKey, publicDir)
+    const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
     const uploads = await listVideoUploads(pb, videoId)
     if (!uploads.length) throw new Error('Este proyecto no tiene fotos cargadas')
     const uploadById = new Map(uploads.map((row) => [row.id, row]))
@@ -187,8 +191,11 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
       orientation,
       language,
       voice,
-      brandName,
-      logoSrc,
+      brandName: brand.brandName,
+      logoSrc: brand.logoSrc,
+      contactUrl: brand.contactUrl,
+      contactPhone: brand.contactPhone,
+      bumper: brand.bumper,
       musicId,
       title: selected.title || property.title,
       summary: selected.summary || draft.summary || '',

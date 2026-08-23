@@ -15,6 +15,7 @@ import {
   createLogger,
   ledger,
   pauseReview,
+  mergeProjectBrand,
   prepareWorkDir,
   resolveBrand,
   type JobRow,
@@ -34,6 +35,9 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     voice?: string
     logo_key?: string
     music_id?: string
+    contact_url?: string
+    contact_phone?: string
+    bumper?: string
     mode?: 'auto' | 'guided'
     resume_from?: 'start' | 'assets' | 'tts'
   }
@@ -52,7 +56,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const { log } = logger
 
   try {
-    const { brandName, logoSrc } = await resolveBrand(pb, video, logoKey, publicDir)
+    const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
 
     let draft: VideoDraft | AssetsDraft
 
@@ -175,8 +179,11 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       orientation,
       language,
       voice,
-      brandName,
-      logoSrc,
+      brandName: brand.brandName,
+      logoSrc: brand.logoSrc,
+      contactUrl: brand.contactUrl,
+      contactPhone: brand.contactPhone,
+      bumper: brand.bumper,
       musicId: assetsDraft.musicId || musicId,
       title: assetsDraft.title,
       summary: assetsDraft.summary,

@@ -1,4 +1,10 @@
-import { countWords, MAX_NARRATION_WORDS, MIN_NARRATION_WORDS } from '@agc/shared'
+import {
+  countWords,
+  findVisualStyle,
+  MAX_NARRATION_WORDS,
+  MIN_NARRATION_WORDS,
+  type VisualStyle,
+} from '@agc/shared'
 import { chatJson } from './openrouter.js'
 
 export type ScriptScene = {
@@ -8,26 +14,34 @@ export type ScriptScene = {
   imagePrompt?: string
 }
 
+export type ScriptCastMember = { name: string; look: string }
+
 export type ScriptResult = {
   title: string
   summary: string
   scenes: ScriptScene[]
+  cast?: ScriptCastMember[]
 }
 
 /**
  * Guión hablado a partir de un prompt libre. visuals='stock' pide queries de
- * stock reales; visuals='ai' pide además un imagePrompt por escena.
+ * stock reales; visuals='ai' pide imagePrompt por escena + elenco bajo el estilo.
  */
 export async function writeScript(input: {
   prompt: string
   language: string
   visuals?: 'stock' | 'ai'
+  style?: VisualStyle | string
 }): Promise<ScriptResult> {
   const visuals = input.visuals || 'stock'
+  const style = visuals === 'ai' ? findVisualStyle(typeof input.style === 'string' ? input.style : input.style?.key) : null
   const aiBlock =
-    visuals === 'ai'
-      ? `- imagePrompt: prompt en INGLÉS para generar la imagen de la escena. Fotográfico y concreto:
-  sujeto, acción, lugar, luz, lente. Sin texto ni logos en la imagen. 25 a 45 palabras.
+    visuals === 'ai' && style
+      ? `- imagePrompt: prompt en INGLÉS que describe SOLO el contenido de la escena (sujeto, acción, lugar).
+  20 a 40 palabras. NO repitas el estilo visual: el sistema lo inyecta. Sin texto ni logos.
+- cast: personajes u objetos que se repiten. name + look (materiales, color, cara) YA en el estilo "${style.label}".
+  Si no hay elenco recurrente, devolvé [].
+  Estilo bloqueado: ${style.label}. ${style.note}.
 `
       : ''
 
@@ -51,7 +65,12 @@ ${aiBlock}
 Responde SOLO JSON:
 {
   "title": string,
-  "summary": string,
+  "summary": string,${
+    visuals === 'ai'
+      ? `
+  "cast": [{ "name": string, "look": string }],`
+      : ''
+  }
   "scenes": [{ "narration": string, "visualQuery": string, "onScreenTitle": string${
     visuals === 'ai' ? ', "imagePrompt": string' : ''
   } }]
@@ -66,6 +85,15 @@ ${input.prompt.slice(0, 6000)}`
     visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
     ...(visuals === 'ai' ? { imagePrompt: (scene.imagePrompt || '').trim() } : {}),
   }))
+  if (visuals === 'ai') {
+    parsed.cast = (parsed.cast || [])
+      .map((member) => ({
+        name: String(member?.name || '').trim().slice(0, 80),
+        look: String(member?.look || '').trim().slice(0, 400),
+      }))
+      .filter((member) => member.name && member.look)
+      .slice(0, 8)
+  }
   if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
   const words = countWords(parsed.scenes.map((s) => s.narration).join(' '))
   if (words > MAX_NARRATION_WORDS + 25) {

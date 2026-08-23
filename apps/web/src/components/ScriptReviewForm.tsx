@@ -1,4 +1,4 @@
-import type { VideoDraft } from '@agc/shared'
+import { findVisualStyle, type VideoDraft } from '@agc/shared'
 
 export function ScriptReviewForm({
   videoId,
@@ -13,6 +13,7 @@ export function ScriptReviewForm({
 }) {
   const isAi = kind === 'ai_video'
   const reviewingImages = gate === 'scene_images'
+  const style = isAi ? findVisualStyle(draft.visualStyle) : null
 
   return (
     <form action={`/api/videos/${videoId}/draft`} method="post" className="space-y-8">
@@ -22,6 +23,9 @@ export function ScriptReviewForm({
       <input type="hidden" name="musicId" value={draft.musicId || ''} />
       <input type="hidden" name="sourceTitle" value={draft.sourceTitle || ''} />
       <input type="hidden" name="sourceExcerpt" value={draft.sourceExcerpt || ''} />
+      <input type="hidden" name="visualStyle" value={draft.visualStyle || style?.key || ''} />
+      <input type="hidden" name="styleLabel" value={draft.styleLabel || style?.label || ''} />
+      <input type="hidden" name="cast_json" value={JSON.stringify(draft.cast || [])} />
 
       <section className="border border-line bg-surface p-6">
         <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">1 · Pedido</p>
@@ -38,6 +42,30 @@ export function ScriptReviewForm({
           </span>
         </label>
       </section>
+
+      {style ? (
+        <section className="border border-line bg-surface p-6">
+          <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">
+            Estilo · {style.label}
+          </p>
+          <p className="mt-2 max-w-2xl text-sm text-muted">{style.note}</p>
+          {draft.cast?.length ? (
+            <ul className="mt-4 space-y-1 font-mono text-xs text-ink">
+              {draft.cast.map((member) => (
+                <li key={member.name}>
+                  <span className="text-accent">{member.name}</span>
+                  {' — '}
+                  {member.look}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-xs text-muted">
+              Sin elenco recurrente: cada escena se genera con el mismo candado de look.
+            </p>
+          )}
+        </section>
+      ) : null}
 
       <section className="border border-line bg-surface p-6">
         <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">
@@ -70,9 +98,9 @@ export function ScriptReviewForm({
         </p>
         <p className="mt-2 text-sm text-muted">
           {reviewingImages
-            ? 'Estas son las imágenes generadas. Si cambiás un imagePrompt, esa escena se vuelve a generar al aprobar.'
+            ? 'Firmá las stills. Regenerá escena por escena si no calzan el estilo. Seedance solo corre sobre las aprobadas.'
             : isAi
-              ? 'Cada escena tiene locución, título en pantalla y el prompt con el que se genera la imagen.'
+              ? 'Cada escena tiene locución y un prompt de contenido. El estilo de arriba se inyecta al generar.'
               : 'Cada escena tiene locución, título en pantalla y query de stock en inglés.'}
         </p>
         <div className="mt-6 space-y-6">
@@ -95,12 +123,27 @@ export function ScriptReviewForm({
                 value={scene.imageUrl || ''}
               />
               {scene.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={scene.imageUrl}
-                  alt={`Imagen de la escena ${index + 1}`}
-                  className="mt-3 aspect-video w-full max-w-sm border border-line object-cover"
-                />
+                <div className="mt-3 max-w-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={scene.imageUrl}
+                    alt={`Still de la escena ${index + 1}`}
+                    className="aspect-video w-full border border-line object-cover"
+                  />
+                  {reviewingImages ? (
+                    <button
+                      type="submit"
+                      formAction={`/api/videos/${videoId}/image`}
+                      name="scene"
+                      value={String(index)}
+                      className="mt-2 border border-line px-3 py-1.5 font-mono text-xs hover:border-muted"
+                    >
+                      Regenerar still
+                    </button>
+                  ) : null}
+                </div>
+              ) : reviewingImages ? (
+                <p className="mt-3 font-mono text-xs text-muted">Sin still — se genera al continuar.</p>
               ) : null}
               <label className="mt-3 block">
                 <span className="font-mono text-xs text-muted">Locución</span>
@@ -157,9 +200,9 @@ export function ScriptReviewForm({
           className="bg-primary px-5 py-3 text-sm font-semibold text-white"
         >
           {reviewingImages
-            ? 'Aprobar imágenes y continuar a voz + render'
+            ? 'Aprobar stills y animar'
             : isAi
-              ? 'Aprobar guión y generar imágenes'
+              ? 'Aprobar guión y generar stills'
               : 'Aprobar guión y buscar clips'}
         </button>
       </div>

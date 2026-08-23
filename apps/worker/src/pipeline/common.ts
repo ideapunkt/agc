@@ -9,7 +9,10 @@ import { promisify } from 'node:util'
 import type PocketBase from 'pocketbase'
 import {
   appendProgress,
+  findBumper,
   getBrandLogo,
+  normalizeContactPhone,
+  normalizeContactUrl,
   type ProductionProgress,
   type ReviewGate,
 } from '@agc/shared'
@@ -93,7 +96,9 @@ export async function resolveBrand(
 ) {
   const user = await pb.collection('users').getOne(String(video.user))
   const brandName = String(user.brand_name || '').trim() || 'agc'
-  if (!logoKey) return { brandName, logoSrc: '' }
+  const contactUrl = normalizeContactUrl(user.contact_url as string | undefined)
+  const contactPhone = normalizeContactPhone(user.contact_phone as string | undefined)
+  if (!logoKey) return { brandName, logoSrc: '', contactUrl, contactPhone }
   const found = await getBrandLogo(pb, String(video.account || video.user), logoKey)
   if (!found?.file) throw new Error(`No se encontró el logo "${logoKey}" en el catálogo.`)
   const logoSrc = await downloadProtectedFile(
@@ -103,7 +108,20 @@ export async function resolveBrand(
     publicDir,
     'brand-logo',
   )
-  return { brandName, logoSrc }
+  return { brandName, logoSrc, contactUrl, contactPhone }
+}
+
+export function mergeProjectBrand(
+  brand: Awaited<ReturnType<typeof resolveBrand>>,
+  payload: { contact_url?: string; contact_phone?: string; bumper?: string },
+) {
+  return {
+    brandName: brand.brandName,
+    logoSrc: brand.logoSrc,
+    contactUrl: normalizeContactUrl(payload.contact_url) || brand.contactUrl,
+    contactPhone: normalizeContactPhone(payload.contact_phone) || brand.contactPhone,
+    bumper: findBumper(payload.bumper),
+  }
 }
 
 export async function downloadProtectedFile(

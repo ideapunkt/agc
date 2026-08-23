@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PROJECT_KINDS, SOCIAL_FORMATS } from './constants'
+import { BUMPER_MODES } from './branding'
 
 export const orientationSchema = z.enum(['horizontal', 'vertical'])
 export const productionModeSchema = z.enum(['auto', 'guided'])
@@ -27,6 +28,11 @@ export const draftSceneSchema = z.object({
   clipPath: z.string().optional(),
 })
 
+export const styleCastMemberSchema = z.object({
+  name: z.string().min(1).max(80),
+  look: z.string().min(1).max(400),
+})
+
 export const draftStockSchema = z.object({
   provider: z.enum(['pexels', 'pixabay']),
   id: z.string(),
@@ -52,6 +58,9 @@ export const videoDraftSchema = z.object({
   prompt: z.string().optional(),
   language: z.string().min(2).max(16).optional(),
   musicId: z.string().optional(),
+  visualStyle: z.string().optional(),
+  styleLabel: z.string().optional(),
+  cast: z.array(styleCastMemberSchema).max(8).optional(),
   scenes: z.array(draftSceneSchema).min(1).max(12),
 })
 
@@ -149,12 +158,16 @@ export const createStockVideoInput = z.object({
     .optional(),
   mode: productionModeSchema.optional(),
   music: z.string().trim().max(40).optional(),
+  contact_url: z.string().trim().max(200).optional(),
+  contact_phone: z.string().trim().max(40).optional(),
+  bumper: z.enum(BUMPER_MODES).optional(),
 })
 
 export const createAiVideoInput = createStockVideoInput.extend({
   kind: z.literal('ai_video').default('ai_video'),
   image_model: z.string().trim().min(3).max(120).optional(),
   video_model: z.string().trim().min(3).max(120).optional(),
+  visual_style: z.string().trim().min(2).max(40).optional(),
 })
 
 export const createRealEstateInput = z.object({
@@ -174,6 +187,9 @@ export const createRealEstateInput = z.object({
   music: z.string().trim().max(40).optional(),
   property: propertyInputSchema,
   upload_ids: z.array(z.string().min(10)).min(1).max(40),
+  contact_url: z.string().trim().max(200).optional(),
+  contact_phone: z.string().trim().max(40).optional(),
+  bumper: z.enum(BUMPER_MODES).optional(),
 })
 
 export const createSocialPostInput = z.object({
@@ -193,6 +209,8 @@ export const createSocialPostInput = z.object({
     .regex(/^[a-z0-9_-]+$/)
     .optional(),
   upload_ids: z.array(z.string().min(10)).max(20).optional(),
+  contact_url: z.string().trim().max(200).optional(),
+  contact_phone: z.string().trim().max(40).optional(),
 })
 
 /** @deprecated use createStockVideoInput */

@@ -1,0 +1,2 @@
+Camas originales de AGC (ffmpeg, 45 s). Uso interno del render.
+No son samples de terceros. Regenerar: node scripts/ensure-music.mjs

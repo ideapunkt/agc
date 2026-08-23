@@ -12,6 +12,8 @@ export type PostCardProps = {
   body?: string
   brandName?: string
   logoSrc?: string
+  contactUrl?: string
+  contactPhone?: string
   imageSrc?: string
   /** Etiqueta chica arriba: formato, tema o "1/5". */
   kicker?: string
@@ -24,6 +26,8 @@ export const PostCard: React.FC<PostCardProps> = ({
   body,
   brandName,
   logoSrc,
+  contactUrl,
+  contactPhone,
   imageSrc,
   kicker,
   width,
@@ -145,6 +149,21 @@ export const PostCard: React.FC<PostCardProps> = ({
             }}
           >
             {body}
+          </p>
+        ) : null}
+
+        {contactUrl || contactPhone ? (
+          <p
+            style={{
+              margin: 0,
+              color: 'rgba(255,255,255,0.72)',
+              fontSize: Math.round(short * 0.026),
+              letterSpacing: '0.04em',
+            }}
+          >
+            {[contactUrl?.replace(/^https?:\/\//i, '').replace(/\/+$/, ''), contactPhone]
+              .filter(Boolean)
+              .join('  ·  ')}
           </p>
         ) : null}
       </div>
