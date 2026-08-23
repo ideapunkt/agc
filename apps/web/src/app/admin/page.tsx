@@ -6,6 +6,7 @@ import {
 import { authService } from '@/server/pb'
 import { requireAdmin } from '@/server/auth'
 import { AdminInviteForm } from '@/components/AdminInviteForm'
+import { AdminQuotaForm } from '@/components/AdminQuotaForm'
 
 export default async function AdminPage({
   searchParams,
@@ -110,8 +111,8 @@ export default async function AdminPage({
         <div>
           <h2 className="text-xl font-semibold">Cuentas</h2>
           <p className="mt-1 text-sm text-muted">
-            {filteredAccounts.length} de {accounts.totalItems}. Override 0 = usa el default de
-            instancia.
+            {filteredAccounts.length} de {accounts.totalItems}. −5 / +5 ajusta el cupo de videos de
+            esa cuenta. 0 en el campo restaura el default de la instancia.
           </p>
         </div>
         <form method="get" className="flex gap-2">
@@ -134,7 +135,7 @@ export default async function AdminPage({
               <th className="px-3 py-2">Cuenta</th>
               <th className="px-3 py-2">Dueño</th>
               <th className="px-3 py-2">Uso / cupo</th>
-              <th className="px-3 py-2">Override</th>
+              <th className="px-3 py-2">Cupo</th>
             </tr>
           </thead>
           <tbody>
@@ -160,20 +161,7 @@ export default async function AdminPage({
                     </span>
                   </td>
                   <td className="px-3 py-3">
-                    <form action="/api/admin/accounts" method="post" className="flex gap-2">
-                      <input type="hidden" name="account_id" value={a.id} />
-                      <input type="hidden" name="return_to" value="/admin" />
-                      <input
-                        name="quota_override"
-                        type="number"
-                        min={0}
-                        defaultValue={Number(a.quota_override) || 0}
-                        className="w-20 border border-line bg-bg px-2 py-1"
-                      />
-                      <button type="submit" className="text-accent">
-                        OK
-                      </button>
-                    </form>
+                    <AdminQuotaForm accountId={a.id} limit={limit} returnTo="/admin" />
                   </td>
                 </tr>
               )

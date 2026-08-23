@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { getAccountQuotaSnapshot, listAccountMembers } from '@agc/shared'
 import { authService } from '@/server/pb'
 import { requireAdmin } from '@/server/auth'
+import { AdminQuotaForm } from '@/components/AdminQuotaForm'
 
 export default async function AdminUserPage({
   params,
@@ -100,22 +101,17 @@ export default async function AdminUserPage({
             <p className="mt-1 text-xs text-muted">{quota.windowDays} días</p>
           </div>
           <div>
-            <p className="font-mono text-xs text-muted">Override de cupo (cuenta)</p>
-            <form action="/api/admin/accounts" method="post" className="mt-2 flex gap-2">
-              <input type="hidden" name="account_id" value={account.id} />
-              <input type="hidden" name="return_to" value={`/admin/users/${user.id}`} />
-              <input
-                name="quota_override"
-                type="number"
-                min={0}
-                defaultValue={quota.override}
-                className="w-28 border border-line bg-bg px-3 py-2"
+            <p className="font-mono text-xs text-muted">Cupo de videos</p>
+            <div className="mt-2">
+              <AdminQuotaForm
+                accountId={account.id}
+                limit={quota.limit}
+                returnTo={`/admin/users/${user.id}`}
               />
-              <button type="submit" className="bg-primary px-3 py-2 text-sm font-semibold text-white">
-                Guardar
-              </button>
-            </form>
-            <p className="mt-2 text-xs text-muted">0 = usa el default ({quota.defaultLimit}).</p>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Default de instancia: {quota.defaultLimit}. 0 restaura ese default.
+            </p>
           </div>
         </section>
       ) : (

@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
   const accountId = String(form.get('account_id') || '').trim()
   if (!accountId) return redirect303(req, '/admin')
 
-  const quota = Math.max(0, Number(form.get('quota_override') || 0))
+  const quota = Math.max(0, Math.floor(Number(form.get('quota_override') || 0)))
   const pb = await authService()
   await pb.collection('accounts').update(accountId, { quota_override: quota })
   await pb.collection('audit_log').create({

@@ -16,6 +16,7 @@ await authAsSuperuser(pb)
 
 let busy = 0
 let stopping = false
+let schemaWarned = false
 
 function producerFor(type: string): ((job: JobRow) => Promise<ProduceResult>) | null {
   switch (type) {
@@ -35,9 +36,28 @@ function producerFor(type: string): ((job: JobRow) => Promise<ProduceResult>) | 
   }
 }
 
+function isMissingSchema(err: unknown) {
+  const msg = err && typeof err === 'object' ? (err as { message?: string }).message : ''
+  return typeof msg === 'string' && msg.includes('Missing collection context')
+}
+
 async function tick() {
   if (stopping || busy >= CONCURRENCY) return
-  const job = await claimNextJob(pb, WORKER_ID)
+  let job
+  try {
+    job = await claimNextJob(pb, WORKER_ID)
+  } catch (err) {
+    if (isMissingSchema(err)) {
+      if (!schemaWarned) {
+        console.error(
+          '[worker] PocketBase no tiene la colección jobs. En Coolify tiene que correr el servicio migrate contra http://pocketbase:8090.',
+        )
+        schemaWarned = true
+      }
+      return
+    }
+    throw err
+  }
   if (!job) return
   busy += 1
   try {

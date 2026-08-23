@@ -22,15 +22,18 @@ export async function POST(req: NextRequest) {
     const isFirst = existing.totalItems === 0
 
     const isInviteSignup = next.startsWith('/invite/')
+    const adminEmail = env('POCKETBASE_ADMIN_EMAIL').trim().toLowerCase()
+    const isSuperadmin =
+      !isInviteSignup && (isFirst || email.toLowerCase() === adminEmail)
     await admin.collection('users').create({
       email,
       password,
       passwordConfirm: password,
       name,
       emailVisibility: false,
-      // Solo el primer usuario (o el email de admin de instancia) es superadmin.
+      // Primer usuario de la instancia, o el email de POCKETBASE_ADMIN_EMAIL.
       // Quienes entran por invitación de equipo nunca ven /admin.
-      is_admin: !isInviteSignup && (isFirst || email === env('POCKETBASE_ADMIN_EMAIL')),
+      is_admin: isSuperadmin,
     })
 
     const userPb = servicePb()
@@ -50,7 +53,8 @@ export async function POST(req: NextRequest) {
       target_id: auth.record.id,
       meta: { account_id: account.accountId },
     })
-    const res = redirect303(req, next)
+    const dest = isSuperadmin && next === '/app' ? '/admin' : next
+    const res = redirect303(req, dest)
     res.cookies.set(COOKIE_NAME, auth.token, SESSION_COOKIE_OPTS)
     res.cookies.set(FLASH_KEY, key.raw, FLASH_COOKIE_OPTS)
     return res
