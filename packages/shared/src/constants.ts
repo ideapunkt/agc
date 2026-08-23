@@ -36,6 +36,7 @@ export const VIDEO_STAGES = [
 export type VideoStatus = (typeof VIDEO_STAGES)[number]
 export type Orientation = 'horizontal' | 'vertical'
 export const STOCK_CHOICES = 4
+export const MAX_SOCIAL_SLIDES = 20
 
 export const SOCIAL_FORMATS = [
   'instagram_feed',

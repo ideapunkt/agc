@@ -6,7 +6,7 @@ import { requireAccount } from '@/server/auth'
 const MAX_FILES = 40
 const MAX_BYTES = 20 * 1024 * 1024
 
-/** Sube fotos sueltas (todavía sin proyecto) y devuelve sus ids. */
+/** Sube fotos. Si viene `video`, las ata a ese proyecto (revisión de placas). */
 export async function POST(req: Request) {
   const { user, account } = await requireAccount()
   if (account.status !== 'active') {
@@ -24,6 +24,18 @@ export async function POST(req: Request) {
 
   try {
     const pb = await authService()
+    const videoId = String(form.get('video') || form.get('video_id') || '').trim()
+    let attachVideo: string | undefined
+    if (videoId) {
+      try {
+        const video = await pb
+          .collection('videos')
+          .getFirstListItem(`id = "${videoId}" && account = "${account.accountId}"`)
+        attachVideo = String(video.id)
+      } catch {
+        return NextResponse.json({ error: 'Ese proyecto no existe o no es tuyo.' }, { status: 404 })
+      }
+    }
     const items = []
     for (let i = 0; i < files.length; i++) {
       const file = files[i]!
@@ -39,6 +51,7 @@ export async function POST(req: Request) {
         file,
         label: '',
         sortOrder: i,
+        videoId: attachVideo,
       })
       items.push({
         id: upload.id,

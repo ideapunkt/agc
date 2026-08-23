@@ -43,6 +43,8 @@ export type PostCardProps = {
   kicker?: string
   width: number
   height: number
+  layout?: 'bleed' | 'split' | 'editorial' | 'quote' | 'frame' | 'panel'
+  palette?: 'ink' | 'paper' | 'rust' | 'night'
 }
 
 function entryPoint() {

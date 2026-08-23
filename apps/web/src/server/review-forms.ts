@@ -107,6 +107,8 @@ export function socialDraftFromForm(form: FormData) {
       imagePrompt: text(form, `slide_${i}_imagePrompt`) || undefined,
       uploadId: text(form, `slide_${i}_uploadId`) || undefined,
       imagePath: text(form, `slide_${i}_imagePath`) || undefined,
+      layout: text(form, `slide_${i}_layout`) || undefined,
+      palette: text(form, `slide_${i}_palette`) || undefined,
     })
   }
   return {

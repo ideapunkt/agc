@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { DEFAULT_DURATION_SEC, DURATION_PRESETS } from '@agc/shared'
+import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES } from '@agc/shared'
+import { SocialImagePicker } from '@/components/SocialImagePicker'
 
 export type HubOption = { key: string; label: string; note?: string }
 export type HubLogo = { id: string; key: string; label: string }
@@ -19,6 +20,7 @@ export type HubCatalog = {
   visualStyles: HubOption[]
   defaultVisualStyle: string
   formats: HubOption[]
+  socialLayouts: HubOption[]
   copyVoices: HubOption[]
   defaultContactUrl: string
   defaultContactPhone: string
@@ -474,6 +476,12 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
       method="post"
       encType="multipart/form-data"
       className="space-y-5"
+      onSubmit={(event) => {
+        if (event.currentTarget.images_over_limit) {
+          event.preventDefault()
+          window.alert(`Máximo ${MAX_SOCIAL_SLIDES} imágenes. Quitá las que sobran y volvé a generar.`)
+        }
+      }}
     >
       <label className="block">
         <span className={labelClass}>Qué querés postear</span>
@@ -500,9 +508,9 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
         </label>
         <label className="block">
           <span className={labelClass}>Tipo</span>
-          <select name="postType" defaultValue="single" className={fieldClass}>
-            <option value="single">Placa única</option>
+          <select name="postType" defaultValue="carousel" className={fieldClass}>
             <option value="carousel">Carrusel</option>
+            <option value="single">Placa única</option>
           </select>
         </label>
         <label className="block">
@@ -514,24 +522,27 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
             className={fieldClass}
           />
         </label>
+        <label className="block">
+          <span className={labelClass}>Diseño</span>
+          <select name="design" defaultValue="auto" className={fieldClass}>
+            <option value="auto">Auto: varía layout y paleta</option>
+            {catalog.socialLayouts.map((row) => (
+              <option key={row.key} value={row.key}>
+                {row.label}
+                {row.note ? ` · ${row.note}` : ''}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs text-muted">
+            Remotion compone tipo real (Fraunces + Plex). La IA no escribe sobre la foto.
+          </span>
+        </label>
         <ModeField />
         <LanguageField />
         <BrandFields catalog={catalog} includeBumper={false} />
       </div>
 
-      <label className="block">
-        <span className={labelClass}>Imágenes propias (opcional)</span>
-        <input
-          type="file"
-          name="files"
-          multiple
-          accept="image/jpeg,image/png,image/webp"
-          className={`${fieldClass} font-mono text-xs`}
-        />
-        <span className="mt-1 block text-xs text-muted">
-          Una por placa, en orden. Sin imágenes, el fondo se genera con IA o cae a foto de stock.
-        </span>
-      </label>
+      <SocialImagePicker />
 
       <button type="submit" className={submitClass}>
         Generar post

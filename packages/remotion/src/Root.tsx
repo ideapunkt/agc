@@ -26,6 +26,8 @@ const postPreview: PostCardProps = {
   kicker: '1 / 5',
   width: 1080,
   height: 1350,
+  layout: 'editorial',
+  palette: 'ink',
 }
 
 function totalFrames(props: NewsVideoProps) {

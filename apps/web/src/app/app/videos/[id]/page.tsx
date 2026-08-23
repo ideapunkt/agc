@@ -3,6 +3,7 @@ import {
   SOCIAL_SIZES,
   findVoice,
   formatDurationLabel,
+  listVideoUploads,
   type AssetsDraft,
   type ProductionProgress,
   type RealEstateDraft,
@@ -53,6 +54,17 @@ export default async function VideoDetailPage({
   const postSpec = (video.post_spec || {}) as { format?: SocialFormat }
   const size = postSpec.format ? SOCIAL_SIZES[postSpec.format] : undefined
   const zipFile = String(video.output_zip || '')
+  let socialUploads: { id: string; label: string }[] = []
+  if (isPost) {
+    try {
+      socialUploads = (await listVideoUploads(pb, id)).map((row) => ({
+        id: row.id,
+        label: row.label || row.fileName || '',
+      }))
+    } catch {
+      socialUploads = []
+    }
+  }
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-12">
@@ -93,7 +105,7 @@ export default async function VideoDetailPage({
         <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
           Aprobado.{' '}
           {isPost
-            ? 'Las placas tardan 1–3 minutos'
+            ? 'Fotos + render de placas: 1–3 minutos'
             : kind === 'ai_video'
               ? 'Siguiente: stills, prompts de animación o Seedance + voz'
               : 'Voz + render tarda 5–12 minutos'}
@@ -153,6 +165,7 @@ export default async function VideoDetailPage({
             videoId={video.id}
             draft={video.draft as SocialDraft}
             sizeLabel={size?.label}
+            uploads={socialUploads}
           />
         </div>
       ) : processing ? (

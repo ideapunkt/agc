@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PROJECT_KINDS, SOCIAL_FORMATS } from './constants'
+import { MAX_SOCIAL_SLIDES, PROJECT_KINDS, SOCIAL_FORMATS } from './constants'
 import { BUMPER_MODES } from './branding'
 import { MAX_DURATION_SEC, MAX_SCRIPT_SCENES, MIN_DURATION_SEC } from './duration'
 
@@ -118,12 +118,24 @@ export const realEstateDraftSchema = z.object({
     .optional(),
 })
 
+export const socialLayoutKeySchema = z.enum([
+  'bleed',
+  'split',
+  'editorial',
+  'quote',
+  'frame',
+  'panel',
+])
+export const socialPaletteKeySchema = z.enum(['ink', 'paper', 'rust', 'night'])
+
 export const socialSlideSchema = z.object({
   headline: z.string(),
   body: z.string().optional().default(''),
   imagePrompt: z.string().optional(),
   uploadId: z.string().optional(),
   imagePath: z.string().optional(),
+  layout: socialLayoutKeySchema.optional(),
+  palette: socialPaletteKeySchema.optional(),
 })
 
 export const socialDraftSchema = z.object({
@@ -132,7 +144,7 @@ export const socialDraftSchema = z.object({
   format: z.enum(SOCIAL_FORMATS),
   postType: z.enum(['single', 'carousel']),
   carouselKind: z.string().optional(),
-  slides: z.array(socialSlideSchema).min(1).max(12),
+  slides: z.array(socialSlideSchema).min(1).max(MAX_SOCIAL_SLIDES),
 })
 
 export const propertyInputSchema = z.object({
@@ -216,9 +228,10 @@ export const createSocialPostInput = z.object({
     .max(24)
     .regex(/^[a-z0-9_-]+$/)
     .optional(),
-  upload_ids: z.array(z.string().min(10)).max(20).optional(),
+  upload_ids: z.array(z.string().min(10)).max(MAX_SOCIAL_SLIDES).optional(),
   contact_url: z.string().trim().max(200).optional(),
   contact_phone: z.string().trim().max(40).optional(),
+  design: z.string().trim().max(24).optional(),
 })
 
 /** @deprecated use createStockVideoInput */

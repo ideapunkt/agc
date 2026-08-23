@@ -4,12 +4,18 @@ import type PocketBase from 'pocketbase'
 import {
   appendProgress,
   fetchUploadBytes,
+  getUpload,
   listVideoUploads,
   socialDraftSchema,
   SOCIAL_SIZES,
+  MAX_SOCIAL_SLIDES,
+  findSocialLayout,
+  findSocialPalette,
   type ProductionProgress,
   type SocialDraft,
   type SocialFormat,
+  type SocialLayoutKey,
+  type SocialPaletteKey,
 } from '@agc/shared'
 import { chatJson, generateImage } from './openrouter.js'
 import { findStockPhoto } from './images.js'
@@ -44,6 +50,7 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
     contact_phone?: string
     mode?: 'auto' | 'guided'
     resume_from?: 'start' | 'render'
+    design?: string
   }
   const spec = (video.post_spec || {}) as {
     format?: SocialFormat
@@ -90,6 +97,7 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
         postType,
         carouselKind,
         uploadCount: uploads.length,
+        design: String(payload.design || ''),
       })
       draft.slides = draft.slides.map((slide, i) => ({
         ...slide,
@@ -130,7 +138,14 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
       const slide = draft.slides[i]!
       const stem = `slide-${String(i + 1).padStart(2, '0')}`
       let source = 'sin imagen'
-      const upload = slide.uploadId ? uploadById.get(slide.uploadId) : undefined
+      let upload = slide.uploadId ? uploadById.get(slide.uploadId) : undefined
+      if (!upload && slide.uploadId) {
+        try {
+          upload = await getUpload(pb, slide.uploadId)
+        } catch {
+          upload = undefined
+        }
+      }
       if (upload) {
         const { bytes } = await fetchUploadBytes(pb, upload, '1200x1200')
         const file = `${stem}-bg.jpg`
@@ -201,9 +216,11 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
           contactUrl: brand.contactUrl || undefined,
           contactPhone: brand.contactPhone || undefined,
           imageSrc: slide.imagePath || undefined,
-          kicker: total > 1 ? `${i + 1} / ${total}` : size.label,
+          kicker: total > 1 ? `${String(i + 1).padStart(2, '0')} / ${total}` : size.label,
           width: size.width,
           height: size.height,
+          layout: findSocialLayout(slide.layout).key,
+          palette: findSocialPalette(slide.palette).key,
         },
       })
       pngPaths.push({ name, path: outPath })
@@ -286,12 +303,18 @@ async function writeSocialCopy(opts: {
   postType: 'single' | 'carousel'
   carouselKind: string
   uploadCount: number
+  design?: string
 }): Promise<SocialDraft> {
   const size = SOCIAL_SIZES[opts.format]
+  const locked = opts.design && opts.design !== 'auto' ? findSocialLayout(opts.design).key : ''
   const slideCount =
-    opts.postType === 'single' ? 1 : Math.max(3, Math.min(8, opts.uploadCount || 5))
+    opts.postType === 'single'
+      ? 1
+      : opts.uploadCount > 0
+        ? Math.min(MAX_SOCIAL_SLIDES, opts.uploadCount)
+        : 5
 
-  const prompt = `Eres director de contenido de redes. Armá un post para ${size.label}.
+  const prompt = `Eres director de arte de una mesa de diseño, no un copywriter de plantillas. Armá un post para ${size.label} (${size.width}×${size.height}).
 
 Pedido del cliente:
 ${opts.prompt.slice(0, 4000)}
@@ -299,39 +322,68 @@ ${opts.prompt.slice(0, 4000)}
 Reglas:
 - Idioma: ${opts.language}
 - Tipo: ${opts.postType === 'single' ? 'placa única' : `carrusel de ${slideCount} placas`}${
-    opts.carouselKind ? ` (formato ${opts.carouselKind})` : ''
+    opts.carouselKind ? ` (serie ${opts.carouselKind})` : ''
   }
-- headline: máx 12 palabras, sin comillas, sin hashtags. Es el texto grande de la placa.
-- body: 0 a 22 palabras que completen la idea. Puede ir vacío en la primera placa si el headline se sostiene solo.
+- headline: máx 10 palabras. Es el texto grande. Sin comillas ni hashtags.
+- body: 0 a 18 palabras. Puede ir vacío.
 ${
   opts.postType === 'carousel'
-    ? '- La primera placa es el gancho, las del medio desarrollan una idea cada una y la última cierra con llamado a la acción.\n'
+    ? '- Arco: gancho → desarrollo (una idea por placa) → cierre con acción.\n'
     : ''
-}- caption: texto del post (3 a 5 frases) más 4 a 8 hashtags relevantes al final.
-- imagePrompt: prompt en INGLÉS para generar el fondo fotográfico de la placa (sujeto, lugar, luz, lente). Sin texto ni logos en la imagen.
-- No inventes datos, precios ni promesas que el pedido no mencione.
+}- caption: 3 a 5 frases + 4 a 8 hashtags.
+- imagePrompt: fondo FOTOGRÁFICO en INGLÉS. Prohibido texto, logos, tipografía o watermarks en la imagen. El tipo lo pone el compositor.
+- layout (una por placa): bleed | split | editorial | quote | frame | panel
+  bleed=foto a sangre; split=foto + campo de tipo; editorial=titular enorme y foto en banda; quote=cita tipográfica; frame=foto recuadrada; panel=ficha numerada.
+- palette: night | ink | paper | rust
+- Variá layout y palette entre placas. No repitas el mismo layout dos veces seguidas.${
+    locked ? `\n- FORZÁ layout="${locked}" en todas las placas.` : ''
+  }
+- Si hay ${opts.uploadCount || 0} fotos del cliente, se asignan en orden al crear el borrador; el humano las reasigna en revisión. imagePrompt es el fondo si suelta la foto.
+- No inventes datos que el pedido no mencione.
 
 Responde SOLO JSON:
 {
   "title": string,
   "caption": string,
-  "slides": [{ "headline": string, "body": string, "imagePrompt": string }]
+  "slides": [{ "headline": string, "body": string, "imagePrompt": string, "layout": string, "palette": string }]
 }`
 
   const parsed = await chatJson<{
     title?: string
     caption?: string
-    slides?: { headline?: string; body?: string; imagePrompt?: string }[]
+    slides?: {
+      headline?: string
+      body?: string
+      imagePrompt?: string
+      layout?: string
+      palette?: string
+    }[]
   }>({ prompt, temperature: 0.6 })
 
-  const slides = (parsed.slides || [])
-    .map((slide) => ({
-      headline: String(slide.headline || '').trim(),
-      body: String(slide.body || '').trim(),
-      imagePrompt: String(slide.imagePrompt || '').trim(),
-    }))
+  let slides = (parsed.slides || [])
+    .map((slide) => {
+      const layout = locked || findSocialLayout(slide.layout).key
+      const palette = findSocialPalette(slide.palette).key
+      return {
+        headline: String(slide.headline || '').trim(),
+        body: String(slide.body || '').trim(),
+        imagePrompt: String(slide.imagePrompt || '').trim(),
+        layout,
+        palette,
+      }
+    })
     .filter((slide) => slide.headline)
-    .slice(0, opts.postType === 'single' ? 1 : 12)
+    .slice(0, slideCount)
+  while (slides.length < slideCount) {
+    const i = slides.length
+    slides.push({
+      headline: slides[0]?.headline || `Placa ${i + 1}`,
+      body: '',
+      imagePrompt: '',
+      layout: (locked || 'bleed') as SocialLayoutKey,
+      palette: 'night' as SocialPaletteKey,
+    })
+  }
   if (!slides.length) throw new Error('El modelo no devolvió placas usables')
 
   return socialDraftSchema.parse({

@@ -1,4 +1,4 @@
-import { enqueueSocialPost, SOCIAL_FORMATS, type SocialFormat } from '@agc/shared'
+import { enqueueSocialPost, MAX_SOCIAL_SLIDES, SOCIAL_FORMATS, type SocialFormat } from '@agc/shared'
 import { authService } from '@/server/pb'
 import { requireAccount } from '@/server/auth'
 import {
@@ -26,6 +26,7 @@ export async function POST(req: Request) {
   const contact_url = str(body, 'contact_url')
   const contact_phone = str(body, 'contact_phone')
   const mode = str(body, 'mode', 'guided') === 'auto' ? 'auto' : 'guided'
+  const design = str(body, 'design', 'auto') || 'auto'
 
   if (prompt.length < 8) {
     return createErrorResponse(req, isJson, new Error('Contá qué querés postear (mínimo 8 caracteres).'))
@@ -37,6 +38,15 @@ export async function POST(req: Request) {
   try {
     const pb = await authService()
     const uploadIds = list(body, 'upload_ids')
+    if (uploadIds.length + files.length > MAX_SOCIAL_SLIDES) {
+      return createErrorResponse(
+        req,
+        isJson,
+        new Error(
+          `Máximo ${MAX_SOCIAL_SLIDES} imágenes para el carrusel. Quitá ${uploadIds.length + files.length - MAX_SOCIAL_SLIDES} y volvé a intentar.`,
+        ),
+      )
+    }
     if (files.length) {
       uploadIds.push(
         ...(await uploadsFromFiles(pb, { userId: user.id, accountId: account.accountId }, files)),
@@ -56,6 +66,7 @@ export async function POST(req: Request) {
         contact_url: contact_url || undefined,
         contact_phone: contact_phone || undefined,
         mode,
+        design,
         upload_ids: uploadIds.length ? uploadIds : undefined,
       },
     )

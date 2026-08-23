@@ -7,6 +7,7 @@ import {
   DEFAULT_STYLE_KEY,
   IMAGE_MODEL_CATALOG,
   MUSIC_CATALOG,
+  SOCIAL_LAYOUT_CATALOG,
   SOCIAL_SIZES,
   STYLE_CATALOG,
   VIDEO_MODEL_CATALOG,
@@ -113,6 +114,11 @@ export default async function AppPage({
     formats: Object.entries(SOCIAL_SIZES).map(([key, size]) => ({
       key,
       label: `${size.label} · ${size.width}×${size.height}`,
+    })),
+    socialLayouts: SOCIAL_LAYOUT_CATALOG.map((row) => ({
+      key: row.key,
+      label: row.label,
+      note: row.note,
     })),
     copyVoices: COPY_VOICE_PRESETS.map((preset) => ({
       key: preset.key,

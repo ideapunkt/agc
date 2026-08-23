@@ -349,11 +349,16 @@ function createAGCServer(tenant: Tenant) {
         contact_url: z.string().max(200).optional(),
         contact_phone: z.string().max(40).optional(),
         mode: z.enum(['auto', 'guided']).optional().describe('Default: guided'),
+        design: z
+          .string()
+          .max(24)
+          .optional()
+          .describe('auto o un layout: bleed, split, editorial, quote, frame, panel'),
         upload_ids: z
           .array(z.string().min(10))
           .max(20)
           .optional()
-          .describe('Fotos propias, una por placa y en orden'),
+          .describe('Fotos propias, una por placa y en orden. Máximo 20.'),
       },
     },
     async (input) => {
