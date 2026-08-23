@@ -34,6 +34,7 @@ const GATE_CTA: Record<string, string> = {
   script: 'Revisar guión',
   assets: 'Revisar clips',
   scene_images: 'Revisar imágenes',
+  motion: 'Revisar animación',
   photo_order: 'Revisar fotos',
   copy: 'Elegir copy',
   layout: 'Revisar placas',

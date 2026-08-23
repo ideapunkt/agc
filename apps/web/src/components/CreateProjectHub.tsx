@@ -326,8 +326,8 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
             ))}
           </select>
           <span className="mt-1 block text-xs text-muted">
-            Seedance anima cada still aprobada. Ken Burns es el fallback barato (paneo). Si el
-            modelo de video falla, cae a Ken Burns.
+            Seedance anima los personajes de cada still (caminar, gestos). “Solo paneo” no usa
+            IA: es un zoom de cámara, no movimiento de escena.
           </span>
         </label>
       </div>

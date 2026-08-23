@@ -98,7 +98,7 @@ export function ScriptReviewForm({
         </p>
         <p className="mt-2 text-sm text-muted">
           {reviewingImages
-            ? 'Firmá las stills. Regenerá escena por escena si no calzan el estilo. Seedance solo corre sobre las aprobadas.'
+            ? 'Firmá las stills. Regenerá escena por escena si no calzan el estilo. Después vas a definir qué hacen los personajes.'
             : isAi
               ? 'Cada escena tiene locución y un prompt de contenido. El estilo de arriba se inyecta al generar.'
               : 'Cada escena tiene locución, título en pantalla y query de stock en inglés.'}
@@ -122,6 +122,13 @@ export function ScriptReviewForm({
                 name={`scene_${index}_imageUrl`}
                 value={scene.imageUrl || ''}
               />
+              <input
+                type="hidden"
+                name={`scene_${index}_motionPrompt`}
+                value={scene.motionPrompt || ''}
+              />
+              <input type="hidden" name={`scene_${index}_clipPath`} value={scene.clipPath || ''} />
+              <input type="hidden" name={`scene_${index}_clipUrl`} value={scene.clipUrl || ''} />
               {scene.imageUrl ? (
                 <div className="mt-3 max-w-sm">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -200,7 +207,7 @@ export function ScriptReviewForm({
           className="bg-primary px-5 py-3 text-sm font-semibold text-white"
         >
           {reviewingImages
-            ? 'Aprobar stills y animar'
+            ? 'Aprobar stills y definir animación'
             : isAi
               ? 'Aprobar guión y generar stills'
               : 'Aprobar guión y buscar clips'}

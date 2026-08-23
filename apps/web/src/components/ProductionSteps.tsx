@@ -9,6 +9,8 @@ const STEPS_BY_KIND: Record<string, Step[]> = {
   ai_video: [
     { id: 'script', label: 'Guión y prompts', statuses: ['queued', 'script'], gate: 'script' },
     { id: 'images', label: 'Imágenes de escena', statuses: ['images'], gate: 'scene_images' },
+    { id: 'motion', label: 'Acción de animación', statuses: ['motion'], gate: 'motion' },
+    { id: 'ai_clips', label: 'Animar stills', statuses: ['ai_clips'] },
     { id: 'render', label: 'Voz y render', statuses: ['tts', 'render'] },
   ],
   real_estate: [

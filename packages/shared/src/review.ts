@@ -13,6 +13,7 @@ import {
   videoDraftSchema,
   type VideoDraft,
 } from './schemas'
+import { isKenBurnsVideoModel } from './models'
 import { findStockCandidates, type StockCandidate } from './stock'
 
 export class ReviewError extends Error {
@@ -152,7 +153,7 @@ export async function updateVideoDraft(
     throw new ReviewError(`Gate actual: ${video.review_gate || 'ninguno'}`)
   }
 
-  if (activeGate === 'script' || activeGate === 'scene_images') {
+  if (activeGate === 'script' || activeGate === 'scene_images' || activeGate === 'motion') {
     const previous = videoDraftSchema.safeParse(video.draft)
     const parsed = videoDraftSchema.parse({
       ...(previous.success ? previous.data : {}),
@@ -319,12 +320,21 @@ export async function approveVideoStage(
   if (gate === 'layout') {
     socialDraftSchema.parse(video.draft)
   }
+  if (gate === 'motion') {
+    const draft = videoDraftSchema.parse(video.draft)
+    for (let i = 0; i < draft.scenes.length; i++) {
+      if (!draft.scenes[i]?.motionPrompt?.trim()) {
+        throw new ReviewError(`Falta la acción de animación en la escena ${i + 1}`)
+      }
+    }
+  }
 
   const kind = String(video.kind || 'stock_video')
   let resumeFrom = resumeFromForGate(gate, kind)
   if (gate === 'scene_images') {
     const draft = videoDraftSchema.parse(video.draft)
     if (draft.scenes.some((scene) => !scene.imageUploadId)) resumeFrom = 'images_continue'
+    else if (isKenBurnsVideoModel(String(video.video_model || ''))) resumeFrom = 'tts'
   }
 
   return requeueWaitingJob(pb, video.id as string, resumeFrom)
@@ -402,7 +412,10 @@ function resumeFromForGate(gate: ReviewGate, kind: string) {
   if (gate === 'photo_order') return 'copy'
   if (gate === 'copy') return 'tts'
   if (gate === 'layout') return 'render'
-  if (gate === 'scene_images') return 'tts'
-  if (gate === 'clips') return 'tts'
+  if (gate === 'scene_images') {
+    if (kind === 'ai_video') return 'motion'
+    return 'tts'
+  }
+  if (gate === 'motion' || gate === 'clips') return 'ai_clips'
   return 'tts'
 }

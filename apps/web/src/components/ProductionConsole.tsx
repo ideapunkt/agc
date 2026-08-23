@@ -4,15 +4,30 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import type { ProductionProgress } from '@agc/shared'
 
+type StillSlot = { index: number; title: string; imageUrl: string; hasClip: boolean }
+
 type Payload = {
   status: string
   stage: string
   review_gate: string
   slug: string
   progress: ProductionProgress
+  stills?: StillSlot[]
 }
 
-const ACTIVE = new Set(['queued', 'fetch', 'script', 'assets', 'tts', 'render'])
+const ACTIVE = new Set([
+  'queued',
+  'fetch',
+  'script',
+  'assets',
+  'photos',
+  'copy',
+  'layout',
+  'images',
+  'ai_clips',
+  'tts',
+  'render',
+])
 
 export function ProductionConsole({
   videoId,
@@ -98,12 +113,16 @@ export function ProductionConsole({
   const spinner = now == null ? '·' : '|/-\\'[pulse % 4]
   const liveLine = heartbeat(payload.progress, now == null ? 0 : pulse)
 
+  const phase = payload.progress.phase || payload.status
+  const stills = payload.stills || []
+  const showBoard = stills.length > 0 || phase === 'images' || phase === 'ai_clips'
+
   return (
     <section className="mt-8 overflow-hidden border border-line bg-[#0a0a0a]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
-            {payload.progress.phase || payload.status} · en curso
+            {phase} · en curso
           </p>
           <p className="mt-1 text-sm">{payload.progress.message}</p>
         </div>
@@ -118,6 +137,7 @@ export function ProductionConsole({
           style={{ width: `${Math.max(3, payload.progress.percent)}%` }}
         />
       </div>
+      {showBoard ? <StillBoard stills={stills} phase={phase} pulse={pulse} /> : null}
       <div
         ref={scroller}
         className="max-h-56 overflow-auto px-4 py-3 font-mono text-[12px] leading-5 text-[#b7f7c5]"
@@ -141,9 +161,76 @@ export function ProductionConsole({
         </p>
       </div>
       <p className="border-t border-line px-4 py-2 font-mono text-[11px] text-muted">
-        Voz + render suele tardar 5–12 min. El log se mueve mientras encodea; no recargues.
+        {phase === 'images'
+          ? 'Cada still tarda 15–25 s. Las cajas se llenan al llegar. No recargues.'
+          : phase === 'ai_clips'
+            ? 'Seedance anima cada still (1–2 min por escena). Los personajes deben moverse, no solo la cámara.'
+            : 'Voz + render suele tardar 5–12 min. El log se mueve mientras encodea; no recargues.'}
       </p>
     </section>
+  )
+}
+
+function StillBoard({
+  stills,
+  phase,
+  pulse,
+}: {
+  stills: StillSlot[]
+  phase: string
+  pulse: number
+}) {
+  const slots = stills.length
+    ? stills
+    : Array.from({ length: 5 }, (_, index) => ({
+        index,
+        title: `Escena ${index + 1}`,
+        imageUrl: '',
+        hasClip: false,
+      }))
+  const firstEmpty = slots.findIndex((slot) => !slot.imageUrl)
+
+  return (
+    <div className="border-b border-line px-4 py-4">
+      <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
+        Storyboard · {slots.filter((slot) => slot.imageUrl).length}/{slots.length}
+      </p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {slots.map((slot, i) => {
+          const current = !slot.imageUrl && i === firstEmpty && (phase === 'images' || phase === 'queued')
+          return (
+            <div
+              key={slot.index}
+              className={`relative overflow-hidden border ${
+                current ? 'border-primary' : 'border-line'
+              } bg-[#111]`}
+            >
+              {slot.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={slot.imageUrl}
+                  alt={slot.title}
+                  className="aspect-video w-full object-cover"
+                />
+              ) : (
+                <div className="relative flex aspect-video items-center justify-center">
+                  <span
+                    className="absolute inset-x-0 h-px bg-primary/70"
+                    style={{ top: `${12 + ((pulse * 7) % 76)}%` }}
+                  />
+                  <span className="font-mono text-[10px] text-muted">
+                    {current ? 'generando…' : 'en cola'}
+                  </span>
+                </div>
+              )}
+              <p className="truncate px-2 py-1 font-mono text-[10px] text-muted">
+                {slot.hasClip ? 'animada' : slot.title}
+              </p>
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -189,6 +276,8 @@ function heartbeat(progress: ProductionProgress, pulse: number) {
     ][pulse % 3]
   }
   if (phase === 'assets') return 'descarga clip stock…'
+  if (phase === 'images') return 'openrouter still…'
+  if (phase === 'ai_clips') return 'seedance anima la still…'
   if (phase === 'script') return 'openrouter json…'
   if (phase === 'fetch') return 'readability + jina…'
   return 'worker tick'

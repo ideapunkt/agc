@@ -40,14 +40,19 @@ export const IMAGE_MODEL_CATALOG: OpenRouterModelOption[] = [
  */
 export const VIDEO_MODEL_CATALOG: OpenRouterModelOption[] = [
   {
-    key: 'bytedance/seedance-1-5-pro',
-    label: 'Seedance 1.5 Pro',
-    note: 'Anima la still aprobada',
+    key: 'bytedance/seedance-2.0-fast',
+    label: 'Seedance 2.0 Fast',
+    note: 'Anima personajes · default',
   },
   {
-    key: 'ken_burns',
-    label: 'Ken Burns (sin video IA)',
-    note: 'Barato · paneo sobre la imagen',
+    key: 'bytedance/seedance-2.0',
+    label: 'Seedance 2.0',
+    note: 'Más detalle · más lento',
+  },
+  {
+    key: 'bytedance/seedance-1-5-pro',
+    label: 'Seedance 1.5 Pro',
+    note: 'Image→video clásico',
   },
   {
     key: 'google/veo-3.1',
@@ -69,10 +74,15 @@ export const VIDEO_MODEL_CATALOG: OpenRouterModelOption[] = [
     label: 'Sora 2 Pro',
     note: 'OpenAI · top',
   },
+  {
+    key: 'ken_burns',
+    label: 'Solo paneo (sin IA)',
+    note: 'No anima personajes',
+  },
 ]
 
 export const DEFAULT_IMAGE_MODEL_KEY = IMAGE_MODEL_CATALOG[0]!.key
-export const DEFAULT_VIDEO_MODEL_KEY = 'bytedance/seedance-1-5-pro'
+export const DEFAULT_VIDEO_MODEL_KEY = 'bytedance/seedance-2.0-fast'
 
 export function findImageModel(key?: string | null) {
   if (!key) return IMAGE_MODEL_CATALOG.find((m) => m.key === DEFAULT_IMAGE_MODEL_KEY)!

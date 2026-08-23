@@ -12,12 +12,14 @@ import {
 import { authService } from '@/server/pb'
 import { requireAccount } from '@/server/auth'
 import { ScriptReviewForm } from '@/components/ScriptReviewForm'
+import { MotionReviewForm } from '@/components/MotionReviewForm'
 import { AssetsReviewForm } from '@/components/AssetsReviewForm'
 import { PhotoOrderForm } from '@/components/PhotoOrderForm'
 import { CopyVariantsForm } from '@/components/CopyVariantsForm'
 import { SocialLayoutForm } from '@/components/SocialLayoutForm'
 import { ProductionSteps } from '@/components/ProductionSteps'
 import { ProductionConsole } from '@/components/ProductionConsole'
+import { VideoProgressPoller } from '@/components/VideoProgressPoller'
 
 export default async function VideoDetailPage({
   params,
@@ -88,7 +90,7 @@ export default async function VideoDetailPage({
           {isPost
             ? 'Las placas tardan 1–3 minutos'
             : kind === 'ai_video'
-              ? 'Stills o Seedance + voz: varios minutos'
+              ? 'Siguiente: stills, prompts de animación o Seedance + voz'
               : 'Voz + render tarda 5–12 minutos'}
           ; el log de abajo se mueve mientras trabaja.
         </p>
@@ -100,11 +102,14 @@ export default async function VideoDetailPage({
       ) : null}
 
       {processing ? (
-        <ProductionConsole
-          videoId={video.id}
-          status={String(video.status)}
-          initialProgress={(video.progress || null) as ProductionProgress | null}
-        />
+        <>
+          <VideoProgressPoller videoId={video.id} status={String(video.status)} />
+          <ProductionConsole
+            videoId={video.id}
+            status={String(video.status)}
+            initialProgress={(video.progress || null) as ProductionProgress | null}
+          />
+        </>
       ) : null}
 
       {reviewing && (gate === 'script' || gate === 'scene_images') ? (
@@ -115,6 +120,10 @@ export default async function VideoDetailPage({
             kind={kind}
             gate={gate}
           />
+        </div>
+      ) : reviewing && gate === 'motion' ? (
+        <div className="mt-10">
+          <MotionReviewForm videoId={video.id} draft={video.draft as VideoDraft} />
         </div>
       ) : reviewing && gate === 'assets' ? (
         <div className="mt-10">

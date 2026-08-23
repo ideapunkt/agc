@@ -117,6 +117,7 @@ const gateEnum = z.enum([
   'copy',
   'layout',
   'scene_images',
+  'motion',
   'clips',
 ])
 
@@ -171,7 +172,7 @@ const aiVideoSchema = {
     .max(120)
     .optional()
     .describe(
-      'Modelo OpenRouter de video o ken_burns. list_video_models. Default: bytedance/seedance-1-5-pro (anima la still).',
+      'Modelo OpenRouter de video. list_video_models. Default: bytedance/seedance-2.0-fast (anima personajes). ken_burns = solo paneo.',
     ),
   visual_style: z
     .string()
@@ -235,7 +236,7 @@ function createAGCServer(tenant: Tenant) {
     'create_ai_video',
     {
       description:
-        'Crea un video IA: stills con un estilo bloqueado (visual_style), revisión de imágenes, luego Seedance anima cada still y sigue voz + Remotion. ken_burns salta el API de video.',
+        'Crea un video IA: stills con un estilo bloqueado (visual_style), revisión de imágenes, revisión de motionPrompt (qué hacen los personajes), luego Seedance anima cada still y sigue voz + Remotion. ken_burns salta motion y el API de video.',
       inputSchema: aiVideoSchema,
     },
     async (input) => {
@@ -246,7 +247,7 @@ function createAGCServer(tenant: Tenant) {
           review_url: `${APP_URL}/app/videos/${created.video_id}`,
           hint:
             input.mode === 'guided'
-              ? 'Guiado: pausa en guión (gate=script) y stills (gate=scene_images). Regenerá stills antes de approve_stage.'
+              ? 'Guiado: pausa en guión (gate=script), stills (gate=scene_images) y acción (gate=motion). En motion editá motionPrompt de cada escena antes de approve_stage.'
               : 'Llamá get_job hasta status=done o failed.',
         })
       } catch (err) {
@@ -408,7 +409,7 @@ function createAGCServer(tenant: Tenant) {
     'update_stage',
     {
       description:
-        'Actualiza el borrador en awaiting_review. gate=script/scene_images: título, resumen y escenas. gate=assets: visualQuery (rebusca 4 clips). gate=photo_order/copy: draft de real estate. gate=layout: placas del post.',
+        'Actualiza el borrador en awaiting_review. gate=script/scene_images: título, resumen y escenas. gate=motion: motionPrompt (qué hacen los personajes). gate=assets: visualQuery (rebusca 4 clips). gate=photo_order/copy: draft de real estate. gate=layout: placas del post.',
       inputSchema: {
         video_id: z.string().min(10),
         gate: gateEnum.optional(),
@@ -539,7 +540,7 @@ function createAGCServer(tenant: Tenant) {
     'approve_stage',
     {
       description:
-        'Aprueba el gate actual y reencola el job: script → clips o imágenes, assets/scene_images → voz+render, photo_order → copy, copy → voz+render, layout → placas.',
+        'Aprueba el gate actual y reencola el job: script → imágenes, scene_images → motion, motion → Seedance, assets/copy → voz+render, photo_order → copy, layout → placas.',
       inputSchema: {
         video_id: z.string().min(10),
         gate: gateEnum.optional(),
@@ -613,7 +614,7 @@ function createAGCServer(tenant: Tenant) {
     async () => {
       return jsonResult({
         items: VIDEO_MODEL_CATALOG,
-        hint: 'create_ai_video({ ..., video_model: "bytedance/seedance-1-5-pro" | "ken_burns" })',
+        hint: 'create_ai_video({ ..., video_model: "bytedance/seedance-2.0-fast" })',
       })
     },
   )
@@ -769,7 +770,10 @@ function reviewHint(gate: string) {
     return 'Editá las placas con update_stage gate=layout, luego approve_stage gate=layout.'
   }
   if (gate === 'scene_images') {
-    return 'Revisá stills (estilo bloqueado). update_stage si cambiás imagePrompt; approve_stage anima con Seedance.'
+    return 'Revisá stills (estilo bloqueado). update_stage si cambiás imagePrompt; approve_stage pasa a gate=motion.'
+  }
+  if (gate === 'motion') {
+    return 'Revisá motionPrompt de cada escena (qué hacen los personajes). update_stage gate=motion, luego approve_stage para Seedance.'
   }
   return 'Revisá/editá el draft y approve_stage con gate=script.'
 }

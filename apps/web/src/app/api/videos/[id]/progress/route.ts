@@ -9,10 +9,22 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const video = await pb
     .collection('videos')
     .getFirstListItem(`id = "${id}" && account = "${account.accountId}"`)
+  const draft = (video.draft || {}) as {
+    scenes?: { onScreenTitle?: string; imageUrl?: string; clipPath?: string }[]
+  }
+  const stills = (draft.scenes || []).map((scene, index) => ({
+    index,
+    title: scene.onScreenTitle || `Escena ${index + 1}`,
+    imageUrl: scene.imageUrl || '',
+    hasClip: Boolean(scene.clipPath),
+  }))
   return NextResponse.json({
     status: video.status,
     stage: video.stage,
+    review_gate: video.review_gate || '',
+    slug: video.slug || '',
     progress: video.progress,
     error: video.error || null,
+    stills,
   })
 }

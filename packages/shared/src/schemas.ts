@@ -12,6 +12,7 @@ export const reviewGateSchema = z.enum([
   'copy',
   'layout',
   'scene_images',
+  'motion',
   'clips',
 ])
 
@@ -24,6 +25,8 @@ export const draftSceneSchema = z.object({
   imagePath: z.string().optional(),
   /** Upload donde quedó guardada la imagen generada, para no regenerarla. */
   imageUploadId: z.string().optional(),
+  /** Qué hacen los personajes en Seedance. Lo edita el usuario en gate=motion. */
+  motionPrompt: z.string().optional(),
   clipUrl: z.string().optional(),
   clipPath: z.string().optional(),
 })

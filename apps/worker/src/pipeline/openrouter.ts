@@ -165,9 +165,13 @@ export async function generateImage(opts: {
 
 export type GeneratedVideo = { bytes: Buffer; contentType: string }
 
+export type VideoGenResult =
+  | { ok: true; bytes: Buffer; contentType: string }
+  | { ok: false; error: string }
+
 /**
- * Image→video (o text→video) vía OpenRouter async `/api/v1/videos`.
- * Devuelve null si falla o timeout: el caller cae a Ken Burns.
+ * Image→video vía OpenRouter `/api/v1/videos`.
+ * El caller decide el fallback; no tragamos el error en silencio.
  */
 export async function generateVideo(opts: {
   prompt: string
@@ -178,9 +182,9 @@ export async function generateVideo(opts: {
   durationSec?: number
   pollMs?: number
   timeoutMs?: number
-}): Promise<GeneratedVideo | null> {
+}): Promise<VideoGenResult> {
   const key = process.env.OPENROUTER_API_KEY
-  if (!key) return null
+  if (!key) return { ok: false, error: 'Falta OPENROUTER_API_KEY' }
 
   const aspect_ratio = opts.orientation === 'vertical' ? '9:16' : '16:9'
   const body: Record<string, unknown> = {
@@ -188,12 +192,14 @@ export async function generateVideo(opts: {
     prompt: opts.prompt,
     aspect_ratio,
     duration: opts.durationSec ?? 5,
+    generate_audio: false,
   }
   if (opts.firstFrameDataUrl) {
     body.frame_images = [
       {
-        frame_type: 'first_frame',
+        type: 'image_url',
         image_url: { url: opts.firstFrameDataUrl },
+        frame_type: 'first_frame',
       },
     ]
   }
@@ -206,12 +212,14 @@ export async function generateVideo(opts: {
       body: JSON.stringify(body),
     })
   } catch (err) {
-    console.warn('video_gen submit falló:', err instanceof Error ? err.message : err)
-    return null
+    const error = err instanceof Error ? err.message : String(err)
+    console.warn('video_gen submit falló:', error)
+    return { ok: false, error }
   }
   if (!submit.ok) {
-    console.warn(`video_gen submit ${submit.status}: ${(await submit.text()).slice(0, 300)}`)
-    return null
+    const detail = (await submit.text()).slice(0, 280)
+    console.warn(`video_gen submit ${submit.status}: ${detail}`)
+    return { ok: false, error: `OpenRouter ${submit.status}: ${detail}` }
   }
   const submitted = (await submit.json()) as {
     id?: string
@@ -223,7 +231,7 @@ export async function generateVideo(opts: {
     (submitted.id ? `/api/v1/videos/${submitted.id}` : '')
   if (!pollPath) {
     console.warn('video_gen sin polling_url')
-    return null
+    return { ok: false, error: 'OpenRouter no devolvió polling_url' }
   }
   const pollUrl = pollPath.startsWith('http')
     ? pollPath
@@ -256,8 +264,9 @@ export async function generateVideo(opts: {
     }
     const status = String(job.status || '').toLowerCase()
     if (status === 'failed' || status === 'error') {
-      console.warn('video_gen failed:', job.error || status)
-      return null
+      const detail = typeof job.error === 'string' ? job.error : job.error?.message || status
+      console.warn('video_gen failed:', detail)
+      return { ok: false, error: String(detail) }
     }
     if (status === 'completed' || status === 'succeeded' || status === 'ready' || status === 'success') {
       const url =
@@ -270,23 +279,27 @@ export async function generateVideo(opts: {
         ''
       if (!url) {
         console.warn('video_gen completed sin URL')
-        return null
+        return { ok: false, error: 'Job completed sin URL de video' }
       }
       try {
         const videoRes = await fetch(url, {
           headers: url.includes('openrouter.ai') ? headers() : undefined,
         })
-        if (!videoRes.ok) return null
+        if (!videoRes.ok) {
+          return { ok: false, error: `Download del clip ${videoRes.status}` }
+        }
         return {
+          ok: true,
           bytes: Buffer.from(await videoRes.arrayBuffer()),
           contentType: videoRes.headers.get('content-type') || 'video/mp4',
         }
       } catch (err) {
-        console.warn('video_gen download falló:', err instanceof Error ? err.message : err)
-        return null
+        const error = err instanceof Error ? err.message : String(err)
+        console.warn('video_gen download falló:', error)
+        return { ok: false, error }
       }
     }
   }
   console.warn('video_gen timeout')
-  return null
+  return { ok: false, error: 'Timeout esperando el clip (6 min)' }
 }

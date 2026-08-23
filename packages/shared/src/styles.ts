@@ -24,7 +24,7 @@ export const STYLE_CATALOG: VisualStyle[] = [
     consistency:
       'Keep the same clay recipe, face sculpts, wardrobe colors and miniature-set lighting in every scene. Do not switch medium.',
     motion:
-      'Gentle stop-motion: small pose changes, a blink, clay and cloth giving slightly. Hold the same sculpt. No morphing into real people.',
+      'Stop-motion character acting: figures walk, turn, gesture with arms, blink and change pose frame by frame. Props can be picked up. Camera stays mostly locked on the set. Forbidden: Ken Burns zoom/pan on a frozen still.',
   },
   {
     key: 'hyperreal',
@@ -35,7 +35,7 @@ export const STYLE_CATALOG: VisualStyle[] = [
     consistency:
       'Same people (faces, age, hair, clothes), same location language and color grade in every scene. Do not drift into illustration or 3D.',
     motion:
-      'Subtle live-action motion: breathing, eye line, fabric and ambient movement. Keep faces and wardrobe identical to the still.',
+      'Live-action character acting: people walk, speak, shift weight, use their hands, look at each other. Faces and bodies move. Camera may follow the action slightly. Forbidden: only zooming or panning a freeze-frame.',
   },
   {
     key: 'flat',
@@ -46,7 +46,7 @@ export const STYLE_CATALOG: VisualStyle[] = [
     consistency:
       'Same character design (face, hair, clothes), same palette and line weight in every scene. Do not add realistic lighting or texture.',
     motion:
-      'Simple graphic motion: a hold with a small gesture, parallax of flat layers. Do not turn shapes into photographs.',
+      'Animated illustration: characters walk, point, nod, change pose. Limited-animation body motion, not just sliding layers. Do not turn into a photograph. Forbidden: Ken Burns on a static poster.',
   },
   {
     key: 'cinematic',
@@ -57,7 +57,7 @@ export const STYLE_CATALOG: VisualStyle[] = [
     consistency:
       'Same cast, wardrobe, production design and color grade in every scene. Keep the same lens language (similar focal length and depth).',
     motion:
-      'Subtle camera-motivated motion: a slow push or locked-off life in frame. Preserve faces, wardrobe and lighting from the still.',
+      'Cinematic acting: the people in frame perform the scene — walk, turn, speak, handle props. Some life in the background. Camera can dolly with them. Forbidden: a still photo with only a push-in.',
   },
   {
     key: 'isometric',
@@ -68,7 +68,7 @@ export const STYLE_CATALOG: VisualStyle[] = [
     consistency:
       'Same isometric camera, same scale, same material language and palette in every scene. Recurring buildings or characters stay identical.',
     motion:
-      'Tiny diorama life: a vehicle inching, a figure shifting, soft ambient motion. Keep the isometric camera; do not go eye-level live action.',
+      'Isometric diorama coming alive: miniature people walk the streets, cars move, a figure enters a building. Keep the 30-degree camera. Forbidden: a static model with only a camera drift.',
   },
   {
     key: 'paper',
@@ -79,7 +79,7 @@ export const STYLE_CATALOG: VisualStyle[] = [
     consistency:
       'Same paper palette, cut style and character silhouettes in every scene. Keep layer depth consistent. Do not switch to photo or clay.',
     motion:
-      'Papercraft stop-motion: layers shifting a little, a figure nodding. Edges stay cut paper. No morph into live action.',
+      'Papercraft stop-motion acting: cut-out people walk, wave, turn in place; layers recede as they move. Edges stay cut paper. Forbidden: a still collage with only a pan.',
   },
 ]
 
@@ -127,8 +127,11 @@ export function composeMotionPrompt(opts: {
   style: VisualStyle
 }): string {
   return [
-    `Animate this exact still. ${opts.style.motion}`,
-    `Scene intent: ${opts.scenePrompt.trim()}`,
-    'Do not change identity, materials, wardrobe or setting. No new objects. No on-screen text.',
+    'Image-to-video: the FIRST FRAME is this still. Animate the SUBJECTS inside it.',
+    'Characters and objects must move (walk, gesture, work, look, talk). Body motion required.',
+    'Do NOT only zoom, pan, tilt or Ken-Burns the still. Camera motion is secondary.',
+    opts.style.motion,
+    `Action in this scene: ${opts.scenePrompt.trim()}`,
+    'Keep identity, materials, wardrobe and setting identical to the first frame. No new characters. No on-screen text.',
   ].join('\n')
 }

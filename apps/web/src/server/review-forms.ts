@@ -37,6 +37,11 @@ export function sceneDraftFromForm(form: FormData) {
       ...(text(form, `scene_${i}_imageUrl`)
         ? { imageUrl: text(form, `scene_${i}_imageUrl`) }
         : {}),
+      ...(form.has(`scene_${i}_motionPrompt`)
+        ? { motionPrompt: text(form, `scene_${i}_motionPrompt`) }
+        : {}),
+      ...(text(form, `scene_${i}_clipPath`) ? { clipPath: text(form, `scene_${i}_clipPath`) } : {}),
+      ...(text(form, `scene_${i}_clipUrl`) ? { clipUrl: text(form, `scene_${i}_clipUrl`) } : {}),
     })
   }
   let cast: { name: string; look: string }[] | undefined
