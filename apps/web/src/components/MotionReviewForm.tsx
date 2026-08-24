@@ -74,6 +74,11 @@ export function MotionReviewForm({ videoId, draft }: { videoId: string; draft: V
             <input type="hidden" name={`scene_${index}_imageUrl`} value={scene.imageUrl || ''} />
             <input type="hidden" name={`scene_${index}_clipPath`} value={scene.clipPath || ''} />
             <input type="hidden" name={`scene_${index}_clipUrl`} value={scene.clipUrl || ''} />
+            <input
+              type="hidden"
+              name={`scene_${index}_clipUploadId`}
+              value={scene.clipUploadId || ''}
+            />
 
             <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,280px)_1fr]">
               <div>

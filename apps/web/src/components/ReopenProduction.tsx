@@ -35,16 +35,16 @@ const STEPS_BY_KIND: Record<string, Step[]> = {
     {
       target: 'ai_clips',
       label: 'Animar stills',
-      keep: 'Mismo guión, stills y texto de movimiento. Solo se piden clips nuevos.',
+      keep: 'Solo se piden de nuevo las tomas sin clip. Las que ya salieron bien se conservan.',
       confirm:
-        '¿Volver a animar las stills?\n\nNo se tocan guión ni imágenes. Seedance regenera los clips y después voz + render.',
+        '¿Animar las stills que faltan?\n\nGuión e imágenes quedan. Las tomas que ya tienen clip no se vuelven a gastar, salvo que marques regenerar todas.',
     },
     {
       target: 'tts',
       label: 'Voz y render',
-      keep: 'Nueva locución y montaje. Los clips IA no quedan en disco: se vuelven a pedir.',
+      keep: 'Conserva los clips ya guardados. Nueva locución y montaje.',
       confirm:
-        '¿Rehacer voz y render?\n\nTambién se vuelven a pedir los clips IA (no se conservan entre corridas). Guión e imágenes quedan.',
+        '¿Rehacer voz y render?\n\nLos clips IA que ya están guardados se reutilizan. Solo se sintetiza voz y se monta el MP4.',
     },
   ],
   stock_video: [
@@ -178,6 +178,15 @@ export function ReopenProduction({
                           <span>
                             Pedir a la IA sugerencias nuevas de movimiento (si no, editás las
                             actuales).
+                          </span>
+                        </label>
+                      ) : null}
+                      {step.target === 'ai_clips' ? (
+                        <label className="flex items-start gap-2 text-sm">
+                          <input type="checkbox" name="rerun_all_clips" value="1" className="mt-1" />
+                          <span>
+                            Regenerar también las tomas que ya salieron bien (por defecto solo
+                            faltan las que fallaron).
                           </span>
                         </label>
                       ) : null}

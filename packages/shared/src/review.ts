@@ -167,12 +167,28 @@ export async function updateVideoDraft(
       ...(draftRaw as object),
     }) as VideoDraft
     if (activeGate === 'scene_images') {
-      // Si cambió el imagePrompt hay que regenerar: soltamos la imagen vieja.
       parsed.scenes = parsed.scenes.map((scene, i) => {
         const before = previous.success ? previous.data.scenes[i] : undefined
         const changed = (before?.imagePrompt || '').trim() !== (scene.imagePrompt || '').trim()
         if (!changed) return scene
-        return { ...scene, imageUploadId: undefined, imageUrl: undefined, imagePath: undefined }
+        return {
+          ...scene,
+          imageUploadId: undefined,
+          imageUrl: undefined,
+          imagePath: undefined,
+          clipPath: undefined,
+          clipUrl: undefined,
+          clipUploadId: undefined,
+        }
+      })
+    }
+    if (activeGate === 'motion') {
+      parsed.scenes = parsed.scenes.map((scene, i) => {
+        const before = previous.success ? previous.data.scenes[i] : undefined
+        const motionChanged = (before?.motionPrompt || '').trim() !== (scene.motionPrompt || '').trim()
+        const modeChanged = (before?.motionMode || 'animate') !== (scene.motionMode || 'animate')
+        if (!motionChanged && !modeChanged) return scene
+        return { ...scene, clipPath: undefined, clipUrl: undefined, clipUploadId: undefined }
       })
     }
     await pb.collection('videos').update(video.id, {
@@ -382,6 +398,7 @@ export async function regenerateSceneImage(
     imagePath: undefined,
     clipPath: undefined,
     clipUrl: undefined,
+    clipUploadId: undefined,
   }
   await pb.collection('videos').update(video.id, { draft })
   return requeueWaitingJob(pb, video.id as string, 'images')
@@ -497,23 +514,26 @@ export async function reopenVideoStage(
         motionPrompt: undefined,
         clipPath: undefined,
         clipUrl: undefined,
+        clipUploadId: undefined,
       }))
     }
-    if (target === 'ai_clips') {
+    if (target === 'ai_clips' && input.rerun_all_clips) {
       draft.scenes = draft.scenes.map((scene) => ({
         ...scene,
         clipPath: undefined,
         clipUrl: undefined,
+        clipUploadId: undefined,
       }))
-      if (
-        draft.scenes.some(
-          (scene) =>
-            sceneWantsMotion(scene, videoPatch.video_model || video.video_model) &&
-            !scene.motionPrompt?.trim(),
-        )
-      ) {
-        target = 'motion'
-      }
+    }
+    if (
+      target === 'ai_clips' &&
+      draft.scenes.some(
+        (scene) =>
+          sceneWantsMotion(scene, videoPatch.video_model || video.video_model) &&
+          !scene.motionPrompt?.trim(),
+      )
+    ) {
+      target = 'motion'
     }
     videoPatch.draft = draft
 

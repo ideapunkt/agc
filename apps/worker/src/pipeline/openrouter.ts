@@ -179,23 +179,43 @@ type OpenRouterVideoJob = {
   unsigned_urls?: string[]
   output?: { url?: string }
   result?: { video_url?: string; url?: string }
+  data?: { id?: string; unsigned_urls?: string[]; url?: string }
+}
+
+function firstUrl(...candidates: unknown[]) {
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (Array.isArray(value)) {
+      const hit = value.find((row) => typeof row === 'string' && row.trim())
+      if (typeof hit === 'string') return hit.trim()
+    }
+  }
+  return ''
 }
 
 /** OpenRouter entrega el mp4 en `unsigned_urls` o en /videos/{id}/content. */
 function videoUrlFromJob(job: OpenRouterVideoJob) {
-  const fromList = job.unsigned_urls?.find((row) => typeof row === 'string' && row.trim())
-  if (fromList) return fromList.trim()
-  const legacy =
-    job.video_url ||
-    job.signed_url ||
-    job.url ||
-    job.output?.url ||
-    job.result?.video_url ||
-    job.result?.url ||
-    ''
-  if (legacy) return legacy
-  if (job.id) return `https://openrouter.ai/api/v1/videos/${job.id}/content?index=0`
+  const fromList = firstUrl(
+    job.unsigned_urls,
+    job.data?.unsigned_urls,
+    job.video_url,
+    job.signed_url,
+    job.url,
+    job.output?.url,
+    job.result?.video_url,
+    job.result?.url,
+    job.data?.url,
+  )
+  if (fromList) return fromList
+  const id = job.id || job.data?.id
+  if (id) return `https://openrouter.ai/api/v1/videos/${id}/content?index=0`
   return ''
+}
+
+function durationForModel(model: string, sec?: number) {
+  const n = Math.round(sec || 5)
+  if (model.startsWith('google/veo')) return n <= 6 ? 4 : 8
+  return Math.min(12, Math.max(4, n))
 }
 
 /**
@@ -208,6 +228,8 @@ export async function generateVideo(opts: {
   orientation: 'horizontal' | 'vertical'
   /** data URL o https de la imagen de arranque */
   firstFrameDataUrl?: string
+  /** first_frame = image-to-video. reference = Seedance input_references (caras IA). */
+  imageRole?: 'first_frame' | 'reference'
   durationSec?: number
   pollMs?: number
   timeoutMs?: number
@@ -220,17 +242,29 @@ export async function generateVideo(opts: {
     model: opts.model,
     prompt: opts.prompt,
     aspect_ratio,
-    duration: opts.durationSec ?? 5,
+    duration: durationForModel(opts.model, opts.durationSec),
     generate_audio: false,
   }
+  if (opts.model.startsWith('bytedance/')) {
+    body.resolution = '720p'
+  }
   if (opts.firstFrameDataUrl) {
-    body.frame_images = [
-      {
-        type: 'image_url',
-        image_url: { url: opts.firstFrameDataUrl },
-        frame_type: 'first_frame',
-      },
-    ]
+    if (opts.imageRole === 'reference') {
+      body.input_references = [
+        {
+          type: 'image_url',
+          image_url: { url: opts.firstFrameDataUrl },
+        },
+      ]
+    } else {
+      body.frame_images = [
+        {
+          type: 'image_url',
+          image_url: { url: opts.firstFrameDataUrl },
+          frame_type: 'first_frame',
+        },
+      ]
+    }
   }
 
   let submit: Response
@@ -293,7 +327,7 @@ export async function generateVideo(opts: {
       const url = videoUrlFromJob(job)
       if (!url) {
         console.warn('video_gen completed sin URL · keys=', Object.keys(job).join(','))
-        return { ok: false, error: 'Job completed sin URL de video' }
+        return { ok: false, error: `Job completed sin URL de video · keys=${Object.keys(job).join(',')}` }
       }
       try {
         const videoRes = await fetch(url, {
@@ -316,4 +350,45 @@ export async function generateVideo(opts: {
   }
   console.warn('video_gen timeout')
   return { ok: false, error: 'Timeout esperando el clip (6 min)' }
+}
+
+export type VideoGenErrorKind = 'sensitive_image' | 'rate_limit' | 'transient' | 'other'
+
+export function videoGenErrorKind(error: string): VideoGenErrorKind {
+  const e = error.toLowerCase()
+  if (
+    e.includes('inputimagesensitive') ||
+    e.includes('outputvideosensitive') ||
+    e.includes('sensitivecontent') ||
+    e.includes('privacyinformation') ||
+    e.includes('privacy information')
+  ) {
+    return 'sensitive_image'
+  }
+  if (e.includes('429') || e.includes('rate limit') || e.includes('rate_limit')) return 'rate_limit'
+  if (
+    e.includes('timeout') ||
+    e.includes(' 500:') ||
+    e.includes(' 502:') ||
+    e.includes(' 503:') ||
+    e.includes(' 529:') ||
+    e.includes('network') ||
+    e.includes('fetch failed')
+  ) {
+    return 'transient'
+  }
+  return 'other'
+}
+
+export function summarizeVideoGenError(error: string) {
+  switch (videoGenErrorKind(error)) {
+    case 'sensitive_image':
+      return 'Filtro de privacidad de Seedance sobre el fotograma (caras fotorrealistas, aunque sean IA).'
+    case 'rate_limit':
+      return 'Límite de tasa de OpenRouter. Reintento.'
+    case 'transient':
+      return 'Error transitorio del proveedor de video. Reintento.'
+    default:
+      return error.replace(/\s+/g, ' ').slice(0, 160)
+  }
 }

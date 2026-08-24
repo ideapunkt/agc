@@ -46,6 +46,9 @@ export function sceneDraftFromForm(form: FormData) {
         : {}),
       ...(text(form, `scene_${i}_clipPath`) ? { clipPath: text(form, `scene_${i}_clipPath`) } : {}),
       ...(text(form, `scene_${i}_clipUrl`) ? { clipUrl: text(form, `scene_${i}_clipUrl`) } : {}),
+      ...(text(form, `scene_${i}_clipUploadId`)
+        ? { clipUploadId: text(form, `scene_${i}_clipUploadId`) }
+        : {}),
     })
   }
   let cast: { name: string; look: string }[] | undefined

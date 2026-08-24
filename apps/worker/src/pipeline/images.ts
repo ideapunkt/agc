@@ -1,9 +1,13 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import type PocketBase from 'pocketbase'
 import { createUpload, fetchUploadBytes, getUpload } from '@agc/shared'
 import { downloadFile } from './common.js'
 import { generateImage } from './openrouter.js'
+
+const exec = promisify(execFile)
 
 const MIME_BY_EXT: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -111,6 +115,91 @@ export async function restoreSceneImage(
     return basename(dest)
   } catch (err) {
     console.warn('no se pudo recuperar la imagen:', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
+/**
+ * JPEG ≤1280px para Seedance. El PNG fotorrealista a resolución plena dispara
+ * el filtro de privacidad aunque la cara sea IA.
+ */
+export async function stillDataUrlForVideo(inputPath: string, destDir: string) {
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg'
+  const dest = join(destDir, `${basename(inputPath, extname(inputPath))}-i2v.jpg`)
+  try {
+    await exec(
+      ffmpeg,
+      [
+        '-y',
+        '-i',
+        inputPath,
+        '-vf',
+        'scale=1024:1024:force_original_aspect_ratio=decrease',
+        '-q:v',
+        '3',
+        dest,
+      ],
+      { timeout: 30_000 },
+    )
+    const bytes = await readFile(dest)
+    return `data:image/jpeg;base64,${bytes.toString('base64')}`
+  } catch (err) {
+    console.warn('jpeg i2v omitido:', err instanceof Error ? err.message : err)
+    const bytes = await readFile(inputPath)
+    const mime =
+      extname(inputPath).toLowerCase() === '.png'
+        ? 'image/png'
+        : extname(inputPath).toLowerCase() === '.webp'
+          ? 'image/webp'
+          : 'image/jpeg'
+    return `data:${mime};base64,${bytes.toString('base64')}`
+  }
+}
+
+export async function persistSceneClip(
+  pb: PocketBase,
+  opts: {
+    userId: string
+    accountId: string
+    videoId: string
+    publicDir: string
+    file: string
+    label: string
+    sortOrder: number
+  },
+): Promise<string | null> {
+  if (extname(opts.file).toLowerCase() !== '.mp4') return null
+  try {
+    const bytes = await readFile(join(opts.publicDir, opts.file))
+    const upload = await createUpload(pb, {
+      userId: opts.userId,
+      accountId: opts.accountId,
+      videoId: opts.videoId,
+      label: opts.label,
+      sortOrder: opts.sortOrder,
+      file: new File([bytes], opts.file, { type: 'video/mp4' }),
+    })
+    return upload.id
+  } catch (err) {
+    console.warn('no se pudo guardar el clip de escena:', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
+export async function restoreSceneClip(
+  pb: PocketBase,
+  uploadId: string,
+  destDir: string,
+  stem: string,
+): Promise<string | null> {
+  try {
+    const upload = await getUpload(pb, uploadId)
+    const { bytes } = await fetchUploadBytes(pb, upload)
+    const dest = join(destDir, `${stem}.mp4`)
+    await writeFile(dest, bytes)
+    return basename(dest)
+  } catch (err) {
+    console.warn('no se pudo recuperar el clip:', err instanceof Error ? err.message : err)
     return null
   }
 }

@@ -99,6 +99,14 @@ export function isKenBurnsVideoModel(key?: string | null) {
   return !k || k === 'ken_burns' || k === 'none'
 }
 
+/** Otro proveedor con el mismo fotograma si Seedance (u otro) rechaza la still. */
+export function fallbackVideoModel(failedKey?: string | null) {
+  const k = (failedKey || '').trim()
+  if (k.startsWith('bytedance/')) return 'google/veo-3.1-fast'
+  if (k.startsWith('google/veo')) return DEFAULT_VIDEO_MODEL_KEY
+  return null
+}
+
 export function resolveAiVideoModel(opts: {
   motion?: 'animate' | 'ken_burns' | null
   video_model?: string | null

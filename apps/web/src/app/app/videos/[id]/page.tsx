@@ -228,6 +228,7 @@ export default async function VideoDetailPage({
 
       {aiDraft?.scenes?.length && (video.status === 'ready' || video.status === 'failed') ? (
         <AiStoryboard
+          videoId={video.id}
           draft={aiDraft}
           kenBurns={kenBurns}
           videoModel={String(video.video_model || '')}
@@ -247,27 +248,37 @@ export default async function VideoDetailPage({
 }
 
 function AiStoryboard({
+  videoId,
   draft,
   kenBurns,
   videoModel,
 }: {
+  videoId: string
   draft: VideoDraft
   kenBurns: boolean
   videoModel: string
 }) {
   const wanted = draft.scenes.filter((scene) => sceneWantsMotion(scene, videoModel))
-  const missing = wanted.filter((scene) => !scene.clipPath).length
+  const missing = wanted.filter((scene) => !scene.clipPath && !scene.clipUploadId).length
 
   return (
     <section className="mt-8 border border-line bg-surface p-6">
       <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">Stills</p>
       <h2 className="mt-2 text-xl font-semibold">Storyboard</h2>
       {missing > 0 && !kenBurns ? (
-        <p className="mt-2 text-sm text-primary">
-          {missing} de {wanted.length} tomas que pedían animación quedaron en paneo (el clip IA
-          falló o no se pidió). Reabrí Movimiento o Animar stills para reintentar sin perder las
-          imágenes.
-        </p>
+        <div className="mt-2 space-y-3">
+          <p className="text-sm text-primary">
+            {missing} de {wanted.length} tomas que pedían animación quedaron en paneo: Seedance
+            rechazó el fotograma (filtro de caras) o el clip no llegó. Las stills se conservan.
+          </p>
+          <form action={`/api/videos/${videoId}/reopen`} method="post">
+            <input type="hidden" name="target" value="ai_clips" />
+            <input type="hidden" name="video_model" value={videoModel} />
+            <button type="submit" className="bg-primary px-4 py-2 text-sm font-semibold text-white">
+              Reintentar las {missing} tomas
+            </button>
+          </form>
+        </div>
       ) : (
         <p className="mt-2 text-sm text-muted">
           {kenBurns
@@ -277,7 +288,7 @@ function AiStoryboard({
       )}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {draft.scenes.map((scene, index) => {
-          const live = Boolean(scene.clipPath)
+          const live = Boolean(scene.clipPath || scene.clipUploadId)
           const paneo = !sceneWantsMotion(scene, videoModel)
           return (
             <figure key={index} className="border border-line bg-bg">
@@ -296,7 +307,7 @@ function AiStoryboard({
               <figcaption className="px-2 py-2 font-mono text-[11px] text-muted">
                 {index + 1}. {scene.onScreenTitle || 'escena'}
                 {' · '}
-                {live ? 'animada' : paneo ? 'paneo' : 'sin clip'}
+                {live ? 'animada' : paneo ? 'paneo' : 'paneo (sin clip IA)'}
               </figcaption>
             </figure>
           )

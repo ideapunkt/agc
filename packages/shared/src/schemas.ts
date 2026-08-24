@@ -32,6 +32,8 @@ export const draftSceneSchema = z.object({
   motionMode: z.enum(['animate', 'ken_burns']).optional(),
   clipUrl: z.string().optional(),
   clipPath: z.string().optional(),
+  /** Upload del mp4 animado, para no volver a pedir Seedance en tomas que ya salieron. */
+  clipUploadId: z.string().optional(),
 })
 
 export const styleCastMemberSchema = z.object({
@@ -213,6 +215,8 @@ export const reopenStageInput = z.object({
   target: reopenTargetSchema,
   video_model: z.string().trim().min(3).max(120).optional(),
   refresh_motion: z.boolean().optional(),
+  /** Si false (default), Animar stills solo pide las tomas sin clip guardado. */
+  rerun_all_clips: z.boolean().optional(),
 })
 
 export const createRealEstateInput = z.object({

@@ -14,7 +14,7 @@ export function RestartClipsButton({
       onSubmit={(event) => {
         if (
           !window.confirm(
-            '¿Volver a pedir los clips a Seedance?\n\nSe conservan el guión, las stills y los prompts de acción. Solo se regenera esta etapa.',
+            '¿Volver a pedir a Seedance las tomas que faltan?\n\nSe conservan guión, stills y los clips que ya salieron bien.',
           )
         ) {
           event.preventDefault()

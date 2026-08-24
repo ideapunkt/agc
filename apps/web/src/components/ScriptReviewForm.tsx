@@ -141,6 +141,11 @@ export function ScriptReviewForm({
               />
               <input type="hidden" name={`scene_${index}_clipPath`} value={scene.clipPath || ''} />
               <input type="hidden" name={`scene_${index}_clipUrl`} value={scene.clipUrl || ''} />
+              <input
+                type="hidden"
+                name={`scene_${index}_clipUploadId`}
+                value={scene.clipUploadId || ''}
+              />
               {scene.imageUrl ? (
                 <div className="mt-3 max-w-sm">
                   {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -1,14 +1,16 @@
-import { access, readFile, rm, writeFile } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { access, rm, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import type PocketBase from 'pocketbase'
 import {
   composeImagePrompt,
   composeMotionPrompt,
+  composeTextToVideoPrompt,
   DEFAULT_IMAGE_MODEL_KEY,
   DEFAULT_STYLE_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
   clipDurationSec,
   countWords,
+  fallbackVideoModel,
   findVisualStyle,
   isKenBurnsVideoModel,
   parseDurationSec,
@@ -18,8 +20,8 @@ import {
   type VideoDraft,
 } from '@agc/shared'
 import { writeMotionActions, writeScript } from './script.js'
-import { persistSceneImage, resolveSceneImage, restoreSceneImage } from './images.js'
-import { generateVideo } from './openrouter.js'
+import { persistSceneClip, persistSceneImage, resolveSceneImage, restoreSceneClip, restoreSceneImage, stillDataUrlForVideo } from './images.js'
+import { generateVideo, summarizeVideoGenError, videoGenErrorKind } from './openrouter.js'
 import {
   createLogger,
   ledger,
@@ -28,6 +30,7 @@ import {
   prepareWorkDir,
   resolveBrand,
   type JobRow,
+  type Logger,
   type ProduceResult,
 } from './common.js'
 import { voiceAndRender } from './voice-render.js'
@@ -256,6 +259,15 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     }
     await pb.collection('videos').update(videoId, { draft })
 
+    for (let i = 0; i < draft.scenes.length; i++) {
+      const scene = draft.scenes[i]!
+      if (scene.clipPath && (await exists(join(publicDir, scene.clipPath)))) continue
+      if (!scene.clipUploadId) continue
+      const restored = await restoreSceneClip(pb, scene.clipUploadId, publicDir, `clip-${i}`)
+      if (restored) scene.clipPath = restored
+    }
+    await pb.collection('videos').update(videoId, { draft })
+
     if (!useKenBurns && resumeFrom !== 'tts' && resumeFrom !== 'ai_clips') {
       const animateScenes = draft.scenes
         .map((scene, i) => ({ scene, i }))
@@ -299,7 +311,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       }
     }
 
-    if (!useKenBurns) {
+    if (!useKenBurns && resumeFrom !== 'tts') {
       if (!(await jobStillCurrent(pb, job.id, runToken))) return { abandoned: true }
       const animateIdx = draft.scenes
         .map((scene, i) => ({ scene, i }))
@@ -321,13 +333,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         const imageFile = scene.imagePath
         if (!imageFile) continue
         const imageAbs = join(publicDir, imageFile)
-        const mime =
-          extname(imageFile).toLowerCase() === '.png'
-            ? 'image/png'
-            : extname(imageFile).toLowerCase() === '.webp'
-              ? 'image/webp'
-              : 'image/jpeg'
-        const dataUrl = `data:${mime};base64,${(await readFile(imageAbs)).toString('base64')}`
+        const dataUrl = await stillDataUrlForVideo(imageAbs, publicDir)
         await log({
           status: 'ai_clips',
           phase: 'ai_clips',
@@ -335,56 +341,53 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
           line: `video_gen start ${i + 1}/${draft.scenes.length} · ${videoModel}`,
         })
         console.log(`clip ${i + 1}/${draft.scenes.length} · pidiendo ${videoModel}`)
-        const motion = composeMotionPrompt({
+        const clipSec = clipDurationSec(draft.targetDurationSec || durationSec, draft.scenes.length)
+        const clip = await requestAnimatedClip({
+          videoModel,
+          style,
+          orientation,
+          dataUrl,
+          clipSec,
+          sceneIndex: i,
+          sceneCount: draft.scenes.length,
           scenePrompt: scene.motionPrompt || scene.imagePrompt || scene.visualQuery || scene.narration,
           imagePrompt: scene.imagePrompt,
-          style,
+          log,
         })
-        const clipSec = clipDurationSec(draft.targetDurationSec || durationSec, draft.scenes.length)
-        let clip = await generateVideo({
-          model: videoModel,
-          prompt: motion,
-          orientation,
-          firstFrameDataUrl: dataUrl,
-          durationSec: clipSec,
-        })
-        if (!clip.ok) {
-          console.warn(`video_gen escena ${i + 1} reintento: ${clip.error}`)
-          await log({
-            status: 'ai_clips',
-            phase: 'ai_clips',
-            message: `Reintentando clip ${i + 1}`,
-            line: `video ${i + 1}/${draft.scenes.length} retry · ${clip.error.slice(0, 140)}`,
-          })
-          clip = await generateVideo({
-            model: videoModel,
-            prompt: motion,
-            orientation,
-            firstFrameDataUrl: dataUrl,
-            durationSec: clipSec,
-          })
-        }
         if (clip.ok) {
           if (!(await jobStillCurrent(pb, job.id, runToken))) return { abandoned: true }
           const dest = join(publicDir, `clip-${i}.mp4`)
           await writeFile(dest, clip.bytes)
           scene.clipPath = basename(dest)
-          await ledger(pb, userId, videoId, 'video_gen', 1, { scene: i, model: videoModel })
+          const clipUploadId = await persistSceneClip(pb, {
+            userId,
+            accountId,
+            videoId,
+            publicDir,
+            file: scene.clipPath,
+            label: `clip escena ${i + 1}`,
+            sortOrder: 100 + i,
+          })
+          if (clipUploadId) {
+            scene.clipUploadId = clipUploadId
+            scene.clipUrl = `/api/uploads/${clipUploadId}/file`
+          }
+          await ledger(pb, userId, videoId, 'video_gen', 1, { scene: i, model: clip.model })
           await log({
             status: 'ai_clips',
             phase: 'ai_clips',
             percent: 36 + Math.round(((n + 1) / Math.max(1, total)) * 12),
             message: `Clip ${i + 1} animado`,
-            line: `video ${i + 1}/${draft.scenes.length} · ${videoModel}`,
+            line: `video ${i + 1}/${draft.scenes.length} · ${clip.model}`,
           })
-          console.log(`clip ${i + 1}/${draft.scenes.length} · ${videoModel}`)
+          console.log(`clip ${i + 1}/${draft.scenes.length} · ${clip.model}`)
         } else {
           await log({
             status: 'ai_clips',
             phase: 'ai_clips',
             percent: 36 + Math.round(((n + 1) / Math.max(1, total)) * 12),
             message: `Clip ${i + 1} falló · paneo de emergencia`,
-            line: `video ${i + 1}/${draft.scenes.length} FAIL · ${clip.error.slice(0, 160)}`,
+            line: `video ${i + 1}/${draft.scenes.length} FAIL · ${summarizeVideoGenError(clip.error)}`,
           })
           console.warn(`clip ${i + 1}/${draft.scenes.length} falló: ${clip.error}`)
         }
@@ -453,4 +456,96 @@ async function exists(path: string) {
   } catch {
     return false
   }
+}
+
+type ClipAttempt = {
+  label: string
+  model: string
+  imageRole?: 'first_frame' | 'reference'
+  textOnly?: boolean
+}
+
+/**
+ * Seedance trata `first_frame` fotorrealista como foto de persona real y lo
+ * corta. La still como `input_references` anima sin ese filtro; Veo / t2v
+ * cubren el resto.
+ */
+async function requestAnimatedClip(opts: {
+  videoModel: string
+  style: ReturnType<typeof findVisualStyle>
+  orientation: 'horizontal' | 'vertical'
+  dataUrl: string
+  clipSec: number
+  sceneIndex: number
+  sceneCount: number
+  scenePrompt: string
+  imagePrompt?: string
+  log: Logger['log']
+}): Promise<
+  | { ok: true; bytes: Buffer; contentType: string; model: string }
+  | { ok: false; error: string }
+> {
+  const alt = fallbackVideoModel(opts.videoModel)
+  const seedance = opts.videoModel.startsWith('bytedance/')
+  const attempts: ClipAttempt[] = seedance
+    ? [
+        { label: 'referencia', model: opts.videoModel, imageRole: 'reference' },
+        { label: 'first_frame', model: opts.videoModel, imageRole: 'first_frame' },
+      ]
+    : [
+        { label: 'first_frame', model: opts.videoModel, imageRole: 'first_frame' },
+        { label: 'referencia', model: opts.videoModel, imageRole: 'reference' },
+      ]
+  if (alt && alt !== opts.videoModel) {
+    attempts.push({ label: alt, model: alt, imageRole: 'first_frame' })
+  }
+  attempts.push({ label: 'texto→video', model: opts.videoModel, textOnly: true })
+  if (alt && alt !== opts.videoModel) {
+    attempts.push({ label: `texto→video ${alt}`, model: alt, textOnly: true })
+  }
+
+  let lastError = ''
+  for (const attempt of attempts) {
+    if (
+      lastError &&
+      videoGenErrorKind(lastError) === 'sensitive_image' &&
+      attempt.imageRole === 'first_frame'
+    ) {
+      continue
+    }
+    const prompt = attempt.textOnly
+      ? composeTextToVideoPrompt({
+          scenePrompt: opts.scenePrompt,
+          imagePrompt: opts.imagePrompt,
+          style: opts.style,
+        })
+      : composeMotionPrompt({
+          scenePrompt: opts.scenePrompt,
+          imagePrompt: opts.imagePrompt,
+          style: opts.style,
+          imageRole: attempt.imageRole,
+        })
+    await opts.log({
+      status: 'ai_clips',
+      phase: 'ai_clips',
+      message: `Escena ${opts.sceneIndex + 1}: ${attempt.label}`,
+      line: `video ${opts.sceneIndex + 1}/${opts.sceneCount} · ${attempt.label}`,
+    })
+    const clip = await generateVideo({
+      model: attempt.model,
+      prompt,
+      orientation: opts.orientation,
+      firstFrameDataUrl: attempt.textOnly ? undefined : opts.dataUrl,
+      imageRole: attempt.imageRole,
+      durationSec: opts.clipSec,
+    })
+    if (clip.ok) {
+      return { ...clip, model: attempt.model }
+    }
+    lastError = clip.error
+    console.warn(
+      `clip ${opts.sceneIndex + 1} ${attempt.label} falló: ${summarizeVideoGenError(clip.error)}`,
+    )
+  }
+  return { ok: false, error: lastError || 'sin clip' }
 }

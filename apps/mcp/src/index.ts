@@ -592,7 +592,7 @@ function createAGCServer(tenant: Tenant) {
     'reopen_stage',
     {
       description:
-        'Reabre un video listo, fallido o en revisión y vuelve a una etapa anterior. Conserva guión y stills. target=motion edita el movimiento; target=ai_clips regenera clips Seedance; target=tts rehace voz+render. refresh_motion pide sugerencias nuevas de movimiento.',
+        'Reabre un video listo, fallido o en revisión y vuelve a una etapa anterior. Conserva guión y stills. target=ai_clips solo regenera tomas sin clip (rerun_all_clips=true para todas). target=motion edita movimiento. refresh_motion pide sugerencias nuevas.',
       inputSchema: {
         video_id: z.string().min(10),
         target: z.enum([
@@ -617,14 +617,19 @@ function createAGCServer(tenant: Tenant) {
           .boolean()
           .optional()
           .describe('Si true, la IA vuelve a escribir motionPrompt de cada escena.'),
+        rerun_all_clips: z
+          .boolean()
+          .optional()
+          .describe('Si true, Seedance regenera también las tomas que ya tienen clip. Default: solo las que faltan.'),
       },
     },
-    async ({ video_id, target, video_model, refresh_motion }) => {
+    async ({ video_id, target, video_model, refresh_motion, rerun_all_clips }) => {
       try {
         const reopened = await reopenVideoStage(pb, tenant.accountId, video_id, {
           target,
           video_model,
           refresh_motion,
+          rerun_all_clips,
         })
         return jsonResult({
           ...reopened,

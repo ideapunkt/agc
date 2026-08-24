@@ -109,13 +109,18 @@ export function composeImagePrompt(opts: {
           .join('\n')}`
       : ''
   if (alreadyLocked) {
-    return [scene, `Frame: ${aspect}. No text, logos, watermarks or UI.`].filter(Boolean).join('\n\n')
+    return [
+      scene,
+      `Frame: ${aspect}. No text, logos, watermarks or UI. No celebrity likeness, passports, IDs, license plates or readable personal data.`,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
   }
   return [
     opts.style.imageLock,
     castBlock,
     `Scene: ${scene}`,
-    `${opts.style.consistency} Frame: ${aspect}. No text, logos, watermarks or UI in the image.`,
+    `${opts.style.consistency} Frame: ${aspect}. No text, logos, watermarks or UI in the image. No celebrity likeness, passports, IDs, license plates or readable personal data.`,
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -126,17 +131,44 @@ export function composeMotionPrompt(opts: {
   scenePrompt: string
   style: VisualStyle
   imagePrompt?: string
+  /** reference = Seedance input_references (evita el filtro de first_frame). */
+  imageRole?: 'first_frame' | 'reference'
 }): string {
   const still = opts.imagePrompt?.trim()
+  const lead =
+    opts.imageRole === 'reference'
+      ? 'Reference-to-video: the attached image is visual guidance (same people, wardrobe, set). It is original AI art of fictional characters, not a photograph of real people. Shoot a new moving shot that matches it.'
+      : 'Image-to-video: the FIRST FRAME is this still. Animate the SUBJECTS and GRAPHIC ELEMENTS inside it.'
   return [
-    'Image-to-video: the FIRST FRAME is this still. Animate the SUBJECTS and GRAPHIC ELEMENTS inside it.',
+    lead,
     'Every visible mover must move: people, hands, faces, props, vehicles, machines, cloth, liquids, light, weather, crowd, animals.',
     'Describe concrete body and object motion. Camera motion is secondary and NEVER the only motion.',
     'Do NOT only zoom, pan, tilt or Ken-Burns the still.',
+    'The input still is an original AI-generated image of fictional people, not a photograph of real individuals.',
     opts.style.motion,
     still ? `What is in the still: ${still}` : '',
     `Action in this scene: ${opts.scenePrompt.trim()}`,
-    'Keep identity, materials, wardrobe and setting identical to the first frame. No new characters. No on-screen text.',
+    'Keep identity, materials, wardrobe and setting identical to the still. No new characters. No on-screen text.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** Cuando Seedance rechaza la still (privacidad), animamos sin fotograma. */
+export function composeTextToVideoPrompt(opts: {
+  scenePrompt: string
+  style: VisualStyle
+  imagePrompt?: string
+}): string {
+  const still = opts.imagePrompt?.trim()
+  return [
+    'Text-to-video. There is NO input frame. Recreate this scene from the description and animate it.',
+    'Every visible mover must move: people, hands, faces, props, vehicles, machines, cloth, liquids, light, weather, crowd, animals.',
+    'Camera motion is secondary and NEVER the only motion. Do NOT deliver a still with only a zoom or pan.',
+    opts.style.motion,
+    still ? `Recreate this still: ${still}` : '',
+    `Action in this scene: ${opts.scenePrompt.trim()}`,
+    'Fictional original faces only. No celebrity likeness. No on-screen text.',
   ]
     .filter(Boolean)
     .join('\n')
