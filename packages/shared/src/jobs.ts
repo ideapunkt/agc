@@ -97,6 +97,7 @@ export async function enqueueStockVideo(
     review_gate: '',
     status: 'queued',
     stage: 'queued',
+    duration_sec: durationSec,
     progress: progressSeed(
       mode,
       input.orientation,
@@ -183,6 +184,7 @@ export async function enqueueAiVideo(
     review_gate: '',
     status: 'queued',
     stage: 'queued',
+    duration_sec: durationSec,
     progress: progressSeed(
       mode,
       input.orientation,
@@ -273,6 +275,7 @@ export async function enqueueRealEstate(
     review_gate: '',
     status: 'queued',
     stage: 'queued',
+    duration_sec: durationSec,
     progress: progressSeed(
       mode,
       orientation,

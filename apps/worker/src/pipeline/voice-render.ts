@@ -1,7 +1,13 @@
 import { basename, join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import type PocketBase from 'pocketbase'
-import { appendProgress, estimateVoiceRenderSec, type ProjectKind } from '@agc/shared'
+import {
+  appendProgress,
+  bumperDurationSec,
+  estimateVoiceRenderSec,
+  parseDurationSec,
+  type ProjectKind,
+} from '@agc/shared'
 import { captionsToSrt, synthesizeScene } from './tts.js'
 import { msToFrames, renderAgcVideo, secondsToFrames, type RenderProps } from './render.js'
 import { downloadMusicTrack } from './music.js'
@@ -43,6 +49,7 @@ export async function voiceAndRender(opts: {
   contactPhone?: string
   bumper?: string
   musicId?: string | null
+  targetDurationSec?: number
   title: string
   summary: string
   sourceDomain?: string
@@ -126,13 +133,33 @@ export async function voiceAndRender(opts: {
     offsetSec += tts.durationSec
   }
 
+  const targetSec = parseDurationSec(opts.targetDurationSec || offsetSec)
+  const bumperSec = bumperDurationSec(opts.bumper)
+  const padded = padScenesToTarget(scenesOut, offsetSec, targetSec, bumperSec)
+  if (padded.addedSec > 0.4) {
+    offsetSec = padded.offsetSec
+    await log({
+      phase: 'tts',
+      percent: 56,
+      message: 'Ajustando duración al objetivo',
+      line: `pad +${padded.addedSec.toFixed(1)}s · locución → ${targetSec}s con cortinilla`,
+    })
+  }
+
   const music = await downloadMusicTrack({ musicId: opts.musicId, destDir: opts.publicDir })
   if (music) {
     await log({
       phase: 'render',
       percent: 57,
       message: 'Música lista',
-      line: `music ${music.trackKey} · vol ${music.volume} · "${music.query}"`,
+      line: `music ${music.trackKey} · vol ${music.volume} · ${music.credit || music.query}`,
+    })
+  } else {
+    await log({
+      phase: 'render',
+      percent: 57,
+      message: 'Sin música de fondo',
+      line: `music none · musicId=${opts.musicId || ''}`,
     })
   }
 
@@ -160,6 +187,8 @@ export async function voiceAndRender(opts: {
       bumper: opts.bumper || 'none',
       musicSrc: music?.src,
       musicVolume: music?.volume,
+      musicCredit: music?.credit,
+      musicLicense: music?.license,
       scenes: scenesOut,
     },
     onProgress: (info) => {
@@ -206,13 +235,13 @@ export async function voiceAndRender(opts: {
       stage: 'ready',
       review_gate: '',
       error: '',
-      duration_sec: Math.round(offsetSec * 10) / 10,
+      duration_sec: Math.round((offsetSec + bumperSec) * 10) / 10,
       progress: appendProgress(opts.logger.snapshot(), {
         phase: 'ready',
         percent: 100,
         etaSec: 0,
         message: 'Video listo',
-        line: `ready ${opts.slug}.mp4 · ${Math.round(offsetSec)}s · ${megabytes} MB`,
+        line: `ready ${opts.slug}.mp4 · ${Math.round(offsetSec + bumperSec)}s · ${megabytes} MB`,
       }),
       summary: opts.summary.slice(0, 4000),
       source_title: opts.title.slice(0, 300),
@@ -230,9 +259,35 @@ export async function voiceAndRender(opts: {
         prompt: opts.prompt || '',
         sourceDomain: opts.sourceDomain || '',
         musicId: music?.trackKey || 'none',
+        musicCredit: music?.credit || '',
+        musicLicense: music?.license || '',
+        targetDurationSec: targetSec,
         scenes: manifestScenes,
       },
     }),
   )
-  return { durationSec: offsetSec }
+  return { durationSec: offsetSec + bumperSec }
+}
+
+function padScenesToTarget(
+  scenes: RenderProps['scenes'],
+  spokenSec: number,
+  targetSec: number,
+  bumperSec: number,
+) {
+  const contentTarget = Math.max(spokenSec, targetSec - bumperSec)
+  const addedSec = contentTarget - spokenSec
+  if (addedSec <= 0.4 || !scenes.length) {
+    return { offsetSec: spokenSec, addedSec: 0 }
+  }
+  const extraFrames = secondsToFrames(contentTarget) - scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0)
+  if (extraFrames <= 0) return { offsetSec: spokenSec, addedSec: 0 }
+  const n = scenes.length
+  let left = extraFrames
+  for (let i = 0; i < n; i++) {
+    const share = i === n - 1 ? left : Math.max(0, Math.floor(extraFrames / n))
+    scenes[i]!.durationInFrames += share
+    left -= share
+  }
+  return { offsetSec: contentTarget, addedSec }
 }

@@ -139,7 +139,9 @@ const promptVideoSchema = {
     .string()
     .max(40)
     .optional()
-    .describe('Clave del catálogo local (none, upbeat, calm, cinematic, real_estate). list_music. Default: upbeat.'),
+    .describe(
+      'Clave del catálogo local (none, upbeat, calm, cinematic, real_estate, corporate, playful, hopeful, acoustic, march, mystery). list_music. Default: upbeat.',
+    ),
   logo: z
     .string()
     .min(1)
@@ -606,6 +608,10 @@ function createAGCServer(tenant: Tenant) {
           label: track.label,
           note: track.note,
           volume: track.volume,
+          title: track.title || null,
+          artist: track.artist || null,
+          license: track.license || null,
+          duration_sec: track.durationSec || null,
         })),
         hint: 'create_stock_video({ ..., music: "calm" }). Default = upbeat.',
       })

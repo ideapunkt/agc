@@ -19,6 +19,8 @@ RUN npm install
 COPY packages/shared packages/shared
 COPY packages/remotion packages/remotion
 COPY apps/worker apps/worker
+COPY scripts scripts
+RUN node scripts/ensure-music.mjs
 WORKDIR /app/apps/worker
 ENV NODE_ENV=production
 ENV REMOTION_CHROME_EXECUTABLE=/usr/bin/chromium

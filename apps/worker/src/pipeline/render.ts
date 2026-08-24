@@ -29,6 +29,8 @@ export type RenderProps = {
   bumper?: string
   musicSrc?: string
   musicVolume?: number
+  musicCredit?: string
+  musicLicense?: string
   scenes: RenderScene[]
 }
 

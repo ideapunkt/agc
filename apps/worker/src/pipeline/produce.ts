@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import type PocketBase from 'pocketbase'
 import {
   assetsDraftSchema,
+  countWords,
   findStockCandidates,
   STOCK_CHOICES,
   type AssetsDraft,
@@ -99,7 +100,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         percent: 16,
         etaSec: 8,
         message: 'Guión listo',
-        line: `guión ${draft.scenes.length} escenas · ${draft.summary.slice(0, 80)}`,
+        line: `guión ${draft.scenes.length} escenas · ${countWords(draft.scenes.map((s) => s.narration).join(' '))} pal · ${durationSec}s · ${draft.summary.slice(0, 80)}`,
       })
       await pb.collection('videos').update(videoId, {
         summary: draft.summary.slice(0, 4000),
@@ -191,6 +192,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       contactPhone: brand.contactPhone,
       bumper: brand.bumper,
       musicId: assetsDraft.musicId || musicId,
+      targetDurationSec: durationSec,
       title: assetsDraft.title,
       summary: assetsDraft.summary,
       sourceDomain: '',

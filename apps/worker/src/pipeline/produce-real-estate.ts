@@ -206,6 +206,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
       contactPhone: brand.contactPhone,
       bumper: brand.bumper,
       musicId,
+      targetDurationSec: durationSec,
       title: selected.title || property.title,
       summary: selected.summary || draft.summary || '',
       sourceDomain: '',
@@ -317,7 +318,7 @@ ${chosen.map((preset) => `- ${preset.key}: ${preset.label} — ${preset.note}`).
 Reglas:
 - Idioma: ${opts.language}
 - Cada variante trae una escena por foto (${opts.photos.length} escenas), en el mismo orden.
-- narration: frases completas por escena, para voz. Total ${budget.minWords} a ${budget.maxWords} palabras.
+- narration: frases completas por escena, para voz. Total ${budget.minWords} a ${budget.maxWords} palabras (el video dura ${budget.durationSec}s; menos palabras = video corto).
 - onScreenTitle: máx 5 palabras.
 - No inventes precios, medidas ni amenidades que no estén arriba.
 - title: titular corto (máx 8 palabras). summary: 3 a 4 frases para la descripción del post.

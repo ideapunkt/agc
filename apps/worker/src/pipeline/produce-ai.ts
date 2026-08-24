@@ -8,6 +8,7 @@ import {
   DEFAULT_STYLE_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
   clipDurationSec,
+  countWords,
   findVisualStyle,
   isKenBurnsVideoModel,
   parseDurationSec,
@@ -142,7 +143,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         percent: 16,
         etaSec: 8,
         message: 'Guión listo',
-        line: `guión ${draft.scenes.length} escenas · style=${style.key} · image=${imageModel} · video=${videoModel}`,
+        line: `guión ${draft.scenes.length} escenas · ${countWords(draft.scenes.map((s) => s.narration).join(' '))} pal · ${durationSec}s · style=${style.key} · image=${imageModel} · video=${videoModel}`,
       })
       await ledger(pb, userId, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
 
@@ -391,6 +392,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       contactPhone: brand.contactPhone,
       bumper: brand.bumper,
       musicId: draft.musicId || musicId,
+      targetDurationSec: durationSec,
       title: draft.title,
       summary: draft.summary,
       sourceDomain: '',

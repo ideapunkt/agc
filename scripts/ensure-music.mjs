@@ -1,47 +1,60 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, existsSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../packages/remotion/public/music')
 mkdirSync(dir, { recursive: true })
 
-const beds = {
-  upbeat: [
-    "aevalsrc=exprs='0.38*sin(2*PI*110*t)*(0.55+0.45*sin(2*PI*2*t))':d=45:s=44100",
-    "aevalsrc=exprs='0.16*sin(2*PI*220*t)+0.12*sin(2*PI*277.2*t)':d=45:s=44100",
-    'anoisesrc=d=45:c=pink:r=44100:a=0.04',
-    '[0][1][2]amix=inputs=3:duration=longest:normalize=0,highpass=f=60,lowpass=f=4200,alimiter=limit=0.65,aformat=channel_layouts=stereo',
-  ],
-  calm: [
-    "aevalsrc=exprs='0.22*sin(2*PI*174.6*t)+0.16*sin(2*PI*220*t)+0.1*sin(2*PI*261.6*t)':d=45:s=44100",
-    '[0]aecho=0.8:0.88:60:0.3,tremolo=f=0.25:d=0.25,lowpass=f=2400,alimiter=limit=0.55,aformat=channel_layouts=stereo',
-  ],
-  cinematic: [
-    "aevalsrc=exprs='0.28*sin(2*PI*55*t)+0.18*sin(2*PI*82.4*t)+0.1*sin(2*PI*110*t)*(0.6+0.4*sin(2*PI*0.15*t))':d=45:s=44100",
-    '[0]aecho=0.7:0.8:120:0.25,lowpass=f=1800,alimiter=limit=0.6,aformat=channel_layouts=stereo',
-  ],
-  real_estate: [
-    "aevalsrc=exprs='0.24*sin(2*PI*130.8*t)*(0.7+0.3*sin(2*PI*1*t))+0.14*sin(2*PI*164.8*t)+0.1*sin(2*PI*196*t)':d=45:s=44100",
-    '[0]aecho=0.75:0.85:50:0.25,lowpass=f=2800,alimiter=limit=0.58,aformat=channel_layouts=stereo',
-  ],
+const BASE = 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'
+/** Pistas CC BY 4.0 de Kevin MacLeod. Mínimo 1.2 MB para no quedarnos con las camas sintéticas viejas. */
+const TRACKS = [
+  { key: 'upbeat', remote: 'Carefree.mp3' },
+  { key: 'calm', remote: 'Dreamy Flashback.mp3' },
+  { key: 'cinematic', remote: 'Impact Moderato.mp3' },
+  { key: 'real_estate', remote: 'Somewhere Sunny.mp3' },
+  { key: 'corporate', remote: 'Local Forecast.mp3' },
+  { key: 'playful', remote: 'Fluffing a Duck.mp3' },
+  { key: 'hopeful', remote: 'Bright Wish.mp3' },
+  { key: 'acoustic', remote: 'Easy Lemon.mp3' },
+  { key: 'march', remote: 'Bumbly March.mp3' },
+  { key: 'mystery', remote: 'Hidden Agenda.mp3' },
+]
+
+function isGood(dest) {
+  try {
+    return existsSync(dest) && statSync(dest).size > 1_200_000
+  } catch {
+    return false
+  }
 }
 
-function generate(key) {
-  const dest = join(dir, `${key}.mp3`)
-  if (existsSync(dest)) return dest
-  const spec = beds[key]
-  if (!spec) return ''
-  const inputs = spec.slice(0, -1).flatMap((expr) => ['-f', 'lavfi', '-i', expr])
-  const result = spawnSync(
-    'ffmpeg',
-    ['-y', '-hide_banner', '-loglevel', 'error', ...inputs, '-filter_complex', spec.at(-1), '-b:a', '160k', dest],
-    { stdio: 'inherit' },
-  )
-  if (result.status !== 0) throw new Error(`ffmpeg falló generando ${key}`)
+async function download(track) {
+  const dest = join(dir, `${track.key}.mp3`)
+  if (isGood(dest)) return dest
+  const url = BASE + encodeURIComponent(track.remote)
+  const part = `${dest}.part`
+  console.log(`descargando ${track.key} ← ${track.remote}`)
+  const res = await fetch(url)
+  if (!res.ok || !res.body) {
+    throw new Error(`no se pudo bajar ${track.key}: HTTP ${res.status}`)
+  }
+  try {
+    await pipeline(Readable.fromWeb(res.body), createWriteStream(part))
+  } catch (err) {
+    try {
+      unlinkSync(part)
+    } catch {
+      /* ignore */
+    }
+    throw err
+  }
+  renameSync(part, dest)
+  if (!isGood(dest)) throw new Error(`${track.key} quedó demasiado chico`)
   return dest
 }
 
-for (const key of Object.keys(beds)) generate(key)
+for (const track of TRACKS) await download(track)
 console.log(`música lista en ${dir}`)

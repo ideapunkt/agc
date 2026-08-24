@@ -117,7 +117,7 @@ function DurationField({ defaultSec = DEFAULT_DURATION_SEC }: { defaultSec?: num
         ))}
       </select>
       <span className="mt-1 block text-xs text-muted">
-        El guión y las escenas se escriben para esa duración. Máximo 4 minutos.
+        El MP4 termina cerca de esta duración (locución + cortinilla). Máximo 4 minutos.
       </span>
     </label>
   )
@@ -211,7 +211,7 @@ function BrandFields({
             <option value="in_out">Entrada y salida</option>
           </select>
           <span className="mt-1 block text-xs text-muted">
-            La de salida es el pack shot (logo + contacto).
+            La de salida es el pack shot (logo + contacto) y los créditos de la música.
           </span>
         </label>
       ) : null}

@@ -12,6 +12,16 @@ export const DEFAULT_DURATION_SEC = 45
 export const MIN_DURATION_SEC = 20
 export const MAX_DURATION_SEC = 240
 export const MAX_SCRIPT_SCENES = 16
+/** Debe coincidir con packages/remotion (24 fps, intro 48, outro 96). */
+export const VIDEO_FPS = 24
+export const INTRO_SEC = 2
+export const OUTRO_SEC = 4
+
+export function bumperDurationSec(mode?: string | null) {
+  if (mode === 'in_out') return INTRO_SEC + OUTRO_SEC
+  if (mode === 'out') return OUTRO_SEC
+  return 0
+}
 
 export function parseDurationSec(raw?: string | number | null): number {
   const value = typeof raw === 'number' ? raw : Number(String(raw ?? '').trim())
@@ -29,11 +39,14 @@ export function formatDurationLabel(sec: number): string {
   return rest ? `${minutes} min ${rest} s` : `${minutes} min`
 }
 
-/** ~150 palabras/minuto habladas. */
+/**
+ * Voces enérgicas de ElevenLabs en español van ~160–180 palabras/minuto.
+ * El mínimo apunta al piso de esa tasa para no quedar en 30 s cuando se pidió 1 min.
+ */
 export function narrationBudget(sec?: string | number | null) {
   const durationSec = parseDurationSec(sec)
-  const minWords = Math.max(60, Math.round(durationSec * 2.2))
-  const maxWords = Math.max(minWords + 20, Math.round(durationSec * 2.9))
+  const minWords = Math.max(70, Math.round(durationSec * 2.7))
+  const maxWords = Math.max(minWords + 30, Math.round(durationSec * 3.4))
   const sceneMax = Math.min(MAX_SCRIPT_SCENES, Math.max(5, Math.round(durationSec / 8)))
   const sceneMin = Math.min(sceneMax, Math.max(4, Math.round(durationSec / 10)))
   return { durationSec, minWords, maxWords, sceneMin, sceneMax }

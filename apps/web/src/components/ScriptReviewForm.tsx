@@ -1,4 +1,4 @@
-import { findVisualStyle, formatDurationLabel, type VideoDraft } from '@agc/shared'
+import { countWords, findVisualStyle, formatDurationLabel, narrationBudget, type VideoDraft } from '@agc/shared'
 
 export function ScriptReviewForm({
   videoId,
@@ -14,6 +14,8 @@ export function ScriptReviewForm({
   const isAi = kind === 'ai_video'
   const reviewingImages = gate === 'scene_images'
   const style = isAi ? findVisualStyle(draft.visualStyle) : null
+  const spokenWords = countWords(draft.scenes.map((scene) => scene.narration).join(' '))
+  const budget = draft.targetDurationSec ? narrationBudget(draft.targetDurationSec) : null
 
   return (
     <form action={`/api/videos/${videoId}/draft`} method="post" className="space-y-8">
@@ -104,7 +106,7 @@ export function ScriptReviewForm({
               ? 'Cada escena tiene locución y un prompt de contenido. El estilo de arriba se inyecta al generar.'
               : 'Cada escena tiene locución, título en pantalla y query de stock en inglés.'}
           {draft.targetDurationSec
-            ? ` Objetivo: ${formatDurationLabel(draft.targetDurationSec)}.`
+            ? ` Objetivo: ${formatDurationLabel(draft.targetDurationSec)} (${spokenWords} palabras de locución${budget ? `, hace falta ${budget.minWords}–${budget.maxWords}` : ''}).`
             : ''}
         </p>
         <div className="mt-6 space-y-6">

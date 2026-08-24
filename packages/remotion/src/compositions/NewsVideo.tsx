@@ -10,7 +10,7 @@ import {
   useCurrentFrame,
 } from 'remotion'
 const INTRO_FRAMES = 48
-const OUTRO_FRAMES = 72
+const OUTRO_FRAMES = 96
 
 function bumperExtra(mode?: string) {
   if (mode === 'in_out') return INTRO_FRAMES + OUTRO_FRAMES
@@ -52,6 +52,8 @@ export type NewsVideoProps = {
   bumper?: 'none' | 'in_out' | 'out' | string
   musicSrc?: string
   musicVolume?: number
+  musicCredit?: string
+  musicLicense?: string
   scenes: SceneProps[]
 }
 
@@ -71,6 +73,8 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
   bumper: bumperRaw,
   musicSrc,
   musicVolume,
+  musicCredit,
+  musicLicense,
   scenes,
 }) => {
   const vertical = orientation === 'vertical'
@@ -113,11 +117,32 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
             logoSrc={logoSrc}
             contactUrl={contactUrl}
             contactPhone={contactPhone}
+            musicCredit={musicCredit}
+            musicLicense={musicLicense}
           />
         </Sequence>
       ) : null}
       {musicSrc ? (
-        <Audio src={mediaSrc(musicSrc)} volume={musicVolume ?? 0.1} loop />
+        <Audio
+          src={mediaSrc(musicSrc)}
+          loop
+          volume={(frame) => {
+            const base = musicVolume ?? 0.16
+            const outroFrom = contentStart + contentFrames
+            if (!hasOutro || frame < outroFrom) return base
+            const lift = interpolate(frame, [outroFrom, outroFrom + 10], [base, Math.min(0.28, base * 1.4)], {
+              extrapolateLeft: 'clamp',
+              extrapolateRight: 'clamp',
+            })
+            const fade = interpolate(
+              frame,
+              [outroFrom + OUTRO_FRAMES - 18, outroFrom + OUTRO_FRAMES],
+              [1, 0],
+              { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+            )
+            return lift * fade
+          }}
+        />
       ) : null}
       <Sequence from={contentStart} durationInFrames={Math.max(1, contentFrames)}>
         <LowerThird
@@ -354,7 +379,9 @@ const BumperCard: React.FC<{
   logoSrc?: string
   contactUrl?: string
   contactPhone?: string
-}> = ({ kind, vertical, brandName, logoSrc, contactUrl, contactPhone }) => {
+  musicCredit?: string
+  musicLicense?: string
+}> = ({ kind, vertical, brandName, logoSrc, contactUrl, contactPhone, musicCredit, musicLicense }) => {
   const frame = useCurrentFrame()
   const span = kind === 'in' ? INTRO_FRAMES : OUTRO_FRAMES
   const opacity = interpolate(frame, [0, 10, span - 10, span], [0, 1, 1, 0], {
@@ -418,6 +445,21 @@ const BumperCard: React.FC<{
             }}
           >
             {contact}
+          </div>
+        ) : null}
+        {kind === 'out' && musicCredit ? (
+          <div
+            style={{
+              marginTop: vertical ? 8 : 6,
+              maxWidth: vertical ? '22ch' : '36ch',
+              fontSize: vertical ? 15 : 14,
+              lineHeight: 1.35,
+              opacity: 0.72,
+              letterSpacing: '0.02em',
+            }}
+          >
+            <div>Música: {musicCredit}</div>
+            {musicLicense ? <div style={{ marginTop: 4, fontSize: vertical ? 13 : 12 }}>{musicLicense}</div> : null}
           </div>
         ) : null}
       </div>

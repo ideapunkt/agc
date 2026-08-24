@@ -47,12 +47,13 @@ export async function writeScript(input: {
 `
       : ''
 
-  const prompt = `Eres guionista de una mesa de producción de video. A partir del pedido del cliente, escribe un guión hablado de ${formatDurationLabel(budget.durationSec)} (${budget.durationSec} segundos).
+  const wordsPerScene = Math.round(((budget.minWords + budget.maxWords) / 2) / ((budget.sceneMin + budget.sceneMax) / 2))
+  const prompt = `Eres guionista de una mesa de producción de video. El video DEBE durar ${formatDurationLabel(budget.durationSec)} (${budget.durationSec} segundos de locución). Si escribís de menos, el cliente recibe un video corto.
 
 Reglas:
 - Idioma de salida (title, summary, narration, onScreenTitle): ${input.language}
-- Entre ${budget.minWords} y ${budget.maxWords} palabras en TOTAL (todas las narraciones juntas). Eso cubre ~${budget.durationSec}s de voz.
-- ${budget.sceneMin} a ${budget.sceneMax} escenas. Cada escena tiene locución independiente.
+- Entre ${budget.minWords} y ${budget.maxWords} palabras en TOTAL (todas las narraciones juntas). Contalas. Menos de ${budget.minWords} es un error.
+- ${budget.sceneMin} a ${budget.sceneMax} escenas. Cada escena ~${wordsPerScene} palabras, locución independiente.
 - Frases completas y naturales para voz: no cortes ideas a mitad.
 - Arco narrativo obligatorio: gancho → contexto → desarrollo → prueba o detalle → cierre con acción.
 - Cada escena aporta algo nuevo; no repitas datos ni rellenes.
@@ -97,12 +98,47 @@ ${input.prompt.slice(0, 6000)}`
       .slice(0, 8)
   }
   if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
-  const words = countWords(parsed.scenes.map((s) => s.narration).join(' '))
-  if (words > budget.maxWords + 40) {
-    parsed.scenes = trimScenes(parsed.scenes, budget.maxWords)
-  }
   parsed.scenes = parsed.scenes.slice(0, budget.sceneMax)
-  return parsed
+  const expanded = await expandIfShort(parsed, budget, input.language, visuals)
+  const words = countWords(expanded.scenes.map((s) => s.narration).join(' '))
+  if (words > budget.maxWords + 40) {
+    expanded.scenes = trimScenes(expanded.scenes, budget.maxWords)
+  }
+  return expanded
+}
+
+async function expandIfShort(
+  parsed: ScriptResult,
+  budget: ReturnType<typeof narrationBudget>,
+  language: string,
+  visuals: 'stock' | 'ai',
+): Promise<ScriptResult> {
+  const words = countWords(parsed.scenes.map((s) => s.narration).join(' '))
+  if (words >= budget.minWords) return parsed
+  const prompt = `El guión quedó corto: ${words} palabras para un video de ${budget.durationSec} segundos. Se necesitan entre ${budget.minWords} y ${budget.maxWords} palabras de locución.
+
+Reescribí SOLO las narraciones, ampliando cada escena con detalle concreto, ejemplos y cierre. No inventes cifras, precios ni promesas. Conservá title, summary, visualQuery, onScreenTitle${visuals === 'ai' ? ', imagePrompt y cast' : ''}. Idioma: ${language}.
+
+Guión actual:
+${JSON.stringify(parsed)}
+
+Responde SOLO JSON con la misma forma.`
+  try {
+    const retry = await chatJson<ScriptResult>({ prompt, temperature: 0.35 })
+    if (!retry.scenes?.length) return parsed
+    retry.scenes = retry.scenes.slice(0, budget.sceneMax).map((scene, i) => ({
+      ...parsed.scenes[i],
+      ...scene,
+      visualQuery: sanitizeVisualQuery(scene.visualQuery || parsed.scenes[i]?.visualQuery || ''),
+      ...(visuals === 'ai'
+        ? { imagePrompt: (scene.imagePrompt || parsed.scenes[i]?.imagePrompt || '').trim() }
+        : {}),
+    }))
+    const next = countWords(retry.scenes.map((s) => s.narration).join(' '))
+    return next > words ? retry : parsed
+  } catch {
+    return parsed
+  }
 }
 
 /** 1–2 frases de acción por escena, para el gate de animación. */
