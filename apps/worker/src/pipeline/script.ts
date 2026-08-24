@@ -141,46 +141,63 @@ Responde SOLO JSON con la misma forma.`
   }
 }
 
-/** 1–2 frases de acción por escena, para el gate de animación. */
+/** 3–5 frases de movimiento por escena: personajes, objetos y entorno. */
 export async function writeMotionActions(input: {
   language: string
   styleLabel: string
-  scenes: { narration: string; imagePrompt?: string; onScreenTitle?: string }[]
+  scenes: {
+    narration: string
+    imagePrompt?: string
+    onScreenTitle?: string
+    motionMode?: string
+  }[]
 }): Promise<string[]> {
-  const prompt = `Eres director de animación. Para cada still, escribe QUÉ HACEN los personajes (2 frases, idioma ${input.language}).
+  const prompt = `Eres director de animación image-to-video. Para cada still, describe el movimiento de TODOS los elementos gráficos visibles. Idioma: ${input.language}.
 Estilo visual ya cerrado: ${input.styleLabel}. No lo redescribas.
+
+Por escena, 3 a 5 frases que cubran:
+1. Personajes: cuerpo, manos, mirada, habla, desplazamiento (dirección y ritmo).
+2. Objetos y utilería: qué se toma, gira, cae, se enciende, se llena, se desplaza.
+3. Entorno: tela, vapor, lluvia, tráfico, sombras, luces, maquinaria, multitud, animales.
+4. Un beat de inicio → medio → final del clip.
+
 Reglas:
-- Cuerpo en movimiento: caminar, girar, gesticular, hablar, usar un objeto.
-- Prohibido: solo zoom, paneo, Ken Burns, "la cámara se acerca".
-- No inventes personajes que la still no tenga.
-- Una entrada por escena, en el mismo orden.
+- Cada elemento que PUEDA moverse tiene una acción concreta. No dejes el cuadro congelado.
+- Prohibido como única acción: zoom, paneo, Ken Burns, "la cámara se acerca", "la imagen cobra vida".
+- No inventes personas ni objetos que la still no describa.
+- Si la escena marca solo paneo, devolvé una cadena vacía para esa entrada.
+- Una entrada por escena, mismo orden.
 
 Escenas:
 ${input.scenes
-  .map(
-    (scene, i) =>
-      `${i + 1}. Título: ${scene.onScreenTitle || '—'}
+  .map((scene, i) => {
+    const paneo = scene.motionMode === 'ken_burns' ? ' [SOLO PANEO: actions=""]' : ''
+    return `${i + 1}.${paneo} Título: ${scene.onScreenTitle || '—'}
 Locución: ${scene.narration}
-Still: ${scene.imagePrompt || '—'}`,
-  )
+Still: ${scene.imagePrompt || '—'}`
+  })
   .join('\n\n')}
 
 Responde SOLO JSON: { "actions": string[] }`
 
   try {
-    const parsed = await chatJson<{ actions?: string[] }>({ prompt, temperature: 0.4 })
+    const parsed = await chatJson<{ actions?: string[] }>({ prompt, temperature: 0.45 })
     const actions = (parsed.actions || []).map((row) => String(row || '').trim())
     return input.scenes.map((scene, i) => {
+      if (scene.motionMode === 'ken_burns') return ''
       const action = actions[i]
       if (action) return action
-      return `${scene.narration.split(/[.!?]/)[0] || scene.narration}. Los personajes actúan eso: caminan, gesticulan y se miran.`
+      return fallbackMotion(scene)
     })
   } catch {
-    return input.scenes.map(
-      (scene) =>
-        `${scene.narration.split(/[.!?]/)[0] || scene.narration}. Los personajes actúan eso: caminan, gesticulan y se miran.`,
-    )
+    return input.scenes.map((scene) => (scene.motionMode === 'ken_burns' ? '' : fallbackMotion(scene)))
   }
+}
+
+function fallbackMotion(scene: { narration: string; imagePrompt?: string }) {
+  const beat = scene.narration.split(/[.!?]/)[0] || scene.narration
+  const still = scene.imagePrompt ? ` En el cuadro: ${scene.imagePrompt}.` : ''
+  return `${beat}. Los personajes caminan, gesticulan y se miran; las manos usan objetos; tela, vapor o luz de fondo se mueven.${still}`
 }
 
 export function sanitizeVisualQuery(query: string) {

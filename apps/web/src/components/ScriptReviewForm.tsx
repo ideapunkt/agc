@@ -27,6 +27,7 @@ export function ScriptReviewForm({
       <input type="hidden" name="sourceExcerpt" value={draft.sourceExcerpt || ''} />
       <input type="hidden" name="visualStyle" value={draft.visualStyle || style?.key || ''} />
       <input type="hidden" name="styleLabel" value={draft.styleLabel || style?.label || ''} />
+      <input type="hidden" name="motionIntent" value={draft.motionIntent || ''} />
       <input type="hidden" name="targetDurationSec" value={draft.targetDurationSec || ''} />
       <input type="hidden" name="cast_json" value={JSON.stringify(draft.cast || [])} />
 
@@ -101,7 +102,7 @@ export function ScriptReviewForm({
         </p>
         <p className="mt-2 text-sm text-muted">
           {reviewingImages
-            ? 'Firmá las stills. Regenerá escena por escena si no calzan el estilo. Después vas a definir qué hacen los personajes.'
+            ? 'Firmá las stills. Regenerá escena por escena si no calzan el estilo. Después vas a definir el movimiento de cada toma.'
             : isAi
               ? 'Cada escena tiene locución y un prompt de contenido. El estilo de arriba se inyecta al generar.'
               : 'Cada escena tiene locución, título en pantalla y query de stock en inglés.'}
@@ -132,6 +133,11 @@ export function ScriptReviewForm({
                 type="hidden"
                 name={`scene_${index}_motionPrompt`}
                 value={scene.motionPrompt || ''}
+              />
+              <input
+                type="hidden"
+                name={`scene_${index}_motionMode`}
+                value={scene.motionMode || ''}
               />
               <input type="hidden" name={`scene_${index}_clipPath`} value={scene.clipPath || ''} />
               <input type="hidden" name={`scene_${index}_clipUrl`} value={scene.clipUrl || ''} />
@@ -213,7 +219,7 @@ export function ScriptReviewForm({
           className="bg-primary px-5 py-3 text-sm font-semibold text-white"
         >
           {reviewingImages
-            ? 'Aprobar stills y definir animación'
+            ? 'Aprobar stills y definir movimiento'
             : isAi
               ? 'Aprobar guión y generar stills'
               : 'Aprobar guión y buscar clips'}

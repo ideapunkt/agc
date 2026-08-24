@@ -46,8 +46,9 @@ export function CreateProjectHub({ catalog }: { catalog: HubCatalog }) {
     <section className="mt-10 border border-line bg-surface p-6">
       <h2 className="text-xl font-semibold">Nuevo proyecto</h2>
       <p className="mt-2 max-w-2xl text-sm text-muted">
-        Auto genera de punta a punta. Guiado se detiene en cada etapa (guión, clips, fotos, copy,
-        placas) para que revises antes de gastar voz y render. El logo y la música son por proyecto.
+        Auto genera de punta a punta. Guiado se detiene en cada etapa (guión, clips, movimiento,
+        fotos, copy, placas) para que revises antes de gastar voz y render. Un proyecto listo se
+        puede reabrir y volver a cualquier etapa. El logo y la música son por proyecto.
       </p>
 
       <div className="mt-6 flex flex-wrap gap-2">
@@ -287,7 +288,8 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
           className={`${fieldClass} leading-relaxed`}
         />
         <span className="mt-1 block text-xs text-muted">
-          El estilo se aplica a todas las stills. Después las animás con Seedance (u otro modelo).
+          El estilo se aplica a todas las stills. El movimiento lo pedís aparte: la IA propone
+          cómo se animan personajes y objetos, y lo podés editar antes de gastar clips.
         </span>
       </label>
 
@@ -334,31 +336,85 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
             ))}
           </select>
         </label>
-        <label className="block sm:col-span-2">
+      </div>
+
+      <MotionField catalog={catalog} />
+
+      <button type="submit" className={submitClass}>
+        Generar video con IA
+      </button>
+    </form>
+  )
+}
+
+function MotionField({ catalog }: { catalog: HubCatalog }) {
+  const [motion, setMotion] = useState<'animate' | 'ken_burns'>('animate')
+  const liveModels = catalog.videoModels.filter((model) => model.key !== 'ken_burns')
+
+  return (
+    <fieldset className="border border-line p-4">
+      <legend className={labelClass}>Movimiento de escena</legend>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label
+          className={`flex cursor-pointer flex-col gap-1 border px-3 py-3 text-sm ${
+            motion === 'animate' ? 'border-primary bg-primary/10' : 'border-line'
+          }`}
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <input
+              type="radio"
+              name="motion"
+              value="animate"
+              checked={motion === 'animate'}
+              onChange={() => setMotion('animate')}
+            />
+            Animar con IA
+          </span>
+          <span className="pl-6 text-xs text-muted">
+            La IA propone el movimiento de personajes, objetos y entorno. Lo editás en la
+            revisión. Gasta clips de video.
+          </span>
+        </label>
+        <label
+          className={`flex cursor-pointer flex-col gap-1 border px-3 py-3 text-sm ${
+            motion === 'ken_burns' ? 'border-primary bg-primary/10' : 'border-line'
+          }`}
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <input
+              type="radio"
+              name="motion"
+              value="ken_burns"
+              checked={motion === 'ken_burns'}
+              onChange={() => setMotion('ken_burns')}
+            />
+            Solo paneo
+          </span>
+          <span className="pl-6 text-xs text-muted">
+            La still no se anima: zoom suave de cámara. No llama al modelo de video.
+          </span>
+        </label>
+      </div>
+      {motion === 'animate' ? (
+        <label className="mt-4 block">
           <span className={labelClass}>Modelo de video</span>
           <select
             name="video_model"
             defaultValue={catalog.defaultVideoModel}
             className={fieldClass}
           >
-            {catalog.videoModels.map((model) => (
+            {liveModels.map((model) => (
               <option key={model.key} value={model.key}>
                 {model.label}
                 {model.note ? ` · ${model.note}` : ''}
               </option>
             ))}
           </select>
-          <span className="mt-1 block text-xs text-muted">
-            Seedance anima los personajes de cada still (caminar, gestos). “Solo paneo” no usa
-            IA: es un zoom de cámara, no movimiento de escena.
-          </span>
         </label>
-      </div>
-
-      <button type="submit" className={submitClass}>
-        Generar video con IA
-      </button>
-    </form>
+      ) : (
+        <input type="hidden" name="video_model" value="ken_burns" />
+      )}
+    </fieldset>
   )
 }
 

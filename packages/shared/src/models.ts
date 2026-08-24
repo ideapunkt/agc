@@ -98,3 +98,24 @@ export function isKenBurnsVideoModel(key?: string | null) {
   const k = (key || DEFAULT_VIDEO_MODEL_KEY).trim()
   return !k || k === 'ken_burns' || k === 'none'
 }
+
+export function resolveAiVideoModel(opts: {
+  motion?: 'animate' | 'ken_burns' | null
+  video_model?: string | null
+}) {
+  if (opts.motion === 'ken_burns') return 'ken_burns'
+  if (opts.motion === 'animate') {
+    const key = (opts.video_model || DEFAULT_VIDEO_MODEL_KEY).trim()
+    return isKenBurnsVideoModel(key) ? DEFAULT_VIDEO_MODEL_KEY : findVideoModel(key).key
+  }
+  return findVideoModel(opts.video_model || DEFAULT_VIDEO_MODEL_KEY).key
+}
+
+export function sceneWantsMotion(
+  scene: { motionMode?: string | null },
+  videoModel?: string | null,
+) {
+  if (scene.motionMode === 'ken_burns') return false
+  if (scene.motionMode === 'animate') return true
+  return !isKenBurnsVideoModel(videoModel)
+}

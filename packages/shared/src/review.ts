@@ -3,17 +3,24 @@ import { STOCK_CHOICES } from './constants'
 import {
   approveStageInput,
   assetsDraftSchema,
+  reopenStageInput,
   realEstateDraftSchema,
   socialDraftSchema,
   type AssetsDraft,
   type DraftStock,
   type RealEstateDraft,
+  type ReopenTarget,
   type ReviewGate,
   type SocialDraft,
   videoDraftSchema,
   type VideoDraft,
 } from './schemas'
-import { isKenBurnsVideoModel } from './models'
+import {
+  DEFAULT_VIDEO_MODEL_KEY,
+  isKenBurnsVideoModel,
+  resolveAiVideoModel,
+  sceneWantsMotion,
+} from './models'
 import { findStockCandidates, type StockCandidate } from './stock'
 
 export class ReviewError extends Error {
@@ -323,21 +330,35 @@ export async function approveVideoStage(
   if (gate === 'motion') {
     const draft = videoDraftSchema.parse(video.draft)
     for (let i = 0; i < draft.scenes.length; i++) {
-      if (!draft.scenes[i]?.motionPrompt?.trim()) {
-        throw new ReviewError(`Falta la acción de animación en la escena ${i + 1}`)
+      const scene = draft.scenes[i]!
+      if (sceneWantsMotion(scene, video.video_model) && !scene.motionPrompt?.trim()) {
+        throw new ReviewError(`Falta el movimiento de la escena ${i + 1}`)
       }
     }
   }
 
   const kind = String(video.kind || 'stock_video')
   let resumeFrom = resumeFromForGate(gate, kind)
+  let videoModelPatch: string | undefined
   if (gate === 'scene_images') {
     const draft = videoDraftSchema.parse(video.draft)
     if (draft.scenes.some((scene) => !scene.imageUploadId)) resumeFrom = 'images_continue'
-    else if (isKenBurnsVideoModel(String(video.video_model || ''))) resumeFrom = 'tts'
+    else if (!draft.scenes.some((scene) => sceneWantsMotion(scene, video.video_model))) {
+      resumeFrom = 'tts'
+    }
+  }
+  if (gate === 'motion') {
+    const draft = videoDraftSchema.parse(video.draft)
+    const wants = draft.scenes.some((scene) => sceneWantsMotion(scene, video.video_model))
+    if (!wants) resumeFrom = 'tts'
+    else if (isKenBurnsVideoModel(String(video.video_model || ''))) {
+      videoModelPatch = DEFAULT_VIDEO_MODEL_KEY
+    }
   }
 
-  return requeueWaitingJob(pb, video.id as string, resumeFrom)
+  return requeueWaitingJob(pb, video.id as string, resumeFrom, {
+    ...(videoModelPatch ? { video_model: videoModelPatch } : {}),
+  })
 }
 
 /** Suelta la still de una escena y reencola el job en gate=scene_images. */
@@ -366,73 +387,238 @@ export async function regenerateSceneImage(
   return requeueWaitingJob(pb, video.id as string, 'images')
 }
 
+const PROCESSING_STATUSES = new Set([
+  'queued',
+  'fetch',
+  'script',
+  'assets',
+  'photos',
+  'copy',
+  'layout',
+  'images',
+  'ai_clips',
+  'tts',
+  'render',
+])
+
+const REVIEW_TARGETS = new Set<ReopenTarget>([
+  'script',
+  'assets',
+  'photo_order',
+  'copy',
+  'layout',
+  'scene_images',
+  'motion',
+])
+
+const TARGETS_BY_KIND: Record<string, ReopenTarget[]> = {
+  ai_video: ['script', 'scene_images', 'motion', 'ai_clips', 'tts'],
+  stock_video: ['script', 'assets', 'tts'],
+  real_estate: ['photo_order', 'copy', 'tts'],
+  social_post: ['layout', 'render'],
+}
+
+export function reopenTargetsForKind(kind: string): ReopenTarget[] {
+  return TARGETS_BY_KIND[kind] || TARGETS_BY_KIND.stock_video!
+}
+
+function hasStills(draft: VideoDraft) {
+  return draft.scenes.some((scene) => scene.imageUploadId || scene.imageUrl || scene.imagePath)
+}
+
 /**
- * Reencola Seedance desde cero. Conserva guión, stills y motionPrompt;
- * solo suelta clipPath para volver a animar.
+ * Reabre un proyecto listo, fallido o en revisión y lo deja en una etapa
+ * anterior. Conserva guión, stills y prompts salvo que el usuario los edite.
  */
-export async function restartAiClipsStage(
+export async function reopenVideoStage(
   pb: PocketBase,
   accountId: string,
   videoId: string,
+  raw: unknown,
 ) {
+  const parsed = reopenStageInput.safeParse({
+    ...(typeof raw === 'object' && raw ? raw : {}),
+    video_id: videoId,
+  })
+  if (!parsed.success) {
+    throw new ReviewError('Etapa inválida para reabrir.')
+  }
+  const input = parsed.data
   const video = await loadOwnedVideo(pb, accountId, videoId)
-  if (String(video.kind || '') !== 'ai_video') {
-    throw new ReviewError('Solo aplica a video IA.')
+  const kind = String(video.kind || 'stock_video')
+  const status = String(video.status || '')
+  if (PROCESSING_STATUSES.has(status)) {
+    throw new ReviewError('Esperá a que termine la producción en curso para reabrir una etapa.')
+  }
+  if (!['ready', 'failed', 'awaiting_review'].includes(status)) {
+    throw new ReviewError('Este proyecto no se puede reabrir ahora.')
   }
   if (!video.draft) throw new ReviewError('Falta el borrador.')
-  const draft = videoDraftSchema.parse(video.draft)
-  if (draft.scenes.every((scene) => !scene.imageUploadId && !scene.imageUrl && !scene.imagePath)) {
-    throw new ReviewError('Todavía no hay stills para animar.')
-  }
-  if (isKenBurnsVideoModel(String(video.video_model || ''))) {
-    throw new ReviewError('Este proyecto usa solo paneo; no hay clips que regenerar.')
-  }
 
-  draft.scenes = draft.scenes.map((scene) => ({
-    ...scene,
-    clipPath: undefined,
-    clipUrl: undefined,
-  }))
-
-  const jobs = await pb.collection('jobs').getList(1, 8, {
-    filter: `video = "${videoId}"`,
-    sort: '-created',
-  })
-  const job = jobs.items.find((row) =>
-    ['waiting', 'pending', 'claimed', 'failed'].includes(String(row.status)),
-  )
-  if (!job) throw new ReviewError('No hay job para reencolar.')
-
-  const payload = {
-    ...((job.payload as Record<string, unknown>) || {}),
-    resume_from: 'ai_clips',
-    run_token: crypto.randomUUID(),
+  const allowed = reopenTargetsForKind(kind)
+  let target = input.target
+  if (target === 'render' && kind !== 'social_post') target = 'tts'
+  if (target === 'tts' && kind === 'social_post') target = 'render'
+  if (!allowed.includes(target)) {
+    throw new ReviewError(`Este proyecto no tiene la etapa "${input.target}".`)
   }
 
-  await pb.collection('videos').update(video.id, {
-    draft,
-    status: 'queued',
-    stage: 'queued',
-    review_gate: '',
-    error: '',
-  })
+  const job = await loadLatestJob(pb, videoId)
+  const payloadPatch: Record<string, unknown> = { run_token: crypto.randomUUID() }
+  const videoPatch: Record<string, unknown> = { error: '', mode: 'guided' }
+
+  if (kind === 'ai_video') {
+    const draft = videoDraftSchema.parse(video.draft)
+    if (target === 'scene_images' && !draft.scenes.length) {
+      throw new ReviewError('No hay escenas para revisar.')
+    }
+    if ((target === 'motion' || target === 'ai_clips') && !hasStills(draft)) {
+      throw new ReviewError('Todavía no hay stills. Reabrí Guión o Imágenes primero.')
+    }
+
+    if (target === 'motion' || target === 'ai_clips') {
+      const nextModel = resolveAiVideoModel({
+        motion: 'animate',
+        video_model: input.video_model || String(video.video_model || ''),
+      })
+      videoPatch.video_model = nextModel
+      payloadPatch.video_model = nextModel
+      payloadPatch.motion = 'animate'
+      draft.motionIntent = 'animate'
+      draft.scenes = draft.scenes.map((scene) => ({
+        ...scene,
+        motionMode: scene.motionMode || 'animate',
+      }))
+    }
+
+    if (target === 'motion' && input.refresh_motion) {
+      draft.scenes = draft.scenes.map((scene) => ({
+        ...scene,
+        motionPrompt: undefined,
+        clipPath: undefined,
+        clipUrl: undefined,
+      }))
+    }
+    if (target === 'ai_clips') {
+      draft.scenes = draft.scenes.map((scene) => ({
+        ...scene,
+        clipPath: undefined,
+        clipUrl: undefined,
+      }))
+      if (
+        draft.scenes.some(
+          (scene) =>
+            sceneWantsMotion(scene, videoPatch.video_model || video.video_model) &&
+            !scene.motionPrompt?.trim(),
+        )
+      ) {
+        target = 'motion'
+      }
+    }
+    videoPatch.draft = draft
+
+    const writeMotionFirst =
+      target === 'motion' &&
+      (Boolean(input.refresh_motion) ||
+        draft.scenes.some(
+          (scene) =>
+            sceneWantsMotion(scene, videoPatch.video_model || video.video_model) &&
+            !scene.motionPrompt?.trim(),
+        ))
+    if (writeMotionFirst) {
+      videoPatch.status = 'queued'
+      videoPatch.stage = 'queued'
+      videoPatch.review_gate = ''
+      payloadPatch.resume_from = 'motion'
+      await pb.collection('videos').update(video.id, videoPatch)
+      await pb.collection('jobs').update(job.id, {
+        status: 'pending',
+        payload: { ...((job.payload as Record<string, unknown>) || {}), ...payloadPatch },
+        error: '',
+        run_after: new Date().toISOString(),
+        attempts: 0,
+        claimed_by: '',
+      })
+      return {
+        video_id: video.id as string,
+        job_id: job.id as string,
+        target,
+        status: 'queued' as const,
+        resume_from: 'motion' as const,
+      }
+    }
+  }
+
+  if (REVIEW_TARGETS.has(target)) {
+    videoPatch.status = 'awaiting_review'
+    videoPatch.stage = 'awaiting_review'
+    videoPatch.review_gate = target
+    payloadPatch.resume_from = resumeFromForGate(target as ReviewGate, kind)
+    await pb.collection('videos').update(video.id, videoPatch)
+    await pb.collection('jobs').update(job.id, {
+      status: 'waiting',
+      payload: { ...((job.payload as Record<string, unknown>) || {}), ...payloadPatch },
+      error: '',
+      attempts: 0,
+      claimed_by: '',
+    })
+    return {
+      video_id: video.id as string,
+      job_id: job.id as string,
+      target,
+      status: 'awaiting_review' as const,
+      review_gate: target,
+    }
+  }
+
+  const resumeFrom = target === 'ai_clips' ? 'ai_clips' : kind === 'social_post' ? 'render' : 'tts'
+  videoPatch.status = 'queued'
+  videoPatch.stage = 'queued'
+  videoPatch.review_gate = ''
+  payloadPatch.resume_from = resumeFrom
+  await pb.collection('videos').update(video.id, videoPatch)
   await pb.collection('jobs').update(job.id, {
     status: 'pending',
-    payload,
+    payload: { ...((job.payload as Record<string, unknown>) || {}), ...payloadPatch },
     error: '',
     run_after: new Date().toISOString(),
     attempts: 0,
     claimed_by: '',
   })
-
   return {
     video_id: video.id as string,
     job_id: job.id as string,
-    resume_from: 'ai_clips' as const,
+    target,
+    status: 'queued' as const,
+    resume_from: resumeFrom,
   }
 }
 
-async function requeueWaitingJob(pb: PocketBase, videoId: string, resumeFrom: string) {
+/** Reencola Seedance desde cero. Conserva guión, stills y motionPrompt. */
+export async function restartAiClipsStage(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+) {
+  return reopenVideoStage(pb, accountId, videoId, { target: 'ai_clips' })
+}
+
+async function loadLatestJob(pb: PocketBase, videoId: string) {
+  const jobs = await pb.collection('jobs').getList(1, 1, {
+    filter: `video = "${videoId}"`,
+    sort: '-created',
+  })
+  const job = jobs.items[0]
+  if (!job) throw new ReviewError('No hay job para este video.')
+  return job
+}
+
+async function requeueWaitingJob(
+  pb: PocketBase,
+  videoId: string,
+  resumeFrom: string,
+  videoFields?: { video_model?: string },
+) {
   const jobs = await pb.collection('jobs').getList(1, 1, {
     filter: `video = "${videoId}" && status = "waiting"`,
     sort: '-created',
@@ -443,6 +629,7 @@ async function requeueWaitingJob(pb: PocketBase, videoId: string, resumeFrom: st
   const payload = {
     ...((job.payload as Record<string, unknown>) || {}),
     resume_from: resumeFrom,
+    ...(videoFields?.video_model ? { video_model: videoFields.video_model } : {}),
   }
 
   await pb.collection('videos').update(videoId, {
@@ -450,6 +637,7 @@ async function requeueWaitingJob(pb: PocketBase, videoId: string, resumeFrom: st
     stage: 'queued',
     review_gate: '',
     error: '',
+    ...(videoFields?.video_model ? { video_model: videoFields.video_model } : {}),
   })
   await pb.collection('jobs').update(job.id, {
     status: 'pending',

@@ -3,7 +3,9 @@ import {
   SOCIAL_SIZES,
   findVoice,
   formatDurationLabel,
+  isKenBurnsVideoModel,
   listVideoUploads,
+  sceneWantsMotion,
   type AssetsDraft,
   type ProductionProgress,
   type RealEstateDraft,
@@ -21,7 +23,7 @@ import { CopyVariantsForm } from '@/components/CopyVariantsForm'
 import { SocialLayoutForm } from '@/components/SocialLayoutForm'
 import { ProductionSteps } from '@/components/ProductionSteps'
 import { ProductionConsole } from '@/components/ProductionConsole'
-import { RestartClipsButton } from '@/components/RestartClipsButton'
+import { ReopenProduction } from '@/components/ReopenProduction'
 import { VideoProgressPoller } from '@/components/VideoProgressPoller'
 
 export default async function VideoDetailPage({
@@ -29,7 +31,13 @@ export default async function VideoDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ saved?: string; approved?: string; error?: string; restarted?: string }>
+  searchParams: Promise<{
+    saved?: string
+    approved?: string
+    error?: string
+    restarted?: string
+    reopened?: string
+  }>
 }) {
   const { account } = await requireAccount()
   const { id } = await params
@@ -54,6 +62,9 @@ export default async function VideoDetailPage({
   const postSpec = (video.post_spec || {}) as { format?: SocialFormat }
   const size = postSpec.format ? SOCIAL_SIZES[postSpec.format] : undefined
   const zipFile = String(video.output_zip || '')
+  const aiDraft = kind === 'ai_video' ? (video.draft as VideoDraft | undefined) : undefined
+  const kenBurns = isKenBurnsVideoModel(String(video.video_model || ''))
+  const canReopen = ['ready', 'failed', 'awaiting_review'].includes(String(video.status))
   let socialUploads: { id: string; label: string }[] = []
   if (isPost) {
     try {
@@ -114,7 +125,13 @@ export default async function VideoDetailPage({
       ) : null}
       {q.restarted ? (
         <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
-          Reencolado. Seedance vuelve a animar las stills; guión y prompts de acción siguen iguales.
+          Reencolado. Seedance vuelve a animar las stills; guión y prompts de movimiento siguen
+          iguales.
+        </p>
+      ) : null}
+      {q.reopened ? (
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
+          Etapa reabierta. Guión e imágenes se conservan salvo que las edites.
         </p>
       ) : null}
       {q.error ? (
@@ -187,9 +204,6 @@ export default async function VideoDetailPage({
               <p className="mt-2 leading-relaxed whitespace-pre-line">{video.summary}</p>
             </div>
           ) : null}
-          {kind === 'ai_video' && video.status === 'failed' ? (
-            <RestartClipsButton videoId={video.id} />
-          ) : null}
           {video.status === 'ready' ? (
             isPost ? (
               zipFile ? (
@@ -211,6 +225,83 @@ export default async function VideoDetailPage({
           ) : null}
         </section>
       )}
+
+      {aiDraft?.scenes?.length && (video.status === 'ready' || video.status === 'failed') ? (
+        <AiStoryboard
+          draft={aiDraft}
+          kenBurns={kenBurns}
+          videoModel={String(video.video_model || '')}
+        />
+      ) : null}
+
+      {canReopen ? (
+        <ReopenProduction
+          videoId={video.id}
+          kind={kind}
+          videoModel={String(video.video_model || '')}
+          currentGate={gate || undefined}
+        />
+      ) : null}
     </main>
+  )
+}
+
+function AiStoryboard({
+  draft,
+  kenBurns,
+  videoModel,
+}: {
+  draft: VideoDraft
+  kenBurns: boolean
+  videoModel: string
+}) {
+  const wanted = draft.scenes.filter((scene) => sceneWantsMotion(scene, videoModel))
+  const missing = wanted.filter((scene) => !scene.clipPath).length
+
+  return (
+    <section className="mt-8 border border-line bg-surface p-6">
+      <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">Stills</p>
+      <h2 className="mt-2 text-xl font-semibold">Storyboard</h2>
+      {missing > 0 && !kenBurns ? (
+        <p className="mt-2 text-sm text-primary">
+          {missing} de {wanted.length} tomas que pedían animación quedaron en paneo (el clip IA
+          falló o no se pidió). Reabrí Movimiento o Animar stills para reintentar sin perder las
+          imágenes.
+        </p>
+      ) : (
+        <p className="mt-2 text-sm text-muted">
+          {kenBurns
+            ? 'Este proyecto es solo paneo: las stills no se animan con IA.'
+            : 'Las stills aprobadas. Animada = hubo clip IA; paneo = Ken Burns o clip fallido.'}
+        </p>
+      )}
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {draft.scenes.map((scene, index) => {
+          const live = Boolean(scene.clipPath)
+          const paneo = !sceneWantsMotion(scene, videoModel)
+          return (
+            <figure key={index} className="border border-line bg-bg">
+              {scene.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={scene.imageUrl}
+                  alt={scene.onScreenTitle || `Escena ${index + 1}`}
+                  className="aspect-video w-full object-cover"
+                />
+              ) : (
+                <div className="flex aspect-video items-center justify-center font-mono text-xs text-muted">
+                  sin still
+                </div>
+              )}
+              <figcaption className="px-2 py-2 font-mono text-[11px] text-muted">
+                {index + 1}. {scene.onScreenTitle || 'escena'}
+                {' · '}
+                {live ? 'animada' : paneo ? 'paneo' : 'sin clip'}
+              </figcaption>
+            </figure>
+          )
+        })}
+      </div>
+    </section>
   )
 }

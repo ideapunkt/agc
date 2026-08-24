@@ -35,7 +35,7 @@ const GATE_CTA: Record<string, string> = {
   script: 'Revisar guión',
   assets: 'Revisar clips',
   scene_images: 'Revisar imágenes',
-  motion: 'Revisar animación',
+  motion: 'Revisar movimiento',
   photo_order: 'Revisar fotos',
   copy: 'Elegir copy',
   layout: 'Revisar placas',
@@ -223,11 +223,8 @@ export default async function AppPage({
                     </p>
                   </div>
                   {v.status === 'ready' ? (
-                    <a
-                      href={isPost ? `/app/videos/${v.id}` : `/v/${v.slug}`}
-                      className="font-mono text-sm text-accent"
-                    >
-                      {isPost ? 'Ver placas' : 'Ver / descargar'}
+                    <a href={`/app/videos/${v.id}`} className="font-mono text-sm text-accent">
+                      {isPost ? 'Ver placas' : 'Abrir proyecto'}
                     </a>
                   ) : v.status === 'awaiting_review' ? (
                     <a href={`/app/videos/${v.id}`} className="font-mono text-sm text-accent">

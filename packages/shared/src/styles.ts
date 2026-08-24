@@ -125,13 +125,19 @@ export function composeImagePrompt(opts: {
 export function composeMotionPrompt(opts: {
   scenePrompt: string
   style: VisualStyle
+  imagePrompt?: string
 }): string {
+  const still = opts.imagePrompt?.trim()
   return [
-    'Image-to-video: the FIRST FRAME is this still. Animate the SUBJECTS inside it.',
-    'Characters and objects must move (walk, gesture, work, look, talk). Body motion required.',
-    'Do NOT only zoom, pan, tilt or Ken-Burns the still. Camera motion is secondary.',
+    'Image-to-video: the FIRST FRAME is this still. Animate the SUBJECTS and GRAPHIC ELEMENTS inside it.',
+    'Every visible mover must move: people, hands, faces, props, vehicles, machines, cloth, liquids, light, weather, crowd, animals.',
+    'Describe concrete body and object motion. Camera motion is secondary and NEVER the only motion.',
+    'Do NOT only zoom, pan, tilt or Ken-Burns the still.',
     opts.style.motion,
+    still ? `What is in the still: ${still}` : '',
     `Action in this scene: ${opts.scenePrompt.trim()}`,
     'Keep identity, materials, wardrobe and setting identical to the first frame. No new characters. No on-screen text.',
-  ].join('\n')
+  ]
+    .filter(Boolean)
+    .join('\n')
 }

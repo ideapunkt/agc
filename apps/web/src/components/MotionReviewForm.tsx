@@ -16,20 +16,21 @@ export function MotionReviewForm({ videoId, draft }: { videoId: string; draft: V
       <input type="hidden" name="summary" value={draft.summary} />
       <input type="hidden" name="visualStyle" value={draft.visualStyle || style.key} />
       <input type="hidden" name="styleLabel" value={draft.styleLabel || style.label} />
+      <input type="hidden" name="motionIntent" value={draft.motionIntent || 'animate'} />
       <input type="hidden" name="targetDurationSec" value={draft.targetDurationSec || ''} />
       <input type="hidden" name="cast_json" value={JSON.stringify(draft.cast || [])} />
 
       <section className="border border-line bg-surface p-6">
         <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">
-          Acción de animación
+          Movimiento de escena
         </p>
         <h2 className="mt-2 text-xl font-semibold text-balance">
-          Qué hacen los personajes en cada escena
+          Qué se mueve en cada still
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          Seedance parte de la still aprobada. Este texto es la orden de actuación: caminar,
-          gesticular, hablar, usar un objeto. No hace falta redescribir el estilo
-          {style.label ? ` (${style.label})` : ''}. Evitá “la cámara se acerca” o un paneo solo.
+          La IA ya propuso el movimiento de personajes, objetos y entorno. Editá el texto como
+          hoy: es la orden que recibe Seedance. “Solo paneo” salta el clip IA en esa toma.
+          Evitá dejar una escena con zoom de cámara y nada más.
         </p>
         {draft.cast?.length ? (
           <ul className="mt-4 space-y-1 font-mono text-xs text-ink">
@@ -98,14 +99,38 @@ export function MotionReviewForm({ videoId, draft }: { videoId: string; draft: V
                   <p className="font-mono text-xs text-muted">Locución (queda igual)</p>
                   <p className="mt-2 text-sm leading-relaxed">{scene.narration}</p>
                 </div>
+                <fieldset>
+                  <legend className="font-mono text-xs text-muted">Esta toma</legend>
+                  <div className="mt-2 flex flex-wrap gap-4 text-sm">
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name={`scene_${index}_motionMode`}
+                        value="animate"
+                        defaultChecked={(scene.motionMode || 'animate') !== 'ken_burns'}
+                      />
+                      Animar con IA
+                    </label>
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name={`scene_${index}_motionMode`}
+                        value="ken_burns"
+                        defaultChecked={scene.motionMode === 'ken_burns'}
+                      />
+                      Solo paneo
+                    </label>
+                  </div>
+                </fieldset>
                 <label className="block">
-                  <span className="font-mono text-xs text-muted">Prompt de video · actuación</span>
+                  <span className="font-mono text-xs text-muted">
+                    Movimiento · personajes, objetos y entorno
+                  </span>
                   <textarea
                     name={`scene_${index}_motionPrompt`}
-                    required
-                    rows={4}
+                    rows={5}
                     defaultValue={scene.motionPrompt || ''}
-                    placeholder="Los personajes caminan hacia…, gesticulan mientras…, se miran y…"
+                    placeholder="Quién camina y hacia dónde, qué objeto se usa, qué se mueve de fondo (tela, vapor, tráfico, luz)…"
                     className="mt-2 w-full border border-line bg-bg px-3 py-2 text-sm leading-relaxed"
                   />
                 </label>
@@ -124,7 +149,7 @@ export function MotionReviewForm({ videoId, draft }: { videoId: string; draft: V
           formAction={`/api/videos/${videoId}/approve?gate=motion`}
           className="bg-primary px-5 py-3 text-sm font-semibold text-white"
         >
-          Aprobar animación y generar clips
+          Aprobar movimiento y generar clips
         </button>
       </div>
     </form>

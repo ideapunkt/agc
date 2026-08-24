@@ -40,6 +40,10 @@ export function sceneDraftFromForm(form: FormData) {
       ...(form.has(`scene_${i}_motionPrompt`)
         ? { motionPrompt: text(form, `scene_${i}_motionPrompt`) }
         : {}),
+      ...(text(form, `scene_${i}_motionMode`) === 'animate' ||
+      text(form, `scene_${i}_motionMode`) === 'ken_burns'
+        ? { motionMode: text(form, `scene_${i}_motionMode`) as 'animate' | 'ken_burns' }
+        : {}),
       ...(text(form, `scene_${i}_clipPath`) ? { clipPath: text(form, `scene_${i}_clipPath`) } : {}),
       ...(text(form, `scene_${i}_clipUrl`) ? { clipUrl: text(form, `scene_${i}_clipUrl`) } : {}),
     })
@@ -72,6 +76,9 @@ export function sceneDraftFromForm(form: FormData) {
     musicId: text(form, 'musicId') || undefined,
     visualStyle: text(form, 'visualStyle') || undefined,
     styleLabel: text(form, 'styleLabel') || undefined,
+    ...(text(form, 'motionIntent') === 'animate' || text(form, 'motionIntent') === 'ken_burns'
+      ? { motionIntent: text(form, 'motionIntent') as 'animate' | 'ken_burns' }
+      : {}),
     ...(form.has('targetDurationSec')
       ? { targetDurationSec: Number(form.get('targetDurationSec')) || undefined }
       : {}),

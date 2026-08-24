@@ -26,8 +26,10 @@ export const draftSceneSchema = z.object({
   imagePath: z.string().optional(),
   /** Upload donde quedó guardada la imagen generada, para no regenerarla. */
   imageUploadId: z.string().optional(),
-  /** Qué hacen los personajes en Seedance. Lo edita el usuario en gate=motion. */
+  /** Qué se mueve en Seedance (personajes, objetos, entorno). Lo edita el usuario en gate=motion. */
   motionPrompt: z.string().optional(),
+  /** Por escena: animar con IA o solo paneo. Default = motionIntent del draft. */
+  motionMode: z.enum(['animate', 'ken_burns']).optional(),
   clipUrl: z.string().optional(),
   clipPath: z.string().optional(),
 })
@@ -64,6 +66,8 @@ export const videoDraftSchema = z.object({
   musicId: z.string().optional(),
   visualStyle: z.string().optional(),
   styleLabel: z.string().optional(),
+  /** Proyecto: animar stills con IA, o solo paneo Ken Burns. */
+  motionIntent: z.enum(['animate', 'ken_burns']).optional(),
   cast: z.array(styleCastMemberSchema).max(8).optional(),
   targetDurationSec: z.number().int().min(MIN_DURATION_SEC).max(MAX_DURATION_SEC).optional(),
   scenes: z.array(draftSceneSchema).min(1).max(MAX_SCRIPT_SCENES),
@@ -187,6 +191,28 @@ export const createAiVideoInput = createStockVideoInput.extend({
   image_model: z.string().trim().min(3).max(120).optional(),
   video_model: z.string().trim().min(3).max(120).optional(),
   visual_style: z.string().trim().min(2).max(40).optional(),
+  /** animate = clips IA (Seedance/Veo/Sora). ken_burns = solo paneo, sin API de video. */
+  motion: z.enum(['animate', 'ken_burns']).optional(),
+})
+
+export const reopenTargetSchema = z.enum([
+  'script',
+  'assets',
+  'photo_order',
+  'copy',
+  'layout',
+  'scene_images',
+  'motion',
+  'ai_clips',
+  'tts',
+  'render',
+])
+
+export const reopenStageInput = z.object({
+  video_id: z.string().min(10),
+  target: reopenTargetSchema,
+  video_model: z.string().trim().min(3).max(120).optional(),
+  refresh_motion: z.boolean().optional(),
 })
 
 export const createRealEstateInput = z.object({
@@ -305,6 +331,8 @@ export type SocialDraft = z.infer<typeof socialDraftSchema>
 export type DraftScene = z.infer<typeof draftSceneSchema>
 export type DraftStock = z.infer<typeof draftStockSchema>
 export type ReviewGate = z.infer<typeof reviewGateSchema>
+export type ReopenTarget = z.infer<typeof reopenTargetSchema>
+export type MotionMode = 'animate' | 'ken_burns'
 export type SceneManifest = z.infer<typeof sceneManifestSchema>
 export type VideoManifest = z.infer<typeof videoManifestSchema>
 export type PropertyInput = z.input<typeof propertyInputSchema>

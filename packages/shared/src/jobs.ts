@@ -17,9 +17,9 @@ import { findMusic, DEFAULT_MUSIC_KEY } from './music'
 import { findBumper, normalizeContactPhone, normalizeContactUrl } from './branding'
 import {
   DEFAULT_IMAGE_MODEL_KEY,
-  DEFAULT_VIDEO_MODEL_KEY,
   findImageModel,
-  findVideoModel,
+  isKenBurnsVideoModel,
+  resolveAiVideoModel,
 } from './models'
 import { DEFAULT_STYLE_KEY, findVisualStyle } from './styles'
 import { DEFAULT_DURATION_SEC, parseDurationSec } from './duration'
@@ -161,7 +161,8 @@ export async function enqueueAiVideo(
   const logoKey = await resolveLogo(pb, opts.accountId, input.logo, input.include_logo)
   const music = findMusic(input.music || DEFAULT_MUSIC_KEY)
   const imageModel = findImageModel(input.image_model || DEFAULT_IMAGE_MODEL_KEY).key
-  const videoModel = findVideoModel(input.video_model || DEFAULT_VIDEO_MODEL_KEY).key
+  const motion = input.motion || (isKenBurnsVideoModel(input.video_model) ? 'ken_burns' : 'animate')
+  const videoModel = resolveAiVideoModel({ motion, video_model: input.video_model })
   const style = findVisualStyle(input.visual_style || DEFAULT_STYLE_KEY)
   const brand = brandFields(input)
   const durationSec = parseDurationSec(input.duration_sec ?? DEFAULT_DURATION_SEC)
@@ -189,7 +190,7 @@ export async function enqueueAiVideo(
       mode,
       input.orientation,
       language,
-      `ai style=${style.key} image=${imageModel} video=${videoModel} music=${music.key} bumper=${brand.bumper} duration=${durationSec}s`,
+      `ai style=${style.key} image=${imageModel} motion=${motion} video=${videoModel} music=${music.key} bumper=${brand.bumper} duration=${durationSec}s`,
     ),
   })
 
@@ -209,6 +210,7 @@ export async function enqueueAiVideo(
       image_model: imageModel,
       video_model: videoModel,
       visual_style: style.key,
+      motion,
       mode,
       target_duration_sec: durationSec,
       ...brand,
@@ -228,6 +230,7 @@ export async function enqueueAiVideo(
     image_model: imageModel,
     video_model: videoModel,
     visual_style: style.key,
+    motion,
     status: 'pending' as const,
     stage: 'queued' as const,
   }

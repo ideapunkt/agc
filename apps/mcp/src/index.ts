@@ -26,6 +26,7 @@ import {
   looksLikeApiKey,
   moreSceneStock,
   pickSceneStock,
+  reopenVideoStage,
   selectCopyVariant,
   updateRealEstatePhotos,
   AccountError,
@@ -191,6 +192,12 @@ const aiVideoSchema = {
     .describe(
       'Candado de look para todas las stills. list_visual_styles. Default: cinematic. clay | hyperreal | flat | cinematic | isometric | paper.',
     ),
+  motion: z
+    .enum(['animate', 'ken_burns'])
+    .optional()
+    .describe(
+      'animate (default): la IA sugiere movimiento de personajes/objetos/entorno y Seedance anima cada still. ken_burns: solo paneo, sin API de video.',
+    ),
 }
 
 function createAGCServer(tenant: Tenant) {
@@ -246,7 +253,7 @@ function createAGCServer(tenant: Tenant) {
     'create_ai_video',
     {
       description:
-        'Crea un video IA: stills con un estilo bloqueado (visual_style), revisión de imágenes, revisión de motionPrompt (qué hacen los personajes), luego Seedance anima cada still y sigue voz + Remotion. ken_burns salta motion y el API de video.',
+        'Crea un video IA: stills con un estilo bloqueado (visual_style). motion=animate (default) pausa en movimiento para editar las sugerencias de la IA y luego anima con Seedance. motion=ken_burns = solo paneo, sin API de video.',
       inputSchema: aiVideoSchema,
     },
     async (input) => {
@@ -257,8 +264,8 @@ function createAGCServer(tenant: Tenant) {
           review_url: `${APP_URL}/app/videos/${created.video_id}`,
           hint:
             input.mode === 'guided'
-              ? 'Guiado: pausa en guión (gate=script), stills (gate=scene_images) y acción (gate=motion). En motion editá motionPrompt de cada escena antes de approve_stage.'
-              : 'Llamá get_job hasta status=done o failed.',
+              ? 'Guiado: pausa en guión, stills y movimiento. En motion editá motionPrompt (personajes, objetos, entorno) de cada escena antes de approve_stage. reopen_stage vuelve a cualquier etapa de un video listo.'
+              : 'Llamá get_job hasta status=done o failed. reopen_stage permite rehacer movimiento o clips conservando stills.',
         })
       } catch (err) {
         return errorResult(err, 'No se pudo crear el video IA.')
@@ -431,7 +438,7 @@ function createAGCServer(tenant: Tenant) {
     'update_stage',
     {
       description:
-        'Actualiza el borrador en awaiting_review. gate=script/scene_images: título, resumen y escenas. gate=motion: motionPrompt (qué hacen los personajes). gate=assets: visualQuery (rebusca 4 clips). gate=photo_order/copy: draft de real estate. gate=layout: placas del post.',
+        'Actualiza el borrador en awaiting_review. gate=script/scene_images: título, resumen y escenas. gate=motion: motionPrompt (movimiento de personajes, objetos y entorno) y motionMode (animate|ken_burns) por escena. gate=assets: visualQuery (rebusca 4 clips). gate=photo_order/copy: draft de real estate. gate=layout: placas del post.',
       inputSchema: {
         video_id: z.string().min(10),
         gate: gateEnum.optional(),
@@ -574,6 +581,58 @@ function createAGCServer(tenant: Tenant) {
         return jsonResult({
           ...approved,
           hint: 'Job reencolado. Seguí con get_job hasta done/failed.',
+        })
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'reopen_stage',
+    {
+      description:
+        'Reabre un video listo, fallido o en revisión y vuelve a una etapa anterior. Conserva guión y stills. target=motion edita el movimiento; target=ai_clips regenera clips Seedance; target=tts rehace voz+render. refresh_motion pide sugerencias nuevas de movimiento.',
+      inputSchema: {
+        video_id: z.string().min(10),
+        target: z.enum([
+          'script',
+          'assets',
+          'photo_order',
+          'copy',
+          'layout',
+          'scene_images',
+          'motion',
+          'ai_clips',
+          'tts',
+          'render',
+        ]),
+        video_model: z
+          .string()
+          .min(3)
+          .max(120)
+          .optional()
+          .describe('Modelo de video al reabrir motion/ai_clips. Default: Seedance 2.0 Fast.'),
+        refresh_motion: z
+          .boolean()
+          .optional()
+          .describe('Si true, la IA vuelve a escribir motionPrompt de cada escena.'),
+      },
+    },
+    async ({ video_id, target, video_model, refresh_motion }) => {
+      try {
+        const reopened = await reopenVideoStage(pb, tenant.accountId, video_id, {
+          target,
+          video_model,
+          refresh_motion,
+        })
+        return jsonResult({
+          ...reopened,
+          review_url: `${APP_URL}/app/videos/${video_id}`,
+          hint:
+            reopened.status === 'awaiting_review'
+              ? reviewHint(String(reopened.review_gate || target))
+              : 'Job reencolado. Seguí con get_job hasta done/failed o awaiting_review.',
         })
       } catch (err) {
         return errorResult(err)
@@ -771,7 +830,12 @@ function createAGCServer(tenant: Tenant) {
           ...(v.status === 'awaiting_review'
             ? { review_url: `${APP_URL}/app/videos/${v.id}`, hint: reviewHint(String(v.review_gate || '')) }
             : {}),
-          ...(v.status === 'ready' ? publicUrls(String(v.slug), v.id, String(v.kind || '')) : {}),
+          ...(v.status === 'ready'
+            ? {
+                ...publicUrls(String(v.slug), v.id, String(v.kind || '')),
+                hint: 'Video listo. reopen_stage vuelve a guión, stills, movimiento o clips sin perder lo que no toques.',
+              }
+            : {}),
         })
       } catch {
         return jsonResult({ error: 'Proyecto no encontrado' }, true)
@@ -799,7 +863,7 @@ function reviewHint(gate: string) {
     return 'Revisá stills (estilo bloqueado). update_stage si cambiás imagePrompt; approve_stage pasa a gate=motion.'
   }
   if (gate === 'motion') {
-    return 'Revisá motionPrompt de cada escena (qué hacen los personajes). update_stage gate=motion, luego approve_stage para Seedance.'
+    return 'Revisá motionPrompt de cada escena (personajes, objetos, entorno) y motionMode animate|ken_burns. update_stage gate=motion, luego approve_stage para Seedance.'
   }
   return 'Revisá/editá el draft y approve_stage con gate=script.'
 }

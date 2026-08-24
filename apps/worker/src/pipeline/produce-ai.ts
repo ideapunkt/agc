@@ -12,6 +12,7 @@ import {
   findVisualStyle,
   isKenBurnsVideoModel,
   parseDurationSec,
+  sceneWantsMotion,
   videoDraftSchema,
   type ProductionProgress,
   type VideoDraft,
@@ -46,6 +47,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     image_model?: string
     video_model?: string
     visual_style?: string
+    motion?: 'animate' | 'ken_burns'
     contact_url?: string
     contact_phone?: string
     bumper?: string
@@ -123,12 +125,14 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         targetDurationSec: durationSec,
         visualStyle: style.key,
         styleLabel: style.label,
+        motionIntent: useKenBurns ? 'ken_burns' : 'animate',
         cast: script.cast || [],
         scenes: script.scenes.map((s) => ({
           narration: s.narration,
           visualQuery: s.visualQuery,
           onScreenTitle: s.onScreenTitle || '',
           imagePrompt: s.imagePrompt || s.visualQuery,
+          motionMode: useKenBurns ? 'ken_burns' : 'animate',
         })),
       }
       await pb.collection('videos').update(videoId, {
@@ -253,15 +257,18 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     await pb.collection('videos').update(videoId, { draft })
 
     if (!useKenBurns && resumeFrom !== 'tts' && resumeFrom !== 'ai_clips') {
-      const missingMotion = draft.scenes.some((scene) => !scene.motionPrompt?.trim())
+      const animateScenes = draft.scenes
+        .map((scene, i) => ({ scene, i }))
+        .filter(({ scene }) => sceneWantsMotion(scene, videoModel))
+      const missingMotion = animateScenes.some(({ scene }) => !scene.motionPrompt?.trim())
       if (missingMotion) {
         await log({
           status: 'images',
           phase: 'motion',
           percent: 34,
           etaSec: 20,
-          message: 'Escribiendo qué harán los personajes',
-          line: `motion · ${draft.scenes.length} escenas · ${language}`,
+          message: 'Escribiendo el movimiento de cada escena',
+          line: `motion · ${animateScenes.length} escenas · ${language}`,
         })
         const actions = await writeMotionActions({
           language,
@@ -270,12 +277,19 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
             narration: scene.narration,
             imagePrompt: scene.imagePrompt,
             onScreenTitle: scene.onScreenTitle,
+            motionMode: scene.motionMode,
           })),
         })
-        draft.scenes = draft.scenes.map((scene, i) => ({
-          ...scene,
-          motionPrompt: scene.motionPrompt?.trim() || actions[i] || scene.narration,
-        }))
+        draft.scenes = draft.scenes.map((scene, i) => {
+          if (!sceneWantsMotion(scene, videoModel)) {
+            return { ...scene, motionMode: 'ken_burns' }
+          }
+          return {
+            ...scene,
+            motionMode: scene.motionMode || 'animate',
+            motionPrompt: scene.motionPrompt?.trim() || actions[i] || scene.narration,
+          }
+        })
         await pb.collection('videos').update(videoId, { draft })
         await ledger(pb, userId, videoId, 'openrouter', 1, { phase: 'motion' })
       }
@@ -287,17 +301,22 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
 
     if (!useKenBurns) {
       if (!(await jobStillCurrent(pb, job.id, runToken))) return { abandoned: true }
-      const total = draft.scenes.length
-      await log({
-        status: 'ai_clips',
-        phase: 'ai_clips',
-        percent: 36,
-        etaSec: total * 90,
-        message: `Animando stills · ${videoModel}`,
-        line: `video_gen · ${videoModel} · style=${style.key} · ${total} escenas`,
-      })
-      for (let i = 0; i < total; i++) {
-        const scene = draft.scenes[i]!
+      const animateIdx = draft.scenes
+        .map((scene, i) => ({ scene, i }))
+        .filter(({ scene }) => sceneWantsMotion(scene, videoModel))
+      const total = animateIdx.length
+      if (total > 0) {
+        await log({
+          status: 'ai_clips',
+          phase: 'ai_clips',
+          percent: 36,
+          etaSec: total * 90,
+          message: `Animando stills · ${videoModel}`,
+          line: `video_gen · ${videoModel} · style=${style.key} · ${total} de ${draft.scenes.length} escenas`,
+        })
+      }
+      for (let n = 0; n < animateIdx.length; n++) {
+        const { scene, i } = animateIdx[n]!
         if (scene.clipPath && (await exists(join(publicDir, scene.clipPath)))) continue
         const imageFile = scene.imagePath
         if (!imageFile) continue
@@ -312,15 +331,16 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         await log({
           status: 'ai_clips',
           phase: 'ai_clips',
-          message: `Animando escena ${i + 1} de ${total}`,
-          line: `video_gen start ${i + 1}/${total} · ${videoModel}`,
+          message: `Animando escena ${i + 1} (${n + 1} de ${total})`,
+          line: `video_gen start ${i + 1}/${draft.scenes.length} · ${videoModel}`,
         })
-        console.log(`clip ${i + 1}/${total} · pidiendo ${videoModel}`)
+        console.log(`clip ${i + 1}/${draft.scenes.length} · pidiendo ${videoModel}`)
         const motion = composeMotionPrompt({
           scenePrompt: scene.motionPrompt || scene.imagePrompt || scene.visualQuery || scene.narration,
+          imagePrompt: scene.imagePrompt,
           style,
         })
-        const clipSec = clipDurationSec(draft.targetDurationSec || durationSec, total)
+        const clipSec = clipDurationSec(draft.targetDurationSec || durationSec, draft.scenes.length)
         let clip = await generateVideo({
           model: videoModel,
           prompt: motion,
@@ -333,8 +353,8 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
           await log({
             status: 'ai_clips',
             phase: 'ai_clips',
-            message: `Reintentando clip ${i + 1}/${total}`,
-            line: `video ${i + 1}/${total} retry · ${clip.error.slice(0, 140)}`,
+            message: `Reintentando clip ${i + 1}`,
+            line: `video ${i + 1}/${draft.scenes.length} retry · ${clip.error.slice(0, 140)}`,
           })
           clip = await generateVideo({
             model: videoModel,
@@ -353,20 +373,20 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
           await log({
             status: 'ai_clips',
             phase: 'ai_clips',
-            percent: 36 + Math.round(((i + 1) / total) * 12),
-            message: `Clip ${i + 1}/${total} animado`,
-            line: `video ${i + 1}/${total} · ${videoModel}`,
+            percent: 36 + Math.round(((n + 1) / Math.max(1, total)) * 12),
+            message: `Clip ${i + 1} animado`,
+            line: `video ${i + 1}/${draft.scenes.length} · ${videoModel}`,
           })
-          console.log(`clip ${i + 1}/${total} · ${videoModel}`)
+          console.log(`clip ${i + 1}/${draft.scenes.length} · ${videoModel}`)
         } else {
           await log({
             status: 'ai_clips',
             phase: 'ai_clips',
-            percent: 36 + Math.round(((i + 1) / total) * 12),
-            message: `Clip ${i + 1}/${total} falló · paneo de emergencia`,
-            line: `video ${i + 1}/${total} FAIL · ${clip.error.slice(0, 160)}`,
+            percent: 36 + Math.round(((n + 1) / Math.max(1, total)) * 12),
+            message: `Clip ${i + 1} falló · paneo de emergencia`,
+            line: `video ${i + 1}/${draft.scenes.length} FAIL · ${clip.error.slice(0, 160)}`,
           })
-          console.warn(`clip ${i + 1}/${total} falló: ${clip.error}`)
+          console.warn(`clip ${i + 1}/${draft.scenes.length} falló: ${clip.error}`)
         }
         await pb.collection('videos').update(videoId, { draft })
       }
