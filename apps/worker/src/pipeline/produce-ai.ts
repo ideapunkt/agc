@@ -1,4 +1,4 @@
-import { access, rm, writeFile } from 'node:fs/promises'
+import { access, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type PocketBase from 'pocketbase'
 import {
@@ -506,7 +506,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     if (unsaved) {
       console.warn(`workDir conservado ${workDir}: hay stills o clips sin upload`)
     } else {
-      await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
+      console.log(`workDir conservado ${workDir}: clips y stills quedan para reutilizar`)
     }
   }
 }

@@ -109,7 +109,7 @@ function wordsFromAlignment(alignment?: {
   return captions
 }
 
-function groupCaptions(words: Caption[], maxWords = 4): Caption[] {
+function groupCaptions(words: Caption[], maxWords = 8): Caption[] {
   if (words.length === 0) return []
   const groups: Caption[] = []
   for (let i = 0; i < words.length; i += maxWords) {

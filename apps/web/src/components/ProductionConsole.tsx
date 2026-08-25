@@ -177,7 +177,7 @@ export function ProductionConsole({
             ? 'Cada still tarda 15–25 s. Las cajas se llenan al llegar. No recargues.'
             : phase === 'ai_clips'
               ? `${modelLabel} anima cada still (1–2 min por escena). Los personajes deben moverse, no solo la cámara.`
-              : 'Voz + render suele tardar 5–12 min. El log se mueve mientras encodea; no recargues.'}
+              : 'Voz + montaje ffmpeg suele tardar 2–6 min. El log avanza por escena; no recargues.'}
         </p>
         {phase === 'ai_clips' ? <RestartClipsButton videoId={videoId} compact /> : null}
       </div>
@@ -289,12 +289,12 @@ function heartbeat(
   }
   if (phase === 'render') {
     if (staleSec >= 45) {
-      return `chrome sin frames nuevos · ${staleSec}s · último ${progress.percent}%`
+      return `ffmpeg sin log nuevo · ${staleSec}s · último ${progress.percent}%`
     }
     return [
-      `chrome-headless frame ${progress.percent}%`,
-      'h264 ultrafast · concurrency 1',
-      'compositor still encoding…',
+      `ffmpeg concat/overlay ${progress.percent}%`,
+      'h264 ultrafast · una toma a la vez',
+      'quema subtítulos + mux…',
     ][pulse % 3]
   }
   if (phase === 'assets') return 'descarga clip stock…'

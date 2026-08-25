@@ -1,15 +1,14 @@
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import type PocketBase from 'pocketbase'
 import {
   appendProgress,
-  bumperDurationSec,
   estimateVoiceRenderSec,
-  parseDurationSec,
+  INTRO_SEC,
   type ProjectKind,
 } from '@agc/shared'
-import { captionsToSrt, synthesizeScene } from './tts.js'
-import { msToFrames, renderAgcVideo, secondsToFrames, type RenderProps } from './render.js'
+import { assembleTimeline, SCENE_AUDIO_TAIL_SEC } from './assemble.js'
+import { captionsToSrt, synthesizeScene, type Caption } from './tts.js'
 import { downloadMusicTrack } from './music.js'
 import { ledger, uploadRenderOutputs, withRetry, type Logger } from './common.js'
 
@@ -28,8 +27,8 @@ export type RenderableScene = {
 }
 
 /**
- * Cola común de las tres variantes de video: voz por escena, música, render de
- * Remotion, subida del MP4/SRT y cierre del registro.
+ * Voz por escena y montaje ffmpeg: video (cola 1.5 s) → audio → concat →
+ * subtítulos. No usa Chrome/Remotion para el MP4 final.
  */
 export async function voiceAndRender(opts: {
   pb: PocketBase
@@ -69,10 +68,16 @@ export async function voiceAndRender(opts: {
     line: `tts start · ${sceneCount} escenas · eta ~${Math.round(voiceEta / 60)} min`,
   })
 
-  const scenesOut: RenderProps['scenes'] = []
-  const srtScenes: { captions: { text: string; startMs: number; endMs: number }[]; offsetSec: number }[] = []
+  const assembled: {
+    videoPath?: string
+    imagePath?: string
+    audioPath: string
+    audioSec: number
+  }[] = []
+  const srtScenes: { captions: Caption[]; offsetSec: number }[] = []
   const manifestScenes: Array<Record<string, unknown>> = []
-  let offsetSec = 0
+  const hasIntro = opts.bumper === 'in_out'
+  let offsetSec = hasIntro ? INTRO_SEC : 0
 
   for (let i = 0; i < sceneCount; i++) {
     const scene = opts.scenes[i]!
@@ -80,7 +85,7 @@ export async function voiceAndRender(opts: {
       status: 'tts',
       phase: 'tts',
       percent: 35 + Math.round((i / sceneCount) * 10),
-      etaSec: Math.max(60, (sceneCount - i) * 12 + 240),
+      etaSec: Math.max(60, (sceneCount - i) * 12 + 120),
       message: `Escena ${i + 1}/${sceneCount}`,
       line: `media ${i + 1}/${sceneCount}${scene.visualQuery ? ` · ${scene.visualQuery}` : ''}`,
     })
@@ -107,17 +112,13 @@ export async function voiceAndRender(opts: {
       line: `tts ok scene ${i + 1} · ${tts.durationSec.toFixed(1)}s · ${tts.characters} chars`,
     })
 
-    scenesOut.push({
-      ...(media.videoSrc ? { videoSrc: media.videoSrc } : {}),
-      ...(media.imageSrc ? { imageSrc: media.imageSrc } : {}),
-      audioSrc: basename(tts.audioPath),
-      durationInFrames: secondsToFrames(tts.durationSec),
-      onScreenTitle: scene.onScreenTitle,
-      captions: tts.captions.map((c) => ({
-        text: c.text,
-        startFrame: msToFrames(c.startMs),
-        endFrame: Math.max(msToFrames(c.startMs) + 1, msToFrames(c.endMs)),
-      })),
+    const videoPath = media.videoSrc ? join(opts.publicDir, media.videoSrc) : undefined
+    const imagePath = media.imageSrc ? join(opts.publicDir, media.imageSrc) : undefined
+    assembled.push({
+      videoPath,
+      imagePath,
+      audioPath: tts.audioPath,
+      audioSec: tts.durationSec,
     })
     srtScenes.push({ captions: tts.captions, offsetSec })
     manifestScenes.push({
@@ -125,25 +126,12 @@ export async function voiceAndRender(opts: {
       narration: scene.narration,
       visualQuery: scene.visualQuery || '',
       onScreenTitle: scene.onScreenTitle || '',
-      durationSec: tts.durationSec,
+      durationSec: tts.durationSec + SCENE_AUDIO_TAIL_SEC,
       ...(media.videoSrc ? { videoPath: media.videoSrc } : {}),
       ...(media.imageSrc ? { imagePath: media.imageSrc } : {}),
       ...(media.stock ? { stock: media.stock } : {}),
     })
-    offsetSec += tts.durationSec
-  }
-
-  const targetSec = parseDurationSec(opts.targetDurationSec || offsetSec)
-  const bumperSec = bumperDurationSec(opts.bumper)
-  const padded = padScenesToTarget(scenesOut, offsetSec, targetSec, bumperSec)
-  if (padded.addedSec > 0.4) {
-    offsetSec = padded.offsetSec
-    await log({
-      phase: 'tts',
-      percent: 56,
-      message: 'Ajustando duración al objetivo',
-      line: `pad +${padded.addedSec.toFixed(1)}s · locución → ${targetSec}s con cortinilla`,
-    })
+    offsetSec += tts.durationSec + SCENE_AUDIO_TAIL_SEC
   }
 
   const music = await downloadMusicTrack({ musicId: opts.musicId, destDir: opts.publicDir })
@@ -163,58 +151,45 @@ export async function voiceAndRender(opts: {
     })
   }
 
+  const srtPath = join(opts.workDir, 'captions.srt')
+  await writeFile(srtPath, captionsToSrt(srtScenes), 'utf8')
+
+  const outputPath = join(opts.workDir, 'final.mp4')
+  const logoPath = opts.logoSrc ? join(opts.publicDir, opts.logoSrc) : undefined
+  const musicPath = music ? join(opts.publicDir, music.src) : undefined
+
   await log({
     status: 'render',
     phase: 'render',
     percent: 58,
-    etaSec: Math.max(180, Math.round(offsetSec * 8)),
-    message: 'Empaquetando composición Remotion',
-    line: `remotion bundle · ${opts.orientation} · ${Math.round(offsetSec)}s · ${scenesOut.length} seq`,
+    etaSec: Math.max(60, Math.round(offsetSec * 2)),
+    message: 'Montando escenas con ffmpeg',
+    line: `ffmpeg · ${opts.orientation} · ${sceneCount} tomas · cola ${SCENE_AUDIO_TAIL_SEC}s`,
   })
 
-  const outputPath = join(opts.workDir, 'final.mp4')
-  await renderAgcVideo({
+  const assembledOut = await assembleTimeline({
+    workDir: opts.workDir,
+    orientation: opts.orientation,
+    bumper: opts.bumper,
+    logoPath,
+    musicPath,
+    musicVolume: music?.volume,
     outputPath,
-    publicDir: opts.publicDir,
-    props: {
-      title: opts.title,
-      sourceDomain: opts.sourceDomain || '',
-      orientation: opts.orientation,
-      brandName: opts.brandName,
-      logoSrc: opts.logoSrc || undefined,
-      contactUrl: opts.contactUrl || undefined,
-      contactPhone: opts.contactPhone || undefined,
-      bumper: opts.bumper || 'none',
-      musicSrc: music?.src,
-      musicVolume: music?.volume,
-      musicCredit: music?.credit,
-      musicLicense: music?.license,
-      scenes: scenesOut,
-    },
-    onProgress: (info) => {
-      const line =
-        info.stitchStage === 'preparing'
-          ? 'h264 clips para chrome'
-          : info.stitchStage === 'bundling'
-            ? 'webpack bundle remotion'
-            : `remotion ${info.stitchStage} · frames ${info.renderedFrames}/${info.encodedFrames} · ${info.percent}%`
-      void log(
+    srtPath,
+    scenes: assembled,
+    onProgress: async (message, line, percent) => {
+      await log(
         {
           status: 'render',
           phase: 'render',
-          percent: 58 + Math.round(info.percent * 0.4),
-          etaSec: info.etaSec,
-          message:
-            info.stitchStage === 'muxing' ? 'Muxing audio + video' : `Render ${info.percent}%`,
+          percent,
+          message,
           line,
         },
         { soft: true },
       )
     },
   })
-
-  const srtPath = join(opts.workDir, 'captions.srt')
-  await writeFile(srtPath, captionsToSrt(srtScenes), 'utf8')
 
   await log({
     phase: 'render',
@@ -237,13 +212,13 @@ export async function voiceAndRender(opts: {
       stage: 'ready',
       review_gate: '',
       error: '',
-      duration_sec: Math.round((offsetSec + bumperSec) * 10) / 10,
+      duration_sec: Math.round(assembledOut.durationSec * 10) / 10,
       progress: appendProgress(opts.logger.snapshot(), {
         phase: 'ready',
         percent: 100,
         etaSec: 0,
         message: 'Video listo',
-        line: `ready ${opts.slug}.mp4 · ${Math.round(offsetSec + bumperSec)}s · ${megabytes} MB`,
+        line: `ready ${opts.slug}.mp4 · ${Math.round(assembledOut.durationSec)}s · ${megabytes} MB`,
       }),
       summary: opts.summary.slice(0, 4000),
       source_title: opts.title.slice(0, 300),
@@ -263,33 +238,11 @@ export async function voiceAndRender(opts: {
         musicId: music?.trackKey || 'none',
         musicCredit: music?.credit || '',
         musicLicense: music?.license || '',
-        targetDurationSec: targetSec,
+        targetDurationSec: Math.round(assembledOut.durationSec),
+        assemble: 'ffmpeg',
         scenes: manifestScenes,
       },
     }),
   )
-  return { durationSec: offsetSec + bumperSec }
-}
-
-function padScenesToTarget(
-  scenes: RenderProps['scenes'],
-  spokenSec: number,
-  targetSec: number,
-  bumperSec: number,
-) {
-  const contentTarget = Math.max(spokenSec, targetSec - bumperSec)
-  const addedSec = contentTarget - spokenSec
-  if (addedSec <= 0.4 || !scenes.length) {
-    return { offsetSec: spokenSec, addedSec: 0 }
-  }
-  const extraFrames = secondsToFrames(contentTarget) - scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0)
-  if (extraFrames <= 0) return { offsetSec: spokenSec, addedSec: 0 }
-  const n = scenes.length
-  let left = extraFrames
-  for (let i = 0; i < n; i++) {
-    const share = i === n - 1 ? left : Math.max(0, Math.floor(extraFrames / n))
-    scenes[i]!.durationInFrames += share
-    left -= share
-  }
-  return { offsetSec: contentTarget, addedSec }
+  return { durationSec: assembledOut.durationSec }
 }
