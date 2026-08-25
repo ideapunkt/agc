@@ -264,7 +264,7 @@ function createAGCServer(tenant: Tenant) {
           review_url: `${APP_URL}/app/videos/${created.video_id}`,
           hint:
             input.mode === 'guided'
-              ? 'Guiado: pausa en guión, stills y movimiento. En motion editá motionPrompt (personajes, objetos, entorno) de cada escena antes de approve_stage. reopen_stage vuelve a cualquier etapa de un video listo.'
+              ? 'Guiado: pausa en plan de tomas, stills, movimiento y locución (después de los clips). approve_stage para continuar. reopen_stage vuelve a cualquier etapa de un video listo.'
               : 'Llamá get_job hasta status=done o failed. reopen_stage permite rehacer movimiento o clips conservando stills.',
         })
       } catch (err) {
@@ -438,7 +438,7 @@ function createAGCServer(tenant: Tenant) {
     'update_stage',
     {
       description:
-        'Actualiza el borrador en awaiting_review. gate=script/scene_images: título, resumen y escenas. gate=motion: motionPrompt (movimiento de personajes, objetos y entorno) y motionMode (animate|ken_burns) por escena. gate=assets: visualQuery (rebusca 4 clips). gate=photo_order/copy: draft de real estate. gate=layout: placas del post.',
+        'Actualiza el borrador en awaiting_review. gate=script/scene_images/clips: título, resumen y escenas. gate=motion: motionPrompt y motionMode por escena. gate=assets: visualQuery (rebusca 4 clips). gate=photo_order/copy: draft de real estate. gate=layout: placas del post.',
       inputSchema: {
         video_id: z.string().min(10),
         gate: gateEnum.optional(),
@@ -569,7 +569,7 @@ function createAGCServer(tenant: Tenant) {
     'approve_stage',
     {
       description:
-        'Aprueba el gate actual y reencola el job: script → imágenes, scene_images → motion, motion → Seedance, assets/copy → voz+render, photo_order → copy, layout → placas.',
+        'Aprueba el gate actual y reencola el job: script → imágenes, scene_images → motion, motion → Seedance, clips → voz, assets/copy → voz+render, photo_order → copy, layout → placas.',
       inputSchema: {
         video_id: z.string().min(10),
         gate: gateEnum.optional(),
@@ -869,6 +869,9 @@ function reviewHint(gate: string) {
   }
   if (gate === 'motion') {
     return 'Revisá motionPrompt de cada escena (personajes, objetos, entorno) y motionMode animate|ken_burns. update_stage gate=motion, luego approve_stage para Seedance.'
+  }
+  if (gate === 'clips') {
+    return 'Revisá la locución (escrita a la medida de cada clip). update_stage gate=clips, luego approve_stage para voz y montaje.'
   }
   return 'Revisá/editá el draft y approve_stage con gate=script.'
 }

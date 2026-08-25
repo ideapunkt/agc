@@ -12,13 +12,15 @@ export function ScriptReviewForm({
   videoId: string
   draft: VideoDraft
   kind?: string
-  gate?: 'script' | 'scene_images'
+  gate?: 'script' | 'scene_images' | 'clips'
   videoModel?: string
   bumper?: string
   orientation?: 'horizontal' | 'vertical'
 }) {
   const isAi = kind === 'ai_video'
   const reviewingImages = gate === 'scene_images'
+  const reviewingNarration = gate === 'clips'
+  const planningShots = isAi && gate === 'script'
   const style = isAi ? findVisualStyle(draft.visualStyle) : null
   const spokenWords = countWords(draft.scenes.map((scene) => scene.narration).join(' '))
   const budget = draft.targetDurationSec
@@ -50,7 +52,11 @@ export function ScriptReviewForm({
             className="mt-2 w-full border border-line bg-bg px-3 py-2 font-mono text-sm leading-relaxed"
           />
           <span className="mt-1 block text-xs text-muted">
-            Se guarda como referencia; el guión de abajo es lo que se locuta.
+            {isAi
+              ? reviewingNarration
+                ? 'Se guarda como referencia. Abajo está la locución escrita a la medida de cada toma.'
+                : 'Se guarda como referencia. Abajo está el plan de tomas; la locución se escribe después de los clips.'
+              : 'Se guarda como referencia; el guión de abajo es lo que se locuta.'}
           </span>
         </label>
       </section>
@@ -106,19 +112,25 @@ export function ScriptReviewForm({
 
       <section className="border border-line bg-surface p-6">
         <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">
-          3 · Guión {isAi ? 'y prompts de imagen' : 'y búsqueda visual'}
+          3 · {reviewingNarration ? 'Locución' : isAi ? 'Plan de tomas' : 'Guión y búsqueda visual'}
         </p>
         <p className="mt-2 text-sm text-muted">
           {reviewingImages
             ? 'Firmá las stills. Regenerá escena por escena si no calzan el estilo. Después vas a definir el movimiento de cada toma.'
-            : isAi
-              ? 'Cada escena tiene locución y un prompt de contenido. El estilo de arriba se inyecta al generar.'
-              : 'Cada escena tiene locución, título en pantalla y query de stock en inglés.'}
-          {budget
+            : reviewingNarration
+              ? 'La locución ya está medida al clip de cada escena. Editá si hace falta; después se sintetiza la voz.'
+              : planningShots
+                ? 'Cada escena es una toma: título en pantalla y prompt de imagen. La locución se escribe cuando los clips existan.'
+                : isAi
+                  ? 'Cada escena tiene locución y un prompt de contenido. El estilo de arriba se inyecta al generar.'
+                  : 'Cada escena tiene locución, título en pantalla y query de stock en inglés.'}
+          {budget && !planningShots
             ? ` ${budget.sceneCount} tomas de ${budget.clipSec}s · locución ~${budget.speechSec}s (${budget.wordsPerScene} palabras por escena). Objetivo ${formatDurationLabel(budget.durationSec)} · ${spokenWords} palabras escritas (tope ${budget.maxWords}). El clip manda: si la voz es más larga, se acelera.`
-            : draft.targetDurationSec
-              ? ` Objetivo: ${formatDurationLabel(draft.targetDurationSec)} (${spokenWords} palabras de locución).`
-              : ''}
+            : budget && planningShots
+              ? ` ${budget.sceneCount} tomas de ${budget.clipSec}s. Objetivo ${formatDurationLabel(budget.durationSec)}.`
+              : draft.targetDurationSec
+                ? ` Objetivo: ${formatDurationLabel(draft.targetDurationSec)} (${spokenWords} palabras de locución).`
+                : ''}
         </p>
         <div className="mt-6 space-y-6">
           {draft.scenes.map((scene, index) => (
@@ -181,16 +193,20 @@ export function ScriptReviewForm({
               ) : reviewingImages ? (
                 <p className="mt-3 font-mono text-xs text-muted">Sin still — se genera al continuar.</p>
               ) : null}
+              {reviewingNarration || (!isAi && !reviewingImages) ? (
               <label className="mt-3 block">
                 <span className="font-mono text-xs text-muted">Locución</span>
                 <textarea
                   name={`scene_${index}_narration`}
-                  required
+                  required={reviewingNarration || !isAi}
                   rows={3}
                   defaultValue={scene.narration}
                   className="mt-2 w-full border border-line bg-surface px-3 py-2"
                 />
               </label>
+              ) : (
+                <input type="hidden" name={`scene_${index}_narration`} value={scene.narration || ''} />
+              )}
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="font-mono text-xs text-muted">Título en pantalla</span>
@@ -237,9 +253,13 @@ export function ScriptReviewForm({
         >
           {reviewingImages
             ? 'Aprobar stills y definir movimiento'
-            : isAi
-              ? 'Aprobar guión y generar stills'
-              : 'Aprobar guión y buscar clips'}
+            : reviewingNarration
+              ? 'Aprobar locución y sintetizar voz'
+              : planningShots
+                ? 'Aprobar plan y generar stills'
+                : isAi
+                  ? 'Aprobar guión y generar stills'
+                  : 'Aprobar guión y buscar clips'}
         </button>
       </div>
     </form>

@@ -109,6 +109,125 @@ ${input.prompt.slice(0, 6000)}`
   return expanded
 }
 
+/**
+ * Plan visual: cuántas tomas, qué se ve, qué se busca. Sin locución.
+ * La voz se escribe después, midiendo cada clip.
+ */
+export async function writeShotList(input: {
+  prompt: string
+  language: string
+  style?: VisualStyle | string
+  durationSec?: number
+  videoModel?: string | null
+  bumper?: string | null
+}): Promise<ScriptResult> {
+  const budget = narrationBudget(input.durationSec, input.videoModel, input.bumper)
+  const style = findVisualStyle(typeof input.style === 'string' ? input.style : input.style?.key)
+  const prompt = `Eres director de fotografía de una mesa de producción. Armá el PLAN DE TOMAS. Todavía NO hay locución: eso se escribe cuando existan los clips.
+
+Reglas:
+- Idioma de salida (title, summary, onScreenTitle): ${input.language}
+- EXACTAMENTE ${budget.sceneCount} escenas. Ni una más ni una menos. Cada toma durará ~${budget.clipSec}s.
+- Arco visual: gancho → contexto → desarrollo → detalle → cierre.
+- Cada escena aporta algo nuevo; no repitas el mismo cuadro.
+- No inventes cifras, precios ni promesas que el pedido no mencione.
+- summary: 4 a 5 frases que cuenten la idea entera (para el equipo, no se locuta todavía).
+- title: titular corto para overlay (máx 8 palabras).
+- onScreenTitle: etiqueta corta en ${input.language} (máx 6 palabras).
+- visualQuery: 3 a 6 palabras en INGLÉS para buscar video stock de acción REAL.
+  Prohibido: animation, animated, illustration, typography, text, infographic, whiteboard, kinetic, 3d, render, motion graphics, savings chart, UI mockup.
+- imagePrompt: prompt en INGLÉS que describe SOLO el contenido de la escena (sujeto, acción, lugar).
+  20 a 40 palabras. NO repitas el estilo visual: el sistema lo inyecta. Sin texto ni logos.
+- cast: personajes u objetos que se repiten. name + look YA en el estilo "${style.label}".
+  Si no hay elenco recurrente, devolvé [].
+  Estilo bloqueado: ${style.label}. ${style.note}.
+- NO incluyas campo narration.
+
+Responde SOLO JSON:
+{
+  "title": string,
+  "summary": string,
+  "cast": [{ "name": string, "look": string }],
+  "scenes": [{ "visualQuery": string, "onScreenTitle": string, "imagePrompt": string }]
+}
+
+Pedido del cliente:
+${input.prompt.slice(0, 6000)}`
+
+  const parsed = await chatJson<ScriptResult>({ prompt, temperature: 0.4 })
+  parsed.scenes = (parsed.scenes || []).map((scene) => ({
+    ...scene,
+    narration: '',
+    visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
+    imagePrompt: (scene.imagePrompt || '').trim(),
+  }))
+  parsed.cast = (parsed.cast || [])
+    .map((member) => ({
+      name: String(member?.name || '').trim().slice(0, 80),
+      look: String(member?.look || '').trim().slice(0, 400),
+    }))
+    .filter((member) => member.name && member.look)
+    .slice(0, 8)
+  if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
+  parsed.scenes = parsed.scenes.slice(0, budget.sceneMax)
+  const filled = await fillSceneCount(parsed, budget, input.language, 'ai')
+  filled.scenes = filled.scenes.map((scene) => ({ ...scene, narration: '' }))
+  return filled
+}
+
+/** Locución por escena, cabiendo en los segundos reales de cada toma. */
+export async function writeNarration(input: {
+  prompt: string
+  language: string
+  title: string
+  summary: string
+  scenes: {
+    onScreenTitle?: string
+    imagePrompt?: string
+    visualQuery?: string
+    speechSec: number
+    words: number
+  }[]
+}): Promise<string[]> {
+  const lines = input.scenes
+    .map((scene, i) => {
+      return `${i + 1}. ${scene.speechSec.toFixed(1)}s · máx ${scene.words} palabras
+Título: ${scene.onScreenTitle || '—'}
+Still: ${scene.imagePrompt || scene.visualQuery || '—'}`
+    })
+    .join('\n\n')
+  const prompt = `Eres guionista. Las tomas YA existen. Escribí la locución para que quepa EN cada clip. Si te pasás, el audio se acelera y suena mal.
+
+Reglas:
+- Idioma: ${input.language}
+- Una narration por escena, mismo orden. EXACTAMENTE ${input.scenes.length} entradas.
+- Cada escena: una o dos frases, tope de palabras indicado. Frases completas para voz.
+- Arco: gancho → contexto → desarrollo → detalle → cierre.
+- Cada escena aporta algo nuevo; no repitas.
+- No inventes cifras, precios ni promesas que el pedido no mencione.
+- Escribí mirando lo que se ve (still), no un texto genérico.
+
+Titular: ${input.title}
+Resumen: ${input.summary}
+
+Pedido del cliente:
+${input.prompt.slice(0, 4000)}
+
+Tomas:
+${lines}
+
+Responde SOLO JSON: { "narrations": string[] }`
+
+  const parsed = await chatJson<{ narrations?: string[] }>({ prompt, temperature: 0.35 })
+  const rows = (parsed.narrations || []).map((row) => String(row || '').trim())
+  return input.scenes.map((scene, i) => {
+    const text = rows[i] || ''
+    if (text) return text
+    const fallback = scene.onScreenTitle || scene.imagePrompt || input.title
+    return fallback.slice(0, 120)
+  })
+}
+
 async function fillSceneCount(
   parsed: ScriptResult,
   budget: ReturnType<typeof narrationBudget>,
@@ -149,7 +268,7 @@ export async function writeMotionActions(input: {
   language: string
   styleLabel: string
   scenes: {
-    narration: string
+    narration?: string
     imagePrompt?: string
     onScreenTitle?: string
     motionMode?: string
@@ -176,8 +295,8 @@ ${input.scenes
   .map((scene, i) => {
     const paneo = scene.motionMode === 'ken_burns' ? ' [SOLO PANEO: actions=""]' : ''
     return `${i + 1}.${paneo} Título: ${scene.onScreenTitle || '—'}
-Locución: ${scene.narration}
-Still: ${scene.imagePrompt || '—'}`
+Cuadro: ${scene.imagePrompt || '—'}
+Locución (si hay): ${scene.narration || 'todavía no hay locución; animá lo visible'}`
   })
   .join('\n\n')}
 
@@ -197,8 +316,12 @@ Responde SOLO JSON: { "actions": string[] }`
   }
 }
 
-function fallbackMotion(scene: { narration: string; imagePrompt?: string }) {
-  const beat = scene.narration.split(/[.!?]/)[0] || scene.narration
+function fallbackMotion(scene: { narration?: string; imagePrompt?: string }) {
+  const beat =
+    (scene.imagePrompt || scene.narration || 'El cuadro').split(/[.!?]/)[0] ||
+    scene.imagePrompt ||
+    scene.narration ||
+    'El cuadro'
   const still = scene.imagePrompt ? ` En el cuadro: ${scene.imagePrompt}.` : ''
   return `${beat}. Los personajes caminan, gesticulan y se miran; las manos usan objetos; tela, vapor o luz de fondo se mueven.${still}`
 }

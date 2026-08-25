@@ -19,7 +19,7 @@ export const reviewGateSchema = z.enum([
 ])
 
 export const draftSceneSchema = z.object({
-  narration: z.string().min(1),
+  narration: z.string().default(''),
   visualQuery: z.string().min(1),
   onScreenTitle: z.string().optional().default(''),
   imagePrompt: z.string().optional(),

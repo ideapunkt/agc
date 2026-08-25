@@ -171,7 +171,7 @@ export default async function VideoDetailPage({
         </>
       ) : null}
 
-      {reviewing && (gate === 'script' || gate === 'scene_images') ? (
+      {reviewing && (gate === 'script' || gate === 'scene_images' || gate === 'clips') ? (
         <div className="mt-10">
           <ScriptReviewForm
             videoId={video.id}

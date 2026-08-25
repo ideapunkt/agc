@@ -162,7 +162,7 @@ export async function updateVideoDraft(
     throw new ReviewError(`Gate actual: ${video.review_gate || 'ninguno'}`)
   }
 
-  if (activeGate === 'script' || activeGate === 'scene_images' || activeGate === 'motion') {
+  if (activeGate === 'script' || activeGate === 'scene_images' || activeGate === 'motion' || activeGate === 'clips') {
     const previous = videoDraftSchema.safeParse(video.draft)
     const parsed = videoDraftSchema.parse({
       ...(previous.success ? previous.data : {}),
@@ -355,6 +355,14 @@ export async function approveVideoStage(
       }
     }
   }
+  if (gate === 'clips') {
+    const draft = videoDraftSchema.parse(video.draft)
+    for (let i = 0; i < draft.scenes.length; i++) {
+      if (!draft.scenes[i]?.narration?.trim()) {
+        throw new ReviewError(`Falta la locución de la escena ${i + 1}`)
+      }
+    }
+  }
 
   const kind = String(video.kind || 'stock_video')
   let resumeFrom = resumeFromForGate(gate, kind)
@@ -363,7 +371,7 @@ export async function approveVideoStage(
     const draft = videoDraftSchema.parse(video.draft)
     if (draft.scenes.some((scene) => !scene.imageUploadId)) resumeFrom = 'images_continue'
     else if (!draft.scenes.some((scene) => sceneWantsMotion(scene, video.video_model))) {
-      resumeFrom = 'tts'
+      resumeFrom = 'ai_clips'
     }
   }
   if (gate === 'motion') {
@@ -374,7 +382,7 @@ export async function approveVideoStage(
     }
     const model = videoModelPatch || String(video.video_model || '')
     const wants = draft.scenes.some((scene) => sceneWantsMotion(scene, model))
-    if (!wants) resumeFrom = 'tts'
+    if (!wants) resumeFrom = 'ai_clips'
     else if (isKenBurnsVideoModel(model)) {
       videoModelPatch = DEFAULT_VIDEO_MODEL_KEY
     }
@@ -721,7 +729,8 @@ function resumeFromForGate(gate: ReviewGate, kind: string) {
     if (kind === 'ai_video') return 'motion'
     return 'tts'
   }
-  if (gate === 'motion' || gate === 'clips') return 'ai_clips'
+  if (gate === 'motion') return 'ai_clips'
+  if (gate === 'clips') return 'tts'
   return 'tts'
 }
 

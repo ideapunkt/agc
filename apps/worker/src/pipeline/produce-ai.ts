@@ -8,6 +8,7 @@ import {
   DEFAULT_IMAGE_MODEL_KEY,
   DEFAULT_STYLE_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
+  SPEECH_TAIL_SEC,
   nativeClipSec,
   countWords,
   fallbackVideoModel,
@@ -19,7 +20,7 @@ import {
   type ProductionProgress,
   type VideoDraft,
 } from '@agc/shared'
-import { writeMotionActions, writeScript } from './script.js'
+import { writeMotionActions, writeNarration, writeShotList } from './script.js'
 import { persistSceneClip, persistSceneImage, resolveSceneImage, restoreSceneClip, restoreSceneImage, stillDataUrlForVideo } from './images.js'
 import { generateVideo, summarizeVideoGenError, videoGenErrorKind } from './openrouter.js'
 import {
@@ -34,9 +35,10 @@ import {
   type ProduceResult,
 } from './common.js'
 import { voiceAndRender } from './voice-render.js'
+import { scenePictureDuration } from './assemble.js'
 import { resolveCaptionLook, restyleCaptionsIfRequested } from './restyle-captions.js'
 
-/** prompt → guión → imágenes IA → (opcional video IA) → voz + música → render. */
+/** prompt → plan de tomas → stills → clips → locución → voz + montaje. */
 export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<ProduceResult> {
   const videoId = String(job.video || '')
   if (!videoId) throw new Error('Job sin video asociado')
@@ -120,13 +122,12 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         phase: 'script',
         percent: 8,
         etaSec: 30,
-        message: 'Escribiendo guión y prompts de imagen',
-        line: `openrouter · guión ia · ${nativeClipSec(videoModel)}s/clip · ${prompt.slice(0, 72)}`,
+        message: 'Armando el plan de tomas',
+        line: `openrouter · plan visual · ${nativeClipSec(videoModel)}s/clip · ${prompt.slice(0, 72)}`,
       })
-      const script = await writeScript({
+      const script = await writeShotList({
         prompt,
         language,
-        visuals: 'ai',
         style,
         durationSec,
         videoModel,
@@ -165,8 +166,8 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         phase: 'script',
         percent: 16,
         etaSec: 8,
-        message: 'Guión listo',
-        line: `guión ${draft.scenes.length} escenas · ${countWords(draft.scenes.map((s) => s.narration).join(' '))} pal · ${durationSec}s · style=${style.key} · image=${imageModel} · video=${videoModel}`,
+        message: 'Plan de tomas listo',
+        line: `plan ${draft.scenes.length} escenas · ${durationSec}s · style=${style.key} · image=${imageModel} · video=${videoModel}`,
       })
       await ledger(pb, userId, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
 
@@ -468,6 +469,57 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     }
 
     if (!(await jobStillCurrent(pb, job.id, runToken))) return { abandoned: true }
+
+    if (draft.scenes.some((scene) => countWords(scene.narration) < 6)) {
+      const clipSec = nativeClipSec(videoModel)
+      await log({
+        phase: 'script',
+        percent: 50,
+        etaSec: 25,
+        message: 'Escribiendo locución a la medida de cada toma',
+        line: `locución · ${draft.scenes.length} escenas · clip ${clipSec}s`,
+      })
+      const timed = []
+      for (let i = 0; i < draft.scenes.length; i++) {
+        const scene = draft.scenes[i]!
+        const videoPath =
+          scene.clipPath && (await exists(join(publicDir, scene.clipPath)))
+            ? join(publicDir, scene.clipPath)
+            : undefined
+        const pictureDur = await scenePictureDuration({ videoPath, defaultClipSec: clipSec })
+        const speechSec = Math.max(3.2, Math.round((pictureDur - SPEECH_TAIL_SEC) * 10) / 10)
+        timed.push({
+          onScreenTitle: scene.onScreenTitle,
+          imagePrompt: scene.imagePrompt,
+          visualQuery: scene.visualQuery,
+          speechSec,
+          words: Math.max(8, Math.round(speechSec * 2.8)),
+        })
+      }
+      const narrations = await writeNarration({
+        prompt,
+        language,
+        title: draft.title,
+        summary: draft.summary,
+        scenes: timed,
+      })
+      draft.scenes = draft.scenes.map((scene, i) => ({
+        ...scene,
+        narration: narrations[i] || scene.narration,
+      }))
+      await pb.collection('videos').update(videoId, { draft })
+      await ledger(pb, userId, videoId, 'openrouter', 1, { phase: 'narration' })
+      await log({
+        phase: 'script',
+        percent: 52,
+        message: 'Locución lista',
+        line: `locución ${countWords(draft.scenes.map((s) => s.narration).join(' '))} pal · ${draft.scenes.length} tomas`,
+      })
+    }
+    if (mode === 'guided' && resumeFrom !== 'tts') {
+      await pauseReview(pb, job.id, videoId, 'clips')
+      return { paused: true, gate: 'clips' }
+    }
 
     draft.captionLook = captionLook
     await voiceAndRender({
