@@ -38,6 +38,7 @@ export function BrandingPanel({
           <input
             name="contact_url"
             defaultValue={contactUrl}
+            autoComplete="off"
             maxLength={200}
             placeholder="https://tu-sitio.com"
             className="mt-2 w-full border border-line bg-bg px-3 py-2"
@@ -48,6 +49,7 @@ export function BrandingPanel({
           <input
             name="contact_phone"
             defaultValue={contactPhone}
+            autoComplete="off"
             maxLength={40}
             placeholder="+52 55 0000 0000"
             className="mt-2 w-full border border-line bg-bg px-3 py-2"

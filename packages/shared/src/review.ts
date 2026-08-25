@@ -444,8 +444,8 @@ function hasStills(draft: VideoDraft) {
 }
 
 /**
- * Reabre un proyecto listo, fallido o en revisión y lo deja en una etapa
- * anterior. Conserva guión, stills y prompts salvo que el usuario los edite.
+ * Reabre un proyecto listo, fallido, en revisión o trabado en producción
+ * y lo deja en una etapa anterior. Un render colgado se interrumpe (nuevo run_token).
  */
 export async function reopenVideoStage(
   pb: PocketBase,
@@ -464,13 +464,13 @@ export async function reopenVideoStage(
   const video = await loadOwnedVideo(pb, accountId, videoId)
   const kind = String(video.kind || 'stock_video')
   const status = String(video.status || '')
-  if (PROCESSING_STATUSES.has(status)) {
-    throw new ReviewError('Esperá a que termine la producción en curso para reabrir una etapa.')
-  }
-  if (!['ready', 'failed', 'awaiting_review'].includes(status)) {
+  if (!video.draft) throw new ReviewError('Falta el borrador.')
+  if (
+    !['ready', 'failed', 'awaiting_review'].includes(status) &&
+    !PROCESSING_STATUSES.has(status)
+  ) {
     throw new ReviewError('Este proyecto no se puede reabrir ahora.')
   }
-  if (!video.draft) throw new ReviewError('Falta el borrador.')
 
   const allowed = reopenTargetsForKind(kind)
   let target = input.target

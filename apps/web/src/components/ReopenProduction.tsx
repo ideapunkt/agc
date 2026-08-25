@@ -127,8 +127,8 @@ export function ReopenProduction({
       <h2 className="mt-2 text-xl font-semibold text-balance">Volver a una etapa</h2>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
         El MP4 actual se conserva hasta el próximo render. Lo que no edites (guión, stills,
-        movimiento) se reutiliza. Podés saltar directo a movimiento o a clips si las imágenes
-        ya están bien.
+        movimiento) se reutiliza. Si el proyecto está renderizando, esto corta el job trabado
+        y vuelve a la etapa que elijas.
       </p>
 
       <ol className="mt-6 divide-y divide-line border border-line">

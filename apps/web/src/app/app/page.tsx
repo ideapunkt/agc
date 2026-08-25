@@ -230,13 +230,17 @@ export default async function AppPage({
                     <a href={`/app/videos/${v.id}`} className="font-mono text-sm text-accent">
                       {GATE_CTA[String(v.review_gate || '')] || 'Revisar'}
                     </a>
+                  ) : v.status === 'failed' ? (
+                    <a href={`/app/videos/${v.id}`} className="font-mono text-sm text-primary">
+                      Ver fallo
+                    </a>
                   ) : (
-                    <a href={`/app/videos/${v.id}`} className="font-mono text-sm text-muted">
-                      {v.stage === 'render'
-                        ? 'Renderizando…'
-                        : v.stage === 'tts'
-                          ? 'Sintetizando voz…'
-                          : v.stage || v.status}
+                    <a href={`/app/videos/${v.id}`} className="font-mono text-sm text-accent">
+                      {v.status === 'render' || v.stage === 'render'
+                        ? 'Abrir (render)'
+                        : v.status === 'tts' || v.stage === 'tts'
+                          ? 'Abrir (voz)'
+                          : 'Abrir'}
                     </a>
                   )}
                 </li>

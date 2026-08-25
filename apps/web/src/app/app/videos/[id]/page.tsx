@@ -64,7 +64,7 @@ export default async function VideoDetailPage({
   const zipFile = String(video.output_zip || '')
   const aiDraft = kind === 'ai_video' ? (video.draft as VideoDraft | undefined) : undefined
   const kenBurns = isKenBurnsVideoModel(String(video.video_model || ''))
-  const canReopen = ['ready', 'failed', 'awaiting_review'].includes(String(video.status))
+  const canReopen = Boolean(video.draft)
   let socialUploads: { id: string; label: string }[] = []
   if (isPost) {
     try {
@@ -226,7 +226,11 @@ export default async function VideoDetailPage({
         </section>
       )}
 
-      {aiDraft?.scenes?.length && (video.status === 'ready' || video.status === 'failed') ? (
+      {aiDraft?.scenes?.length &&
+      (video.status === 'ready' ||
+        video.status === 'failed' ||
+        video.status === 'render' ||
+        video.status === 'tts') ? (
         <AiStoryboard
           videoId={video.id}
           draft={aiDraft}
