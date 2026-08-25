@@ -24,6 +24,12 @@ import {
 import { findStockCandidates, type StockCandidate } from './stock'
 import { emptyProgress } from './progress'
 import { parseCaptionLook, type CaptionLook } from './captions'
+import { realEstateTourDurationSec } from './duration'
+import {
+  assertTourCast,
+  includedTourPhotos,
+  tourNeedsVision,
+} from './real-estate'
 
 export class ReviewError extends Error {
   constructor(message: string) {
@@ -250,12 +256,18 @@ async function loadGateVideo(
   return video
 }
 
-/** Reordena y reetiqueta las fotos de un proyecto real estate en gate=photo_order. */
+/** Reordena, reetiqueta y cura el elenco de un proyecto real estate en gate=photo_order. */
 export async function updateRealEstatePhotos(
   pb: PocketBase,
   accountId: string,
   videoId: string,
-  photos: { uploadId: string; label?: string; order?: number }[],
+  photos: {
+    uploadId: string
+    label?: string
+    order?: number
+    visionNotes?: string
+    included?: boolean
+  }[],
 ) {
   const video = await loadGateVideo(pb, accountId, videoId, 'photo_order')
   const draft = realEstateDraftSchema.parse(video.draft)
@@ -267,18 +279,40 @@ export async function updateRealEstatePhotos(
     .forEach((row, i) => {
       const existing = byId.get(row.uploadId)
       if (!existing) throw new ReviewError(`La foto ${row.uploadId} no está en este proyecto.`)
-      next.push({ ...existing, label: row.label ?? existing.label, order: i })
+      next.push({
+        ...existing,
+        label: row.label ?? existing.label,
+        visionNotes: row.visionNotes ?? existing.visionNotes,
+        included: row.included ?? existing.included,
+        order: i,
+      })
       byId.delete(row.uploadId)
     })
   for (const leftover of byId.values()) {
     next.push({ ...leftover, order: next.length })
   }
+  try {
+    assertTourCast(next)
+  } catch (err) {
+    throw new ReviewError(err instanceof Error ? err.message : 'Elenco inválido.')
+  }
   draft.photos = next
-  await pb.collection('videos').update(video.id, { draft })
+  draft.targetDurationSec = realEstateTourDurationSec(
+    includedTourPhotos(next).length,
+    video.bumper as string | undefined,
+  )
+  await pb.collection('videos').update(video.id, {
+    draft,
+    duration_sec: draft.targetDurationSec,
+  })
   for (const photo of next) {
     await pb
       .collection('uploads')
-      .update(photo.uploadId, { sort_order: photo.order, label: photo.label })
+      .update(photo.uploadId, {
+        sort_order: photo.order,
+        label: photo.label,
+        vision_notes: photo.visionNotes,
+      })
       .catch(() => undefined)
   }
   return { video_id: video.id as string, photos: next }
@@ -290,7 +324,12 @@ export async function selectCopyVariant(
   accountId: string,
   videoId: string,
   key: string,
-  edits?: { title?: string; summary?: string; narration?: string },
+  edits?: {
+    title?: string
+    summary?: string
+    narration?: string
+    scenes?: { narration: string; onScreenTitle?: string; photoUploadId?: string }[]
+  },
 ) {
   const video = await loadGateVideo(pb, accountId, videoId, 'copy')
   const draft = realEstateDraftSchema.parse(video.draft)
@@ -298,7 +337,19 @@ export async function selectCopyVariant(
   if (!variant) throw new ReviewError(`No existe la variante "${key}".`)
   if (edits?.title) variant.title = edits.title
   if (edits?.summary) variant.summary = edits.summary
-  if (edits?.narration) variant.narration = edits.narration
+  if (edits?.scenes) {
+    variant.scenes = edits.scenes.map((scene) => ({
+      narration: scene.narration,
+      onScreenTitle: scene.onScreenTitle || '',
+      photoUploadId: scene.photoUploadId,
+    }))
+    variant.narration = variant.scenes
+      .map((scene) => scene.narration.trim())
+      .filter(Boolean)
+      .join(' ')
+  } else if (edits?.narration) {
+    variant.narration = edits.narration
+  }
   draft.selectedCopyKey = variant.key
   draft.title = variant.title
   draft.summary = variant.summary
@@ -337,7 +388,11 @@ export async function approveVideoStage(
   }
   if (gate === 'photo_order') {
     const draft = realEstateDraftSchema.parse(video.draft)
-    if (!draft.photos.length) throw new ReviewError('Faltan fotos ordenadas.')
+    try {
+      assertTourCast(draft.photos)
+    } catch (err) {
+      throw new ReviewError(err instanceof Error ? err.message : 'Elenco inválido.')
+    }
   }
   if (gate === 'copy') {
     const draft = realEstateDraftSchema.parse(video.draft)
@@ -365,7 +420,7 @@ export async function approveVideoStage(
   }
 
   const kind = String(video.kind || 'stock_video')
-  let resumeFrom = resumeFromForGate(gate, kind)
+  let resumeFrom = resumeFromForGate(gate, kind, video.draft)
   let videoModelPatch: string | undefined
   if (gate === 'scene_images') {
     const draft = videoDraftSchema.parse(video.draft)
@@ -602,7 +657,7 @@ export async function reopenVideoStage(
     videoPatch.status = 'awaiting_review'
     videoPatch.stage = 'awaiting_review'
     videoPatch.review_gate = target
-    payloadPatch.resume_from = resumeFromForGate(target as ReviewGate, kind)
+    payloadPatch.resume_from = resumeFromForGate(target as ReviewGate, kind, video.draft)
     await pb.collection('videos').update(video.id, videoPatch)
     await pb.collection('jobs').update(job.id, {
       status: 'waiting',
@@ -716,13 +771,17 @@ async function requeueWaitingJob(
   }
 }
 
-function resumeFromForGate(gate: ReviewGate, kind: string) {
+function resumeFromForGate(gate: ReviewGate, kind: string, draft?: unknown) {
   if (gate === 'script') {
     if (kind === 'ai_video') return 'images'
     return 'assets'
   }
   if (gate === 'assets') return 'tts'
-  if (gate === 'photo_order') return 'copy'
+  if (gate === 'photo_order') {
+    const parsed = realEstateDraftSchema.safeParse(draft)
+    if (parsed.success && tourNeedsVision(parsed.data.photos)) return 'photos'
+    return 'copy'
+  }
   if (gate === 'copy') return 'tts'
   if (gate === 'layout') return 'render'
   if (gate === 'scene_images') {

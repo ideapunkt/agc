@@ -12,6 +12,8 @@ export const DEFAULT_DURATION_SEC = 45
 export const MIN_DURATION_SEC = 20
 export const MAX_DURATION_SEC = 240
 export const MAX_SCRIPT_SCENES = 16
+/** Tope del slideshow inmobiliario: 24 fotos × 10 s = 4 min. */
+export const REAL_ESTATE_MAX_TOUR_PHOTOS = 24
 /** Debe coincidir con packages/remotion (24 fps, intro 48, outro 96). */
 export const VIDEO_FPS = 24
 export const INTRO_SEC = 2
@@ -31,6 +33,13 @@ export function parseDurationSec(raw?: string | number | null): number {
   const value = typeof raw === 'number' ? raw : Number(String(raw ?? '').trim())
   if (!Number.isFinite(value)) return DEFAULT_DURATION_SEC
   return Math.min(MAX_DURATION_SEC, Math.max(MIN_DURATION_SEC, Math.round(value)))
+}
+
+/** Duración del recorrido: una toma Ken Burns por foto del elenco. */
+export function realEstateTourDurationSec(photoCount: number, bumper?: string | null) {
+  const clipSec = nativeClipSec('ken_burns')
+  const total = Math.max(1, photoCount) * clipSec + bumperDurationSec(bumper)
+  return parseDurationSec(total)
 }
 
 export function formatDurationLabel(sec: number) {

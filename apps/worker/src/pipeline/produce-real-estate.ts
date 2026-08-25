@@ -6,13 +6,16 @@ import {
   fetchUploadBytes,
   listVideoUploads,
   realEstateDraftSchema,
+  includedTourPhotos,
+  assertTourCast,
+  realEstateTourDurationSec,
+  nativeClipSec,
+  SPEECH_TAIL_SEC,
+  REAL_ESTATE_MAX_TOUR_PHOTOS,
   type PropertyInput,
   type ProductionProgress,
   type RealEstateDraft,
   type UploadRow,
-  nativeClipSec,
-  SPEECH_TAIL_SEC,
-  parseDurationSec,
 } from '@agc/shared'
 import { chatJson, visionJson } from './openrouter.js'
 import {
@@ -28,9 +31,9 @@ import {
 import { voiceAndRender } from './voice-render.js'
 import { resolveCaptionLook, restyleCaptionsIfRequested } from './restyle-captions.js'
 
-type VisionPhoto = { index: number; label: string; notes: string; order: number }
+type VisionPhoto = { index: number; label: string; notes: string; redundant: boolean }
 
-/** fotos + ficha → orden con visión → variantes de copy → slideshow con voz. */
+/** fotos + ficha → elenco humano → visión → copy de la casa → slideshow. */
 export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<ProduceResult> {
   const videoId = String(job.video || '')
   if (!videoId) throw new Error('Job sin video asociado')
@@ -46,7 +49,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     bumper?: string
     mode?: 'auto' | 'guided'
     property?: PropertyInput
-    resume_from?: 'start' | 'copy' | 'tts' | 'captions'
+    resume_from?: 'start' | 'photos' | 'copy' | 'tts' | 'captions'
     target_duration_sec?: number
     captionLook?: unknown
   }
@@ -59,10 +62,8 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
   const musicId = String(payload.music_id || video.music_id || 'real_estate')
   const mode = (payload.mode || video.mode || 'guided') as 'auto' | 'guided'
   const resumeFrom = payload.resume_from || 'start'
-  const durationSec = parseDurationSec(
-    payload.target_duration_sec ?? (video.draft as RealEstateDraft | undefined)?.targetDurationSec,
-  )
   const property = (payload.property || video.property || {}) as PropertyInput
+  const bumper = String(payload.bumper || video.bumper || 'out')
   const voiceKeys: string[] = property.copyVoices?.length
     ? [...property.copyVoices]
     : COPY_VOICE_PRESETS.slice(0, 3).map((preset) => preset.key)
@@ -84,217 +85,303 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     return { paused: false }
   }
   const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
-    const uploads = await listVideoUploads(pb, videoId)
-    if (!uploads.length) throw new Error('Este proyecto no tiene fotos cargadas')
-    const uploadById = new Map(uploads.map((row) => [row.id, row]))
+  const uploads = await listVideoUploads(pb, videoId)
+  if (!uploads.length) throw new Error('Este proyecto no tiene fotos cargadas')
+  const uploadById = new Map(uploads.map((row) => [row.id, row]))
 
-    let draft: RealEstateDraft =
-      resumeFrom !== 'start' && video.draft
-        ? realEstateDraftSchema.parse(video.draft)
-        : { title: '', summary: '', language, targetDurationSec: durationSec, photos: [], copyVariants: [] }
+  let draft: RealEstateDraft =
+    resumeFrom !== 'start' && video.draft
+      ? realEstateDraftSchema.parse(video.draft)
+      : seedDraft({ uploads, existing: video.draft, language, property, captionLook, bumper })
 
-    if (resumeFrom === 'start') {
+  if (resumeFrom === 'start') {
+    draft.targetDurationSec = realEstateTourDurationSec(
+      includedTourPhotos(draft.photos).length,
+      bumper,
+    )
+    if (mode === 'auto') {
+      const included = includedTourPhotos(draft.photos)
+      if (included.length > REAL_ESTATE_MAX_TOUR_PHOTOS) {
+        const keep = new Set(
+          included.slice(0, REAL_ESTATE_MAX_TOUR_PHOTOS).map((photo) => photo.uploadId),
+        )
+        draft.photos = draft.photos.map((photo) => ({
+          ...photo,
+          included: keep.has(photo.uploadId) ? photo.included !== false : false,
+        }))
+        draft.targetDurationSec = realEstateTourDurationSec(
+          REAL_ESTATE_MAX_TOUR_PHOTOS,
+          bumper,
+        )
+      }
+    }
+    await pb.collection('videos').update(videoId, {
+      draft,
+      duration_sec: draft.targetDurationSec,
+    })
+    await log({
+      status: 'photos',
+      phase: 'photos',
+      percent: 6,
+      etaSec: 20,
+      message: mode === 'guided' ? 'Elenco listo para curar' : 'Armando elenco',
+      line: `cast · ${draft.photos.length} fotos · orden de carga`,
+    })
+    if (mode === 'guided') {
+      await pauseReview(pb, job.id, videoId, 'photo_order')
+      return { paused: true, gate: 'photo_order' }
+    }
+  }
+
+  if (resumeFrom === 'start' || resumeFrom === 'photos') {
+    const included = assertTourCast(draft.photos)
+    const pending = included.filter((photo) => !photo.visionNotes.trim())
+    if (pending.length) {
       await log({
         status: 'photos',
         phase: 'photos',
-        percent: 8,
-        etaSec: uploads.length * 6 + 30,
-        message: 'Leyendo las fotos',
-        line: `vision · ${uploads.length} fotos`,
+        percent: 10,
+        etaSec: pending.length * 6 + 20,
+        message: 'Leyendo las fotos del elenco',
+        line: `vision · ${pending.length} fotos`,
       })
-      const ordered = await describePhotos(uploads, property, language, pb)
+      const described = await describePhotos(pending, uploads, property, language, pb)
+      const byUpload = new Map(described.map((row) => [row.uploadId, row]))
+      draft.photos = draft.photos.map((photo) => {
+        const next = byUpload.get(photo.uploadId)
+        if (!next) return photo
+        return {
+          ...photo,
+          label: photo.label.trim() || next.label,
+          visionNotes: next.notes,
+          redundant: next.redundant,
+        }
+      })
       await ledger(pb, video.user, videoId, 'openrouter', 1, {
         step: 'vision',
-        photos: uploads.length,
+        photos: pending.length,
       })
-      draft = {
-        title: property.title || '',
-        summary: property.notes || '',
-        language,
-        photos: ordered.map((row, i) => ({
-          uploadId: uploads[row.index]?.id || uploads[i]!.id,
-          label: row.label,
-          order: i,
-          visionNotes: row.notes,
-          fileName: uploads[row.index]?.fileName || '',
-        })),
-        copyVariants: [],
-        captionLook,
-      }
-      await pb.collection('videos').update(videoId, { draft })
-      for (const photo of draft.photos) {
-        await pb
-          .collection('uploads')
-          .update(photo.uploadId, {
-            label: photo.label,
-            sort_order: photo.order,
-            vision_notes: photo.visionNotes,
-          })
-          .catch(() => undefined)
-      }
-      await log({
-        phase: 'photos',
-        percent: 18,
-        etaSec: 30,
-        message: 'Fotos ordenadas',
-        line: `orden ${draft.photos.map((p) => p.label || 'foto').join(' → ').slice(0, 160)}`,
-      })
-
-      if (mode === 'guided') {
-        await pauseReview(pb, job.id, videoId, 'photo_order')
-        return { paused: true, gate: 'photo_order' }
-      }
     }
-
-    if (resumeFrom !== 'tts') {
-      await log({
-        status: 'copy',
-        phase: 'copy',
-        percent: 24,
-        etaSec: 40,
-        message: 'Escribiendo variantes de copy',
-        line: `copy · ${voiceKeys.join(', ')}`,
-      })
-      draft.targetDurationSec = durationSec
-      draft.copyVariants = await writeCopyVariants({
-        property,
-        language,
-        voiceKeys,
-        photos: draft.photos,
-        durationSec,
-      })
-      if (!draft.selectedCopyKey) draft.selectedCopyKey = draft.copyVariants[0]?.key
-      const selected = draft.copyVariants.find((row) => row.key === draft.selectedCopyKey)
-      draft.title = selected?.title || draft.title || property.title
-      draft.summary = selected?.summary || draft.summary
-      await ledger(pb, video.user, videoId, 'openrouter', 1, { step: 'copy', voices: voiceKeys })
-      await pb.collection('videos').update(videoId, {
-        draft,
-        summary: (draft.summary || '').slice(0, 4000),
-        source_title: (draft.title || '').slice(0, 300),
-      })
-      await log({
-        phase: 'copy',
-        percent: 32,
-        etaSec: 20,
-        message: 'Copy listo',
-        line: `copy variants ${draft.copyVariants.map((v) => v.key).join(', ')}`,
-      })
-
-      if (mode === 'guided' && resumeFrom === 'copy') {
-        await pauseReview(pb, job.id, videoId, 'copy')
-        return { paused: true, gate: 'copy' }
-      }
+    draft.targetDurationSec = realEstateTourDurationSec(included.length, bumper)
+    await pb.collection('videos').update(videoId, {
+      draft,
+      duration_sec: draft.targetDurationSec,
+    })
+    for (const photo of draft.photos) {
+      await pb
+        .collection('uploads')
+        .update(photo.uploadId, {
+          label: photo.label,
+          sort_order: photo.order,
+          vision_notes: photo.visionNotes,
+        })
+        .catch(() => undefined)
     }
+    await log({
+      phase: 'photos',
+      percent: 18,
+      etaSec: 30,
+      message: 'Fotos descritas',
+      line: `elenco ${included.map((p) => p.label || 'foto').join(' → ').slice(0, 160)}`,
+    })
+    if (mode === 'guided') {
+      await pauseReview(pb, job.id, videoId, 'photo_order')
+      return { paused: true, gate: 'photo_order' }
+    }
+  }
 
-    const selected =
-      draft.copyVariants.find((row) => row.key === draft.selectedCopyKey) || draft.copyVariants[0]
-    if (!selected) throw new Error('No hay copy seleccionado')
-    const photos = [...draft.photos].sort((a, b) => a.order - b.order)
-    if (!photos.length) throw new Error('No hay fotos ordenadas')
+  if (resumeFrom !== 'tts') {
+    const included = assertTourCast(draft.photos)
+    const durationSec = realEstateTourDurationSec(included.length, bumper)
+    await log({
+      status: 'copy',
+      phase: 'copy',
+      percent: 24,
+      etaSec: 40,
+      message: 'Escribiendo variantes de copy',
+      line: `copy · ${voiceKeys.join(', ')} · ${included.length} fotos · ${durationSec}s`,
+    })
+    draft.targetDurationSec = durationSec
+    draft.copyVariants = await writeCopyVariants({
+      property,
+      language,
+      voiceKeys,
+      photos: included,
+      durationSec,
+    })
+    if (!draft.selectedCopyKey) draft.selectedCopyKey = draft.copyVariants[0]?.key
+    const selected = draft.copyVariants.find((row) => row.key === draft.selectedCopyKey)
+    draft.title = selected?.title || draft.title || property.title
+    draft.summary = selected?.summary || draft.summary
+    draft.captionLook = draft.captionLook || captionLook
+    await ledger(pb, video.user, videoId, 'openrouter', 1, { step: 'copy', voices: voiceKeys })
+    await pb.collection('videos').update(videoId, {
+      draft,
+      duration_sec: durationSec,
+      summary: (draft.summary || '').slice(0, 4000),
+      source_title: (draft.title || '').slice(0, 300),
+    })
+    await log({
+      phase: 'copy',
+      percent: 32,
+      etaSec: 20,
+      message: 'Copy listo',
+      line: `copy variants ${draft.copyVariants.map((v) => v.key).join(', ')}`,
+    })
 
-    const scenes = buildScenes(selected, photos)
-    draft.scenes = scenes.map((scene) => ({
+    if (mode === 'guided' && resumeFrom === 'copy') {
+      await pauseReview(pb, job.id, videoId, 'copy')
+      return { paused: true, gate: 'copy' }
+    }
+  }
+
+  const selected =
+    draft.copyVariants.find((row) => row.key === draft.selectedCopyKey) || draft.copyVariants[0]
+  if (!selected) throw new Error('No hay copy seleccionado')
+  const photos = includedTourPhotos(draft.photos)
+  if (!photos.length) throw new Error('No hay fotos en el recorrido')
+
+  const scenes = buildScenes(selected, photos)
+  draft.scenes = scenes.map((scene) => ({
+    narration: scene.narration,
+    onScreenTitle: scene.onScreenTitle,
+    photoUploadId: scene.photoUploadId,
+    visualQuery: 'property tour',
+  }))
+  await pb.collection('videos').update(videoId, { draft })
+
+  draft.captionLook = draft.captionLook || captionLook
+  await voiceAndRender({
+    pb,
+    logger,
+    videoId,
+    userId: String(video.user),
+    slug: String(video.slug),
+    kind: 'real_estate',
+    workDir,
+    publicDir,
+    orientation,
+    language,
+    voice,
+    brandName: brand.brandName,
+    logoSrc: brand.logoSrc,
+    contactUrl: brand.contactUrl,
+    contactPhone: brand.contactPhone,
+    bumper: brand.bumper,
+    musicId,
+    targetDurationSec: draft.targetDurationSec,
+    title: selected.title || property.title,
+    summary: selected.summary || draft.summary || '',
+    sourceDomain: '',
+    prompt: `${property.title} · ${property.location}`,
+    captionLook: draft.captionLook || captionLook,
+    defaultClipSec: nativeClipSec('ken_burns'),
+    scenes: scenes.map((scene) => ({
       narration: scene.narration,
       onScreenTitle: scene.onScreenTitle,
-      photoUploadId: scene.photoUploadId,
-      visualQuery: 'property tour',
-    }))
-    await pb.collection('videos').update(videoId, { draft })
-
-    draft.captionLook = draft.captionLook || captionLook
-    await voiceAndRender({
-      pb,
-      logger,
-      videoId,
-      userId: String(video.user),
-      slug: String(video.slug),
-      kind: 'real_estate',
-      workDir,
-      publicDir,
-      orientation,
-      language,
-      voice,
-      brandName: brand.brandName,
-      logoSrc: brand.logoSrc,
-      contactUrl: brand.contactUrl,
-      contactPhone: brand.contactPhone,
-      bumper: brand.bumper,
-      musicId,
-      targetDurationSec: durationSec,
-      title: selected.title || property.title,
-      summary: selected.summary || draft.summary || '',
-      sourceDomain: '',
-      prompt: `${property.title} · ${property.location}`,
-      captionLook: draft.captionLook || captionLook,
-      defaultClipSec: nativeClipSec('ken_burns'),
-      scenes: scenes.map((scene) => ({
-        narration: scene.narration,
-        onScreenTitle: scene.onScreenTitle,
-        visualQuery: scene.label,
-        resolveMedia: async (index) => {
-          const upload = uploadById.get(scene.photoUploadId)
-          if (!upload) throw new Error(`Falta la foto de la escena ${index + 1}`)
-          const { bytes } = await fetchUploadBytes(pb, upload, '1200x1200')
-          const file = `photo-${index}.jpg`
-          await writeFile(join(publicDir, file), bytes)
-          return { imageSrc: file }
-        },
-      })),
-    })
-    return { paused: false }
+      visualQuery: scene.label,
+      resolveMedia: async (index) => {
+        const upload = uploadById.get(scene.photoUploadId)
+        if (!upload) throw new Error(`Falta la foto de la escena ${index + 1}`)
+        const { bytes } = await fetchUploadBytes(pb, upload, '1200x1200')
+        const file = `photo-${index}.jpg`
+        await writeFile(join(publicDir, file), bytes)
+        return { imageSrc: file }
+      },
+    })),
+  })
+  return { paused: false }
 }
 
-/** Visión multimodal: etiqueta cada foto y propone el orden del recorrido. */
+function seedDraft(opts: {
+  uploads: UploadRow[]
+  existing: unknown
+  language: string
+  property: PropertyInput
+  captionLook: RealEstateDraft['captionLook']
+  bumper: string
+}): RealEstateDraft {
+  const previous = realEstateDraftSchema.safeParse(opts.existing)
+  const prior = previous.success ? previous.data.photos : []
+  const byId = new Map(prior.map((photo) => [photo.uploadId, photo]))
+  const photos: RealEstateDraft['photos'] = opts.uploads.map((upload, i) => {
+    const existing = byId.get(upload.id)
+    if (existing) return { ...existing, fileName: upload.fileName, order: existing.order }
+    return {
+      uploadId: upload.id,
+      label: upload.label || '',
+      order: i,
+      visionNotes: upload.visionNotes || '',
+      fileName: upload.fileName || '',
+      included: true,
+      redundant: false,
+    }
+  })
+  photos.sort((a, b) => a.order - b.order)
+  photos.forEach((photo, i) => {
+    photo.order = i
+  })
+  return {
+    title: opts.property.title || (previous.success ? previous.data.title : ''),
+    summary: opts.property.notes || (previous.success ? previous.data.summary : ''),
+    language: opts.language,
+    targetDurationSec: realEstateTourDurationSec(includedTourPhotos(photos).length, opts.bumper),
+    photos,
+    copyVariants: previous.success ? previous.data.copyVariants : [],
+    selectedCopyKey: previous.success ? previous.data.selectedCopyKey : undefined,
+    captionLook: opts.captionLook,
+  }
+}
+
+/** Visión: describe lo visible. No reordena ni escribe locución. */
 async function describePhotos(
+  pending: RealEstateDraft['photos'],
   uploads: UploadRow[],
   property: PropertyInput,
   language: string,
   pb: PocketBase,
-): Promise<VisionPhoto[]> {
+): Promise<{ uploadId: string; label: string; notes: string; redundant: boolean }[]> {
+  const uploadById = new Map(uploads.map((row) => [row.id, row]))
   const images: { dataUrl: string; note?: string }[] = []
-  for (const upload of uploads) {
-    const { bytes, contentType } = await fetchUploadBytes(pb, upload, '400x400')
+  for (const photo of pending) {
+    const upload = uploadById.get(photo.uploadId)
+    if (!upload) continue
+    const { bytes, contentType } = await fetchUploadBytes(pb, upload, '1200x1200')
     images.push({
       dataUrl: `data:${contentType};base64,${bytes.toString('base64')}`,
-      note: upload.fileName,
+      note: `${images.length}. ${upload.fileName}${photo.label ? ` · ${photo.label}` : ''}`,
     })
   }
+  if (!images.length) return []
 
-  const prompt = `Eres editor de video inmobiliario. Recibís ${uploads.length} fotos de una propiedad.
+  const prompt = `Eres editor de video inmobiliario. Recibís ${images.length} fotos YA elegidas por un humano, en el orden del recorrido. NO las reordenes.
 
-Propiedad: ${property.title || 'sin título'} · ${property.location || 'sin ubicación'}
+Propiedad (ficha; no inventes cuartos de más):
+${property.title || 'sin título'} · ${property.location || 'sin ubicación'}
 ${property.price ? `Precio: ${property.price}\n` : ''}${property.bedrooms ? `Recámaras: ${property.bedrooms}\n` : ''}${property.bathrooms ? `Baños: ${property.bathrooms}\n` : ''}${property.area ? `Superficie: ${property.area}\n` : ''}${property.amenities ? `Amenidades: ${property.amenities}\n` : ''}
-Tareas:
-1. Etiquetá cada foto con el espacio que muestra (label, máx 4 palabras, en ${language}).
-2. Anotá en notes lo vendible de esa foto (luz, terminados, vista), máx 18 palabras, en ${language}.
-3. Ordená las fotos como un recorrido: fachada o exterior primero, después sociales (sala, comedor, cocina), luego privados (recámaras, baños) y cerrá con amenidades o vista.
+Tareas, en ${language}:
+1. label: el espacio que se VE (máx 4 palabras). Ej. "Cocina", "Fachada", "Recámara".
+2. notes: lo visible y vendible (luz, materiales, vista). Máx 28 palabras. NO es locución de venta.
+3. redundant: true si es el mismo espacio que otra foto de este lote (otro ángulo).
 
 Responde SOLO JSON:
-{ "photos": [{ "index": number, "label": string, "notes": string, "order": number }] }
+{ "photos": [{ "index": number, "label": string, "notes": string, "redundant": boolean }] }
 
-index es el número de la imagen (1 a ${uploads.length}) menos uno. order arranca en 0 y no se repite.`
+index es 0-based según el orden de las imágenes enviadas.`
 
   const parsed = await visionJson<{ photos?: VisionPhoto[] }>({ prompt, images })
-  const rows = (parsed.photos || [])
-    .map((row) => ({
-      index: clampIndex(row.index, uploads.length),
-      label: String(row.label || '').slice(0, 60),
-      notes: String(row.notes || '').slice(0, 200),
-      order: Number(row.order ?? 0),
-    }))
-    .sort((a, b) => a.order - b.order)
-
-  const seen = new Set<number>()
-  const unique = rows.filter((row) => {
-    if (seen.has(row.index)) return false
-    seen.add(row.index)
-    return true
+  const byIndex = new Map(
+    (parsed.photos || []).map((row) => [clampIndex(row.index, pending.length), row]),
+  )
+  return pending.map((photo, i) => {
+    const row = byIndex.get(i)
+    return {
+      uploadId: photo.uploadId,
+      label: String(row?.label || photo.label || 'Espacio').slice(0, 60),
+      notes: String(row?.notes || 'Espacio de la propiedad').slice(0, 280),
+      redundant: Boolean(row?.redundant),
+    }
   })
-  for (let i = 0; i < uploads.length; i++) {
-    if (!seen.has(i)) unique.push({ index: i, label: '', notes: '', order: unique.length })
-  }
-  return unique.map((row, i) => ({ ...row, order: i }))
 }
 
 function clampIndex(value: unknown, total: number) {
@@ -313,21 +400,26 @@ async function writeCopyVariants(opts: {
   const presets = COPY_VOICE_PRESETS.filter((preset) => opts.voiceKeys.includes(preset.key))
   const chosen = presets.length ? presets : COPY_VOICE_PRESETS.slice(0, 3)
   const tour = opts.photos
-    .map((photo, i) => `${i + 1}. ${photo.label || 'espacio'} — ${photo.visionNotes || ''}`)
+    .map((photo, i) => {
+      const extra = photo.redundant ? ' (ángulo repetido)' : ''
+      return `${i + 1}. ${photo.label || 'espacio'}${extra} — ${photo.visionNotes || ''}`
+    })
     .join('\n')
 
   const clipSec = nativeClipSec('ken_burns')
   const speechSec = Math.max(3.2, clipSec - SPEECH_TAIL_SEC)
   const wordsPerScene = Math.max(8, Math.round(speechSec * 2.8))
-  const minWords = opts.photos.length * Math.max(7, Math.round(speechSec * 2.5))
-  const maxWords = opts.photos.length * Math.round(speechSec * 3.1)
-  const prompt = `Eres copywriter inmobiliario. Escribí ${chosen.length} variantes de guión hablado. Cada foto dura ${clipSec} segundos en pantalla; la locución de cada escena DEBE caber en ${speechSec} segundos (~${wordsPerScene} palabras). El video no se alarga para la voz. Duración objetivo del proyecto: ${opts.durationSec}s.
+  const minWords = Math.max(40, opts.photos.length * 8)
+  const maxWords = opts.photos.length * wordsPerScene
+  const prompt = `Eres copywriter inmobiliario. Escribí ${chosen.length} variantes de un GUION DE LA CASA, no un inventario de fotos.
 
-Propiedad:
+Cada foto del elenco está ${clipSec} segundos en pantalla. La locución de cada fragmento DEBE caber en ${speechSec} segundos (~${wordsPerScene} palabras). El video dura ~${opts.durationSec}s porque hay ${opts.photos.length} fotos con sentido, no por el volumen crudo de uploads.
+
+Propiedad (fuente de verdad para números; no inventes):
 - Título: ${opts.property.title}
 - Ubicación: ${opts.property.location}
 ${opts.property.price ? `- Precio: ${opts.property.price}\n` : ''}${opts.property.bedrooms ? `- Recámaras: ${opts.property.bedrooms}\n` : ''}${opts.property.bathrooms ? `- Baños: ${opts.property.bathrooms}\n` : ''}${opts.property.area ? `- Superficie: ${opts.property.area}\n` : ''}${opts.property.amenities ? `- Amenidades: ${opts.property.amenities}\n` : ''}${opts.property.notes ? `- Notas del asesor: ${opts.property.notes}\n` : ''}
-Recorrido de fotos (una escena por foto, en este orden):
+Fotos del elenco, en este orden (evidencia visual, no checklist):
 ${tour}
 
 Variantes (una por voz):
@@ -335,11 +427,14 @@ ${chosen.map((preset) => `- ${preset.key}: ${preset.label} — ${preset.note}`).
 
 Reglas:
 - Idioma: ${opts.language}
-- Cada variante trae una escena por foto (${opts.photos.length} escenas), en el mismo orden.
-- narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras por foto. Total ${minWords} a ${maxWords} palabras.
-- onScreenTitle: máx 5 palabras.
-- No inventes precios, medidas ni amenidades que no estén arriba.
-- title: titular corto (máx 8 palabras). summary: 3 a 4 frases para la descripción del post.
+- Contá la propiedad: ubicación, planta social, privados COMO CONJUNTO, amenidades, cierre.
+- Recámaras y baños se mencionan por el dato de la ficha. Una foto de baño basta para decir "tres baños". No recorra cada recámara ni cada baño.
+- El corte foto/texto es aproximado: podés mencionar los baños mientras se ve una recámara.
+- NO escribas "esta recámara", "el segundo baño", "otro baño idéntico".
+- Exactamente ${opts.photos.length} fragmentos (uno por foto, mismo orden). Algunos pueden ser puentes cortos; juntos suenan a un solo guion.
+- narration por fragmento: 6 a ${wordsPerScene + 2} palabras. Total ${minWords} a ${maxWords} palabras.
+- onScreenTitle: máx 5 palabras, el espacio de ESA foto.
+- title: titular corto (máx 8 palabras). summary: 3 a 4 frases para el post.
 
 Responde SOLO JSON:
 { "variants": [{ "key": string, "title": string, "summary": string, "scenes": [{ "narration": string, "onScreenTitle": string }] }] }`
@@ -358,11 +453,14 @@ Responde SOLO JSON:
     const found =
       parsed.variants?.find((row) => row.key === preset.key) ||
       parsed.variants?.[variants.length]
-    const scenes = (found?.scenes || []).map((scene, i) => ({
-      narration: String(scene.narration || '').trim(),
-      onScreenTitle: String(scene.onScreenTitle || opts.photos[i]?.label || '').trim(),
-      photoUploadId: opts.photos[i]?.uploadId,
-    }))
+    const scenes = opts.photos.map((photo, i) => {
+      const scene = found?.scenes?.[i]
+      return {
+        narration: String(scene?.narration || '').trim(),
+        onScreenTitle: String(scene?.onScreenTitle || photo.label || '').trim(),
+        photoUploadId: photo.uploadId,
+      }
+    })
     const usable = scenes.filter((scene) => scene.narration)
     if (!usable.length) continue
     variants.push({
@@ -370,8 +468,8 @@ Responde SOLO JSON:
       label: preset.label,
       title: String(found?.title || opts.property.title).slice(0, 200),
       summary: String(found?.summary || '').slice(0, 2000),
-      narration: usable.map((scene) => scene.narration).join(' '),
-      scenes: usable,
+      narration: scenes.map((scene) => scene.narration).filter(Boolean).join(' '),
+      scenes,
     })
   }
   if (!variants.length) throw new Error('El modelo no devolvió variantes de copy usables')
@@ -382,22 +480,22 @@ function buildScenes(
   selected: RealEstateDraft['copyVariants'][number],
   photos: RealEstateDraft['photos'],
 ) {
-  const fromCopy = (selected.scenes || []).filter((scene) => scene.narration.trim())
+  const fromCopy = (selected.scenes || []).filter((scene) => scene.photoUploadId || scene.narration.trim())
   if (fromCopy.length) {
-    return fromCopy.map((scene, i) => {
-      const photo = photos.find((row) => row.uploadId === scene.photoUploadId) || photos[i % photos.length]!
+    return photos.map((photo, i) => {
+      const scene =
+        fromCopy.find((row) => row.photoUploadId === photo.uploadId) || fromCopy[i]
       return {
-        narration: scene.narration,
-        onScreenTitle: scene.onScreenTitle || photo.label,
+        narration: scene?.narration || photo.label || '',
+        onScreenTitle: scene?.onScreenTitle || photo.label,
         photoUploadId: photo.uploadId,
         label: photo.label || 'property tour',
       }
     })
   }
-  // Sin escenas en el copy: reparto la narración entre las fotos.
   const chunks = splitSentences(selected.narration, photos.length)
   return photos.map((photo, i) => ({
-    narration: chunks[i] || selected.narration,
+    narration: chunks[i] || '',
     onScreenTitle: photo.label,
     photoUploadId: photo.uploadId,
     label: photo.label || 'property tour',

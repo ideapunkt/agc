@@ -8,6 +8,7 @@ import {
 import { authService } from '@/server/pb'
 import { requireAccount } from '@/server/auth'
 import {
+  copyScenesFromForm,
   formHasDraft,
   gateFromValue,
   photosFromForm,
@@ -31,6 +32,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           title: String(form.get('copy_title') || '') || undefined,
           summary: String(form.get('copy_summary') || '') || undefined,
           narration: String(form.get('copy_narration') || '') || undefined,
+          scenes: copyScenesFromForm(form),
         })
       } else {
         await saveDraftFromForm(pb, account.accountId, id, form, gate)

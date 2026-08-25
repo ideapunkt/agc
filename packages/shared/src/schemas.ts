@@ -87,6 +87,10 @@ export const photoDraftItemSchema = z.object({
   order: z.number().int().min(0),
   visionNotes: z.string().optional().default(''),
   fileName: z.string().optional(),
+  /** Si false, la foto no entra al video ni a la visión. */
+  included: z.boolean().optional().default(true),
+  /** La visión cree que es el mismo espacio que otra foto del elenco. */
+  redundant: z.boolean().optional().default(false),
 })
 
 export const copyVariantSchema = z.object({

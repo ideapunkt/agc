@@ -102,7 +102,13 @@ export function sceneDraftFromForm(form: FormData) {
 
 export function photosFromForm(form: FormData) {
   const count = Number(form.get('photo_count') || 0)
-  const photos: { uploadId: string; label: string; order: number }[] = []
+  const photos: {
+    uploadId: string
+    label: string
+    order: number
+    visionNotes: string
+    included: boolean
+  }[] = []
   for (let i = 0; i < count; i++) {
     const uploadId = text(form, `photo_${i}_uploadId`)
     if (!uploadId) continue
@@ -110,9 +116,25 @@ export function photosFromForm(form: FormData) {
       uploadId,
       label: text(form, `photo_${i}_label`),
       order: Number(form.get(`photo_${i}_order`) ?? i),
+      visionNotes: text(form, `photo_${i}_visionNotes`),
+      included: form.get(`photo_${i}_included`) === '1',
     })
   }
   return photos
+}
+
+export function copyScenesFromForm(form: FormData) {
+  const count = Number(form.get('scene_count') || 0)
+  if (!count) return undefined
+  const scenes: { narration: string; onScreenTitle: string; photoUploadId: string }[] = []
+  for (let i = 0; i < count; i++) {
+    scenes.push({
+      narration: text(form, `scene_${i}_narration`),
+      onScreenTitle: text(form, `scene_${i}_onScreenTitle`),
+      photoUploadId: text(form, `scene_${i}_photoUploadId`),
+    })
+  }
+  return scenes
 }
 
 export function socialDraftFromForm(form: FormData) {

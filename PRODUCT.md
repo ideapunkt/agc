@@ -12,7 +12,7 @@ Create projects from the web (prompt, property photos, or post brief). Worker pr
 ## Modes
 - `stock_video` — prompt → script → Pexels/Pixabay → ElevenLabs → Remotion (+ music)
 - `ai_video` — prompt → scene images → AI video clips → voice → Remotion
-- `real_estate` — photos + property facts → ordered tour → copy variants → slideshow video
+- `real_estate` — property photos curated by the human → vision notes → house-level tour copy → slideshow
 - `social_post` — single or carousel posts sized for each network
 
 ## Personality

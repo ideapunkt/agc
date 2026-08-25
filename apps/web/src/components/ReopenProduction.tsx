@@ -71,14 +71,14 @@ const STEPS_BY_KIND: Record<string, Step[]> = {
     {
       target: 'photo_order',
       label: 'Fotos',
-      keep: 'Reordená el recorrido.',
-      confirm: '¿Volver al orden de fotos?',
+      keep: 'Reordená el elenco, corregí descripciones o sacá fotos.',
+      confirm: '¿Volver al elenco de fotos?',
     },
     {
       target: 'copy',
-      label: 'Copy',
-      keep: 'Mismas fotos. Elegí o editá la variante.',
-      confirm: '¿Volver a las variantes de copy?',
+      label: 'Guión',
+      keep: 'Mismas fotos. Editá el texto al lado de cada toma.',
+      confirm: '¿Volver al guión del recorrido?',
     },
     {
       target: 'tts',

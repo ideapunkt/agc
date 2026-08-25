@@ -5,6 +5,7 @@ import {
   fallbackVideoModel,
   findVoice,
   formatDurationLabel,
+  includedTourPhotos,
   isKenBurnsVideoModel,
   listVideoUploads,
   parseCaptionLook,
@@ -197,11 +198,19 @@ export default async function VideoDetailPage({
         </div>
       ) : reviewing && gate === 'photo_order' ? (
         <div className="mt-10">
-          <PhotoOrderForm videoId={video.id} draft={video.draft as RealEstateDraft} />
+          <PhotoOrderForm
+            videoId={video.id}
+            draft={video.draft as RealEstateDraft}
+            bumper={String(video.bumper || '')}
+          />
         </div>
       ) : reviewing && gate === 'copy' ? (
         <div className="mt-10">
-          <CopyVariantsForm videoId={video.id} draft={video.draft as RealEstateDraft} />
+          <CopyVariantsForm
+            videoId={video.id}
+            draft={video.draft as RealEstateDraft}
+            bumper={String(video.bumper || '')}
+          />
         </div>
       ) : reviewing && gate === 'layout' ? (
         <div className="mt-10">
@@ -309,7 +318,12 @@ function firstNarration(draft: VideoDraft | AssetsDraft | RealEstateDraft | unde
 }
 
 function firstPoster(draft: VideoDraft | AssetsDraft | RealEstateDraft | undefined) {
-  if (!draft?.scenes?.length) return undefined
+  if (!draft) return undefined
+  if ('photos' in draft && draft.photos?.length) {
+    const photo = includedTourPhotos(draft.photos)[0] || draft.photos[0]
+    return photo ? `/api/uploads/${photo.uploadId}/file?thumb=400x400` : undefined
+  }
+  if (!draft.scenes?.length) return undefined
   for (const scene of draft.scenes) {
     if ('imageUrl' in scene && scene.imageUrl) return scene.imageUrl
     if ('stock' in scene && scene.stock?.previewUrl) return scene.stock.previewUrl

@@ -277,7 +277,7 @@ function createAGCServer(tenant: Tenant) {
     'create_real_estate',
     {
       description:
-        'Crea un recorrido de propiedad con fotos ya subidas al panel. La visión etiqueta y ordena las fotos, y se generan variantes de copy por voz (list_copy_voices). Los upload_ids salen de POST /api/uploads en el panel.',
+        'Crea un recorrido de propiedad con fotos ya subidas al panel. En guiado el humano cura el elenco (orden, cuáles entran) antes de que la visión describa cada foto. El copy habla de la casa, no de cada recámara/baño. La duración sale de las fotos del elenco (~10 s cada una). upload_ids: POST /api/uploads.',
       inputSchema: {
         property: z.object({
           title: z.string().min(1).max(200),
@@ -309,7 +309,7 @@ function createAGCServer(tenant: Tenant) {
           .min(20)
           .max(240)
           .optional()
-          .describe('Duración objetivo en segundos (20–240). Default: 45.'),
+          .describe('Ignorado: la duración se calcula con las fotos del elenco.'),
       },
     },
     async (input) => {
@@ -331,7 +331,7 @@ function createAGCServer(tenant: Tenant) {
           ...created,
           review_url: `${APP_URL}/app/videos/${created.video_id}`,
           hint:
-            'Guiado: pausa en orden de fotos (gate=photo_order) y en copy (gate=copy). update_photo_order / select_copy y approve_stage.',
+            'Guiado: 1) curá elenco (gate=photo_order, sin descripciones) 2) approve → visión 3) corregí descripciones 4) approve → copy 5) timeline gate=copy. update_photo_order / select_copy.',
         })
       } catch (err) {
         return errorResult(err, 'No se pudo crear el proyecto real estate.')
@@ -464,7 +464,7 @@ function createAGCServer(tenant: Tenant) {
     'update_photo_order',
     {
       description:
-        'Reordena y reetiqueta las fotos de un proyecto real estate en gate=photo_order. order arranca en 0.',
+        'Cura el elenco de un proyecto real estate en gate=photo_order: orden, etiqueta, descripción (vision_notes) e included. order arranca en 0. Las fotos included=false no entran al video.',
       inputSchema: {
         video_id: z.string().min(10),
         photos: z
@@ -473,6 +473,8 @@ function createAGCServer(tenant: Tenant) {
               upload_id: z.string().min(10),
               label: z.string().max(60).optional(),
               order: z.number().int().min(0).optional(),
+              vision_notes: z.string().max(280).optional(),
+              included: z.boolean().optional(),
             }),
           )
           .min(1),
@@ -488,6 +490,8 @@ function createAGCServer(tenant: Tenant) {
             uploadId: row.upload_id,
             label: row.label,
             order: row.order ?? i,
+            visionNotes: row.vision_notes,
+            included: row.included,
           })),
         )
         return jsonResult(updated)
@@ -501,21 +505,32 @@ function createAGCServer(tenant: Tenant) {
     'select_copy',
     {
       description:
-        'Elige (y opcionalmente edita) una variante de copy en gate=copy de un proyecto real estate.',
+        'Elige (y opcionalmente edita) una variante de copy en gate=copy. scenes es el timeline: un fragmento por foto del elenco.',
       inputSchema: {
         video_id: z.string().min(10),
         copy_key: z.string().min(1).describe('Clave de la variante: rory_sutherland, luxury_broker…'),
         title: z.string().max(200).optional(),
         summary: z.string().max(2000).optional(),
         narration: z.string().max(4000).optional(),
+        scenes: z
+          .array(
+            z.object({
+              narration: z.string(),
+              onScreenTitle: z.string().max(80).optional(),
+              photoUploadId: z.string().min(10).optional(),
+            }),
+          )
+          .optional()
+          .describe('Timeline: un fragmento por foto, en orden del elenco.'),
       },
     },
-    async ({ video_id, copy_key, title, summary, narration }) => {
+    async ({ video_id, copy_key, title, summary, narration, scenes }) => {
       try {
         const updated = await selectCopyVariant(pb, tenant.accountId, video_id, copy_key, {
           title,
           summary,
           narration,
+          scenes,
         })
         return jsonResult(updated)
       } catch (err) {
@@ -569,7 +584,7 @@ function createAGCServer(tenant: Tenant) {
     'approve_stage',
     {
       description:
-        'Aprueba el gate actual y reencola el job: script → imágenes, scene_images → motion, motion → Seedance, clips → voz, assets/copy → voz+render, photo_order → copy, layout → placas.',
+        'Aprueba el gate actual y reencola el job: script → imágenes, scene_images → motion, motion → Seedance, clips → voz, photo_order → visión o copy (si el elenco ya está descrito), copy → voz+render, layout → placas.',
       inputSchema: {
         video_id: z.string().min(10),
         gate: gateEnum.optional(),
@@ -856,10 +871,10 @@ function reviewHint(gate: string) {
     return 'Revisá clips (stock + stockOptions). pick_stock / more_stock, luego approve_stage gate=assets.'
   }
   if (gate === 'photo_order') {
-    return 'Revisá el orden de fotos con update_photo_order, luego approve_stage gate=photo_order.'
+    return 'Curá el elenco con update_photo_order (orden, included, vision_notes). Si aún no hay descripciones, approve_stage las pide; si ya están, pasa a copy.'
   }
   if (gate === 'copy') {
-    return 'Elegí variante con select_copy, luego approve_stage gate=copy.'
+    return 'Revisá el timeline (foto + locución) con select_copy, luego approve_stage gate=copy.'
   }
   if (gate === 'layout') {
     return 'Editá las placas con update_stage gate=layout, luego approve_stage gate=layout.'

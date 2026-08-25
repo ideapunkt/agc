@@ -1,5 +1,14 @@
 /** Exports seguros para Client Components (sin node:crypto ni PocketBase). */
-export { DEFAULT_DURATION_SEC, DURATION_PRESETS, nativeClipSec, scenePlan } from './duration'
+export {
+  DEFAULT_DURATION_SEC,
+  DURATION_PRESETS,
+  nativeClipSec,
+  scenePlan,
+  formatDurationLabel,
+  REAL_ESTATE_MAX_TOUR_PHOTOS,
+  realEstateTourDurationSec,
+} from './duration'
+export { includedTourPhotos } from './real-estate'
 export { MAX_SOCIAL_SLIDES } from './constants'
 export {
   CAPTION_FONTS,
@@ -26,4 +35,4 @@ export type {
   SocialPalette,
   SocialPaletteKey,
 } from './social-layouts'
-export type { SocialDraft, ReopenTarget } from './schemas'
+export type { SocialDraft, ReopenTarget, RealEstateDraft } from './schemas'

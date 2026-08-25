@@ -15,8 +15,8 @@ const STEPS_BY_KIND: Record<string, Step[]> = {
     { id: 'render', label: 'Voz y render', statuses: ['tts', 'render'] },
   ],
   real_estate: [
-    { id: 'photos', label: 'Fotos y orden', statuses: ['queued', 'photos'], gate: 'photo_order' },
-    { id: 'copy', label: 'Variantes de copy', statuses: ['copy'], gate: 'copy' },
+    { id: 'photos', label: 'Elenco de fotos', statuses: ['queued', 'photos'], gate: 'photo_order' },
+    { id: 'copy', label: 'Guión', statuses: ['copy'], gate: 'copy' },
     { id: 'render', label: 'Voz y render', statuses: ['tts', 'render'] },
   ],
   social_post: [

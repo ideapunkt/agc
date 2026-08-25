@@ -30,7 +30,7 @@ export type HubCatalog = {
 const TABS = [
   { id: 'stock', label: 'Video con stock', note: 'prompt → clips reales' },
   { id: 'ai', label: 'Video con IA', note: 'prompt → imágenes generadas' },
-  { id: 'real_estate', label: 'Real estate', note: 'fotos + ficha → recorrido' },
+  { id: 'real_estate', label: 'Real estate', note: 'vos curás las fotos · recorrido' },
   { id: 'social', label: 'Post para redes', note: 'placa o carrusel' },
 ] as const
 
@@ -48,8 +48,9 @@ export function CreateProjectHub({ catalog }: { catalog: HubCatalog }) {
       <h2 className="text-xl font-semibold">Nuevo proyecto</h2>
       <p className="mt-2 max-w-2xl text-sm text-muted">
         Auto genera de punta a punta. Guiado se detiene en cada etapa (guión, clips, movimiento,
-        fotos, copy, placas) para que revises antes de gastar voz y render. Un proyecto listo se
-        puede reabrir y volver a cualquier etapa. El logo y la música son por proyecto.
+        elenco de fotos, locución, placas) para que revises antes de gastar voz y render. Un
+        proyecto listo se puede reabrir y volver a cualquier etapa. El logo y la música son por
+        proyecto.
       </p>
 
       <div className="mt-6 flex flex-wrap gap-2">
@@ -552,8 +553,8 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
           className={`${fieldClass} font-mono text-xs`}
         />
         <span className="mt-1 block text-xs text-muted">
-          Hasta 40 fotos. La visión del modelo las etiqueta y las ordena como recorrido; podés
-          reordenarlas en la revisión.
+          Hasta 40 fotos. Vos elegís cuáles entran y en qué orden; la IA las describe después. La
+          duración sale de las fotos del recorrido (~10 s cada una), no del volumen subido.
         </span>
       </label>
 
@@ -581,7 +582,6 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
         <OrientationField value={orientation} onChange={setOrientation} />
-        <DurationField />
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="real_estate" />

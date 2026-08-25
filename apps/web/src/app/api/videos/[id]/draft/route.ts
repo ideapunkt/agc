@@ -7,7 +7,7 @@ import {
 } from '@agc/shared'
 import { authService } from '@/server/pb'
 import { requireAccount } from '@/server/auth'
-import { gateFromValue, photosFromForm, saveDraftFromForm } from '@/server/review-forms'
+import { copyScenesFromForm, gateFromValue, photosFromForm, saveDraftFromForm } from '@/server/review-forms'
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { account } = await requireAccount()
@@ -24,6 +24,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         title: String(form.get('copy_title') || '') || undefined,
         summary: String(form.get('copy_summary') || '') || undefined,
         narration: String(form.get('copy_narration') || '') || undefined,
+        scenes: copyScenesFromForm(form),
       })
     } else {
       await saveDraftFromForm(pb, account.accountId, id, form, gate)
