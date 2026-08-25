@@ -3,7 +3,7 @@ import { rm, symlink } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { bundle } from '@remotion/bundler'
-import { renderMedia, renderStill, selectComposition } from '@remotion/renderer'
+import { makeCancelSignal, renderMedia, renderStill, selectComposition } from '@remotion/renderer'
 import { fileURLToPath } from 'node:url'
 import { basename, dirname, extname, join } from 'node:path'
 
@@ -122,11 +122,11 @@ export async function renderAgcVideo(opts: {
   })
   let lastEmit = 0
   let lastProgressAt = Date.now()
-  const cancel = new AbortController()
+  const { cancel, cancelSignal } = makeCancelSignal()
   const watchdog = setInterval(() => {
     if (Date.now() - lastProgressAt < 120_000) return
     console.error('render sin frames nuevos · abort 120s')
-    cancel.abort()
+    cancel()
   }, 15_000)
   try {
     await renderMedia({
@@ -144,7 +144,7 @@ export async function renderAgcVideo(opts: {
       crf: 26,
       jpegQuality: 55,
       audioBitrate: '128k',
-      cancelSignal: cancel.signal,
+      cancelSignal,
       chromiumOptions: {
         enableMultiProcessOnLinux: false,
       },

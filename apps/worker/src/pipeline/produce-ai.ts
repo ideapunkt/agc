@@ -304,7 +304,15 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       const restored = await restoreSceneClip(pb, scene.clipUploadId, publicDir, `clip-${i}`)
       if (restored) scene.clipPath = restored
     }
+    const clipsReady = draft.scenes.filter(
+      (scene) => scene.clipPath && scene.clipPath.length > 0,
+    ).length
     await pb.collection('videos').update(videoId, { draft })
+    await log({
+      phase: resumeFrom === 'tts' ? 'tts' : 'ai_clips',
+      message: `${clipsReady} de ${draft.scenes.length} clips listos para el montaje`,
+      line: `clips listos ${clipsReady}/${draft.scenes.length} · upload=${draft.scenes.filter((s) => s.clipUploadId).length}`,
+    })
 
     if (!useKenBurns && resumeFrom !== 'tts' && resumeFrom !== 'ai_clips') {
       const animateScenes = draft.scenes
@@ -368,6 +376,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       for (let n = 0; n < animateIdx.length; n++) {
         const { scene, i } = animateIdx[n]!
         if (scene.clipPath && (await exists(join(publicDir, scene.clipPath)))) continue
+        if (scene.clipUploadId) continue
         const imageFile = scene.imagePath
         if (!imageFile) continue
         const imageAbs = join(publicDir, imageFile)
