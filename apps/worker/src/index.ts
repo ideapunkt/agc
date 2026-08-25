@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { appendProgress, authAsSuperuser, createServiceClient } from '@agc/shared'
-import { claimNextJob } from './queue.js'
+import { claimNextJob, releaseStaleClaims } from './queue.js'
 import { produceVideo } from './pipeline/produce.js'
 import { produceAiVideo } from './pipeline/produce-ai.js'
 import { produceRealEstate } from './pipeline/produce-real-estate.js'
@@ -45,6 +45,7 @@ async function tick() {
   if (stopping || busy >= CONCURRENCY) return
   let job
   try {
+    await releaseStaleClaims(pb, WORKER_ID)
     job = await claimNextJob(pb, WORKER_ID)
   } catch (err) {
     if (isMissingSchema(err)) {

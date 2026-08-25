@@ -22,6 +22,7 @@ import {
   sceneWantsMotion,
 } from './models'
 import { findStockCandidates, type StockCandidate } from './stock'
+import { emptyProgress } from './progress'
 
 export class ReviewError extends Error {
   constructor(message: string) {
@@ -488,7 +489,20 @@ export async function reopenVideoStage(
 
   const job = await loadLatestJob(pb, videoId)
   const payloadPatch: Record<string, unknown> = { run_token: crypto.randomUUID() }
-  const videoPatch: Record<string, unknown> = { error: '', mode: 'guided' }
+  const videoPatch: Record<string, unknown> = {
+    error: '',
+    mode: 'guided',
+    progress: {
+      ...emptyProgress(),
+      message: 'Reencolado',
+      lines: [
+        {
+          t: new Date().toISOString(),
+          text: 'reopen · consola limpia · no se reanuda el encode anterior',
+        },
+      ],
+    },
+  }
 
   if (kind === 'ai_video') {
     const draft = videoDraftSchema.parse(video.draft)
@@ -663,6 +677,16 @@ async function requeueWaitingJob(
     stage: 'queued',
     review_gate: '',
     error: '',
+    progress: {
+      ...emptyProgress(),
+      message: 'Reencolado',
+      lines: [
+        {
+          t: new Date().toISOString(),
+          text: 'reopen · consola limpia · no se reanuda el encode anterior',
+        },
+      ],
+    },
     ...(videoFields?.video_model ? { video_model: videoFields.video_model } : {}),
   })
   await pb.collection('jobs').update(job.id, {

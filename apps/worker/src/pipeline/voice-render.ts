@@ -55,17 +55,17 @@ export async function voiceAndRender(opts: {
   prompt?: string
   scenes: RenderableScene[]
 }) {
-  const { log } = opts.logger
+  const { log, reset } = opts.logger
   const sceneCount = opts.scenes.length
   if (!sceneCount) throw new Error('No hay escenas para renderizar')
   const voiceEta = estimateVoiceRenderSec(sceneCount)
-  await log({
+  await reset({
     status: 'tts',
     phase: 'tts',
     percent: 35,
     etaSec: voiceEta,
     message: 'Sintetizando voz',
-    line: `tts start · ${sceneCount} escenas · eta ~${Math.round(voiceEta / 60)} min`,
+    line: `tts start · ${sceneCount} escenas · montaje ffmpeg · consola nueva`,
   })
 
   const assembled: {

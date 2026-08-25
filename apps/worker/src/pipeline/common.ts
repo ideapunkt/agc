@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import type PocketBase from 'pocketbase'
 import {
   appendProgress,
+  emptyProgress,
   findBumper,
   getBrandLogo,
   normalizeContactPhone,
@@ -39,6 +40,7 @@ export type LogPatch = {
 export type Logger = {
   log: (patch: LogPatch, opts?: { soft?: boolean }) => Promise<void>
   snapshot: () => ProductionProgress | null
+  reset: (patch: LogPatch) => Promise<void>
 }
 
 /** Directorio de trabajo por video: public/ es lo que ve Remotion. */
@@ -57,6 +59,26 @@ export function createLogger(
   let progress = initial
   return {
     snapshot: () => progress,
+    reset: async (patch) => {
+      const now = new Date().toISOString()
+      progress = {
+        ...emptyProgress(),
+        phase: patch.phase || 'tts',
+        percent: patch.percent ?? 35,
+        etaSec: patch.etaSec ?? null,
+        startedAt: now,
+        updatedAt: now,
+        message: patch.message,
+        lines: [{ t: now, text: patch.line ?? patch.message }],
+      }
+      await withRetry(() =>
+        pb.collection('videos').update(videoId, {
+          ...(patch.status ? { status: patch.status, stage: patch.status } : {}),
+          progress,
+          error: '',
+        }),
+      )
+    },
     log: async (patch, opts = {}) => {
       progress = appendProgress(progress, patch)
       try {

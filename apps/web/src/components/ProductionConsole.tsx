@@ -288,6 +288,10 @@ function heartbeat(
     return ['elevenlabs streaming pcm…', 'alinea timestamps…', 'escribe scene-n.mp3…'][pulse % 3]
   }
   if (phase === 'render') {
+    const remotionHang = (progress.lines || []).some((line) => /remotion/i.test(line.text))
+    if (staleSec >= 45 && remotionHang) {
+      return `encode Remotion colgado · ${staleSec}s · reabrí Voz y render (no refresques)`
+    }
     if (staleSec >= 45) {
       return `ffmpeg sin log nuevo · ${staleSec}s · último ${progress.percent}%`
     }

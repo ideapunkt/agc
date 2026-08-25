@@ -1,6 +1,6 @@
 import { access, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { execFile } from 'node:child_process'
+import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { INTRO_SEC, OUTRO_SEC, VIDEO_FPS } from '@agc/shared'
 
@@ -57,17 +57,36 @@ async function exists(path?: string) {
 
 async function ffmpeg(args: string[], opts?: { cwd?: string; timeout?: number }) {
   const bin = process.env.FFMPEG_PATH || 'ffmpeg'
-  try {
-    await exec(bin, ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
-      timeout: opts?.timeout ?? 180_000,
-      cwd: opts?.cwd,
-      maxBuffer: 32 * 1024 * 1024,
+  const timeout = opts?.timeout ?? 180_000
+  const argv = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', ...args]
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(bin, argv, { cwd: opts?.cwd, stdio: ['ignore', 'ignore', 'pipe'] })
+    let stderr = ''
+    child.stderr?.on('data', (chunk) => {
+      stderr += String(chunk)
+      if (stderr.length > 8000) stderr = stderr.slice(-4000)
     })
-  } catch (err) {
-    const e = err as { stderr?: Buffer | string; message?: string }
-    const stderr = typeof e.stderr === 'string' ? e.stderr : e.stderr?.toString?.() || ''
-    throw new Error(`ffmpeg: ${(stderr || e.message || String(err)).replace(/\s+/g, ' ').slice(-900)}`)
-  }
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      reject(new Error(`ffmpeg timeout ${Math.round(timeout / 1000)}s: ${stderr.slice(-400)}`))
+    }, timeout)
+    child.on('error', (err) => {
+      clearTimeout(timer)
+      reject(err)
+    })
+    child.on('close', (code, signal) => {
+      clearTimeout(timer)
+      if (code === 0) {
+        resolve()
+        return
+      }
+      reject(
+        new Error(
+          `ffmpeg: ${(stderr || signal || `exit ${code}`).replace(/\s+/g, ' ').slice(-900)}`,
+        ),
+      )
+    })
+  })
 }
 
 export async function probeDuration(path: string) {
@@ -301,17 +320,17 @@ async function mixMusic(opts: {
   durationSec: number
   output: string
 }) {
-  const fadeStart = Math.max(0, opts.durationSec - 3)
+  const dur = opts.durationSec.toFixed(3)
   await ffmpeg(
     [
       '-i',
       opts.input,
-      '-stream_loop',
-      '-1',
+      '-t',
+      dur,
       '-i',
       opts.music,
       '-filter_complex',
-      `[1:a]volume=${opts.volume},afade=t=out:st=${fadeStart.toFixed(2)}:d=2.5[bg];[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2[a]`,
+      `[1:a]volume=${opts.volume}[bg];[0:a][bg]amix=inputs=2:duration=shortest:dropout_transition=0[a]`,
       '-map',
       '0:v',
       '-map',
@@ -322,11 +341,12 @@ async function mixMusic(opts: {
       'aac',
       '-b:a',
       '128k',
+      '-shortest',
       '-t',
-      opts.durationSec.toFixed(3),
+      dur,
       opts.output,
     ],
-    { timeout: 240_000 },
+    { timeout: 25_000 },
   )
 }
 
@@ -356,7 +376,7 @@ async function overlayLogo(opts: { input: string; logo: string; output: string; 
       'copy',
       opts.output,
     ],
-    { timeout: 240_000 },
+    { timeout: 90_000 },
   )
 }
 
@@ -407,7 +427,7 @@ async function burnSubtitles(opts: {
       'yuv420p',
       opts.output,
     ],
-    { cwd: opts.cwd, timeout: 300_000 },
+    { cwd: opts.cwd, timeout: 90_000 },
   )
 }
 
@@ -477,6 +497,11 @@ export async function assembleTimeline(opts: AssembleOpts) {
     await muxScene({ picture: pic, audio: scene.audioPath, output: mux, durationSec: pictureDur })
     muxed.push(mux)
     cursor += pictureDur
+    await notify(
+      `Escena ${i + 1} lista`,
+      `ffmpeg escena ${i + 1} OK`,
+      58 + Math.round(((i + 1) / Math.max(1, opts.scenes.length)) * 22),
+    )
   }
 
   if (hasOutro) {
@@ -496,13 +521,16 @@ export async function assembleTimeline(opts: AssembleOpts) {
   }
 
   const body = join(opts.workDir, 'concat.mp4')
-  await notify('Uniendo escenas', `ffmpeg concat · ${muxed.length} tomas · ${cursor.toFixed(0)}s`, 84)
+  await notify('Uniendo escenas', `ffmpeg concat START · ${muxed.length} tomas · ${cursor.toFixed(0)}s`, 84)
+  const concatAt = Date.now()
   await concatMp4s({ files: muxed, output: body, cwd: opts.workDir, w, h })
+  await notify('Escenas unidas', `ffmpeg concat OK ${Date.now() - concatAt}ms`, 85)
 
   let current = body
   if (opts.musicPath && (await exists(opts.musicPath))) {
     const withMusic = join(opts.workDir, 'with-music.mp4')
-    await notify('Mezclando música', 'ffmpeg amix voz + cama', 88)
+    await notify('Mezclando música', 'ffmpeg mix-music START', 86)
+    const mixAt = Date.now()
     try {
       await mixMusic({
         input: current,
@@ -512,25 +540,35 @@ export async function assembleTimeline(opts: AssembleOpts) {
         output: withMusic,
       })
       current = withMusic
+      await notify('Música lista', `ffmpeg mix-music OK ${Date.now() - mixAt}ms`, 88)
     } catch (err) {
-      console.warn('música omitida:', err instanceof Error ? err.message : err)
+      const msg = err instanceof Error ? err.message : String(err)
+      console.warn('música omitida:', msg)
+      await notify('Música omitida', `ffmpeg mix-music SKIP · ${msg.slice(0, 140)}`, 88)
     }
+  } else {
+    await notify('Sin cama musical', 'ffmpeg mix-music SKIP · no hay pista', 88)
   }
 
   if (opts.logoPath && (await exists(opts.logoPath))) {
     const withLogo = join(opts.workDir, 'with-logo.mp4')
-    await notify('Superponiendo logo', `ffmpeg overlay ${basename(opts.logoPath)}`, 91)
+    await notify('Superponiendo logo', `ffmpeg overlay START ${basename(opts.logoPath)}`, 90)
+    const logoAt = Date.now()
     try {
       await overlayLogo({ input: current, logo: opts.logoPath, output: withLogo, w })
       current = withLogo
+      await notify('Logo listo', `ffmpeg overlay OK ${Date.now() - logoAt}ms`, 92)
     } catch (err) {
-      console.warn('logo omitido:', err instanceof Error ? err.message : err)
+      const msg = err instanceof Error ? err.message : String(err)
+      console.warn('logo omitido:', msg)
+      await notify('Logo omitido', `ffmpeg overlay SKIP · ${msg.slice(0, 140)}`, 92)
     }
   }
 
   const srtName = basename(opts.srtPath)
+  await notify('Quemando subtítulos', `ffmpeg subtitles START ${srtName}`, 94)
+  const subAt = Date.now()
   try {
-    await notify('Quemando subtítulos', `ffmpeg subtitles ${srtName}`, 94)
     await burnSubtitles({
       input: current,
       srtName,
@@ -539,33 +577,16 @@ export async function assembleTimeline(opts: AssembleOpts) {
       orientation: opts.orientation,
       look: opts.captionLook,
     })
+    await notify('Subtítulos listos', `ffmpeg subtitles OK ${Date.now() - subAt}ms`, 97)
   } catch (err) {
-    console.warn('subtítulos con estilo fallaron:', err instanceof Error ? err.message : err)
-    try {
-      await ffmpeg(
-        [
-          '-i',
-          current,
-          '-vf',
-          `subtitles=${srtName}:charenc=UTF-8`,
-          '-c:a',
-          'copy',
-          '-c:v',
-          'libx264',
-          '-preset',
-          'ultrafast',
-          '-crf',
-          '23',
-          '-pix_fmt',
-          'yuv420p',
-          opts.outputPath,
-        ],
-        { cwd: opts.workDir, timeout: 300_000 },
-      )
-    } catch (err2) {
-      console.warn('subtítulos omitidos:', err2 instanceof Error ? err2.message : err2)
-      await ffmpeg(['-i', current, '-c', 'copy', opts.outputPath], { cwd: opts.workDir })
-    }
+    const msg = err instanceof Error ? err.message : String(err)
+    console.warn('subtítulos omitidos:', msg)
+    await notify('Subtítulos omitidos', `ffmpeg subtitles SKIP · ${msg.slice(0, 140)}`, 96)
+    await ffmpeg(['-i', current, '-c', 'copy', opts.outputPath], { cwd: opts.workDir, timeout: 30_000 })
+  }
+
+  if (!(await exists(opts.outputPath))) {
+    await ffmpeg(['-i', current, '-c', 'copy', opts.outputPath], { cwd: opts.workDir, timeout: 30_000 })
   }
 
   return { durationSec: cursor, offsets }
