@@ -1,4 +1,4 @@
-import { rm, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type PocketBase from 'pocketbase'
 import {
@@ -26,6 +26,7 @@ import {
   type ProduceResult,
 } from './common.js'
 import { voiceAndRender } from './voice-render.js'
+import { resolveCaptionLook, restyleCaptionsIfRequested } from './restyle-captions.js'
 
 type VisionPhoto = { index: number; label: string; notes: string; order: number }
 
@@ -45,8 +46,9 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     bumper?: string
     mode?: 'auto' | 'guided'
     property?: PropertyInput
-    resume_from?: 'start' | 'copy' | 'tts'
+    resume_from?: 'start' | 'copy' | 'tts' | 'captions'
     target_duration_sec?: number
+    captionLook?: unknown
   }
   const orientation = (payload.orientation || video.orientation || 'vertical') as
     | 'horizontal'
@@ -68,9 +70,20 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
   const { workDir, publicDir } = await prepareWorkDir(videoId)
   const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)
   const { log } = logger
+  const captionLook = resolveCaptionLook(video, payload)
 
-  try {
-    const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
+  if (
+    await restyleCaptionsIfRequested({
+      pb,
+      logger,
+      videoId,
+      video,
+      payload,
+    })
+  ) {
+    return { paused: false }
+  }
+  const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
     const uploads = await listVideoUploads(pb, videoId)
     if (!uploads.length) throw new Error('Este proyecto no tiene fotos cargadas')
     const uploadById = new Map(uploads.map((row) => [row.id, row]))
@@ -106,6 +119,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
           fileName: uploads[row.index]?.fileName || '',
         })),
         copyVariants: [],
+        captionLook,
       }
       await pb.collection('videos').update(videoId, { draft })
       for (const photo of draft.photos) {
@@ -188,6 +202,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     }))
     await pb.collection('videos').update(videoId, { draft })
 
+    draft.captionLook = draft.captionLook || captionLook
     await voiceAndRender({
       pb,
       logger,
@@ -211,6 +226,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
       summary: selected.summary || draft.summary || '',
       sourceDomain: '',
       prompt: `${property.title} · ${property.location}`,
+      captionLook: draft.captionLook || captionLook,
       scenes: scenes.map((scene) => ({
         narration: scene.narration,
         onScreenTitle: scene.onScreenTitle,
@@ -226,9 +242,6 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
       })),
     })
     return { paused: false }
-  } finally {
-    await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
-  }
 }
 
 /** Visión multimodal: etiqueta cada foto y propone el orden del recorrido. */

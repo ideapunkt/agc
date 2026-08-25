@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { MAX_SOCIAL_SLIDES, PROJECT_KINDS, SOCIAL_FORMATS } from './constants'
 import { BUMPER_MODES } from './branding'
 import { MAX_DURATION_SEC, MAX_SCRIPT_SCENES, MIN_DURATION_SEC } from './duration'
+import { captionLookSchema } from './captions'
 
 export const orientationSchema = z.enum(['horizontal', 'vertical'])
 export const productionModeSchema = z.enum(['auto', 'guided'])
@@ -72,6 +73,7 @@ export const videoDraftSchema = z.object({
   motionIntent: z.enum(['animate', 'ken_burns']).optional(),
   cast: z.array(styleCastMemberSchema).max(8).optional(),
   targetDurationSec: z.number().int().min(MIN_DURATION_SEC).max(MAX_DURATION_SEC).optional(),
+  captionLook: captionLookSchema.optional(),
   scenes: z.array(draftSceneSchema).min(1).max(MAX_SCRIPT_SCENES),
 })
 
@@ -112,6 +114,7 @@ export const realEstateDraftSchema = z.object({
   photos: z.array(photoDraftItemSchema).default([]),
   copyVariants: z.array(copyVariantSchema).default([]),
   selectedCopyKey: z.string().optional(),
+  captionLook: captionLookSchema.optional(),
   scenes: z
     .array(
       z.object({
@@ -186,6 +189,7 @@ export const createStockVideoInput = z.object({
   contact_phone: z.string().trim().max(40).optional(),
   bumper: z.enum(BUMPER_MODES).optional(),
   duration_sec: z.number().int().min(MIN_DURATION_SEC).max(MAX_DURATION_SEC).optional(),
+  captionLook: captionLookSchema.optional(),
 })
 
 export const createAiVideoInput = createStockVideoInput.extend({
@@ -240,6 +244,7 @@ export const createRealEstateInput = z.object({
   contact_phone: z.string().trim().max(40).optional(),
   bumper: z.enum(BUMPER_MODES).optional(),
   duration_sec: z.number().int().min(MIN_DURATION_SEC).max(MAX_DURATION_SEC).optional(),
+  captionLook: captionLookSchema.optional(),
 })
 
 export const createSocialPostInput = z.object({
@@ -319,6 +324,7 @@ export const videoManifestSchema = z.object({
   sourceDomain: z.string().optional(),
   prompt: z.string().optional(),
   musicId: z.string().optional(),
+  captionLook: captionLookSchema.optional(),
   scenes: z.array(sceneManifestSchema),
 })
 

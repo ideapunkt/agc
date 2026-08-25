@@ -5,6 +5,8 @@ import {
   appendProgress,
   estimateVoiceRenderSec,
   INTRO_SEC,
+  parseCaptionLook,
+  type CaptionLook,
   type ProjectKind,
 } from '@agc/shared'
 import { assembleTimeline, SCENE_AUDIO_TAIL_SEC } from './assemble.js'
@@ -54,6 +56,7 @@ export async function voiceAndRender(opts: {
   sourceDomain?: string
   prompt?: string
   scenes: RenderableScene[]
+  captionLook?: CaptionLook
 }) {
   const { log, reset } = opts.logger
   const sceneCount = opts.scenes.length
@@ -177,6 +180,7 @@ export async function voiceAndRender(opts: {
     outputPath,
     srtPath,
     scenes: assembled,
+    captionLook: parseCaptionLook(opts.captionLook),
     onProgress: async (message, line, percent) => {
       await log(
         {
@@ -204,6 +208,7 @@ export async function voiceAndRender(opts: {
     opts.slug,
     outputPath,
     srtPath,
+    assembledOut.cleanPath,
   )
 
   await withRetry(() =>
@@ -240,6 +245,7 @@ export async function voiceAndRender(opts: {
         musicLicense: music?.license || '',
         targetDurationSec: Math.round(assembledOut.durationSec),
         assemble: 'ffmpeg',
+        captionLook: parseCaptionLook(opts.captionLook),
         scenes: manifestScenes,
       },
     }),

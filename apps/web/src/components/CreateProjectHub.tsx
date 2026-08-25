@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES } from '@agc/shared/client'
 import { SocialImagePicker } from '@/components/SocialImagePicker'
+import { CaptionLookEditor } from '@/components/CaptionLookEditor'
 
 export type HubOption = { key: string; label: string; note?: string }
 export type HubLogo = { id: string; key: string; label: string }
@@ -94,11 +95,22 @@ function ModeField({ defaultValue = 'guided' }: { defaultValue?: string }) {
   )
 }
 
-function OrientationField({ defaultValue = 'vertical' }: { defaultValue?: string }) {
+function OrientationField({
+  value,
+  onChange,
+}: {
+  value: 'horizontal' | 'vertical'
+  onChange: (value: 'horizontal' | 'vertical') => void
+}) {
   return (
     <label className="block">
       <span className={labelClass}>Formato</span>
-      <select name="orientation" defaultValue={defaultValue} className={fieldClass}>
+      <select
+        name="orientation"
+        value={value}
+        onChange={(event) => onChange(event.target.value as 'horizontal' | 'vertical')}
+        className={fieldClass}
+      >
         <option value="vertical">Vertical 9:16</option>
         <option value="horizontal">Horizontal 16:9</option>
       </select>
@@ -240,6 +252,7 @@ function LogoField({ catalog }: { catalog: HubCatalog }) {
 }
 
 function StockForm({ catalog }: { catalog: HubCatalog }) {
+  const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
   return (
     <form action="/api/videos/create" method="post" className="space-y-5">
       <label className="block">
@@ -259,13 +272,15 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
-        <OrientationField />
+        <OrientationField value={orientation} onChange={setOrientation} />
         <DurationField />
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} />
         <BrandFields catalog={catalog} />
       </div>
+
+      <CaptionLookEditor orientation={orientation} />
 
       <button type="submit" className={submitClass}>
         Generar video con stock
@@ -275,6 +290,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
 }
 
 function AiForm({ catalog }: { catalog: HubCatalog }) {
+  const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
   return (
     <form action="/api/videos/create-ai" method="post" className="space-y-5">
       <label className="block">
@@ -315,7 +331,7 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
-        <OrientationField />
+        <OrientationField value={orientation} onChange={setOrientation} />
         <DurationField />
         <LanguageField />
         <VoiceField catalog={catalog} />
@@ -339,6 +355,8 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
       </div>
 
       <MotionField catalog={catalog} />
+
+      <CaptionLookEditor orientation={orientation} />
 
       <button type="submit" className={submitClass}>
         Generar video con IA
@@ -419,6 +437,7 @@ function MotionField({ catalog }: { catalog: HubCatalog }) {
 }
 
 function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
+  const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
   return (
     <form
       action="/api/videos/create-real-estate"
@@ -510,13 +529,15 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
-        <OrientationField />
+        <OrientationField value={orientation} onChange={setOrientation} />
         <DurationField />
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="real_estate" />
         <BrandFields catalog={catalog} />
       </div>
+
+      <CaptionLookEditor orientation={orientation} />
 
       <button type="submit" className={submitClass}>
         Generar recorrido de la propiedad

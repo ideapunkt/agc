@@ -8,6 +8,7 @@ import {
   guardAccount,
   readCreateBody,
   str,
+  captionLookFromBody,
 } from '@/server/create'
 
 export async function POST(req: Request) {
@@ -54,6 +55,7 @@ export async function POST(req: Request) {
         bumper: bumper === 'none' || bumper === 'in_out' ? bumper : 'out',
         mode,
         duration_sec: parseDurationSec(str(body, 'duration_sec')),
+        captionLook: captionLookFromBody(body),
       },
     )
     return createdResponse(req, isJson, created)

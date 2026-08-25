@@ -125,6 +125,8 @@ export function ProductionConsole({
   const liveLine = heartbeat(payload.progress, now == null ? 0 : pulse, staleSec, modelLabel)
 
   const phase = payload.progress.phase || payload.status
+  const remotionHang = (payload.progress.lines || []).some((line) => /remotion/i.test(line.text))
+  const stuckRemotion = phase === 'render' && remotionHang && staleSec >= 45
   const stills = payload.stills || []
   const showBoard = stills.length > 0 || phase === 'images' || phase === 'ai_clips'
 
@@ -136,6 +138,14 @@ export function ProductionConsole({
             {phase} · en curso
           </p>
           <p className="mt-1 text-sm">{payload.progress.message}</p>
+          {stuckRemotion ? (
+            <div className="mt-3 space-y-2">
+              <p className="max-w-xl text-sm text-primary">
+                Esto es el encode viejo de Remotion, no ffmpeg. Los clips de Veo se conservan.
+              </p>
+              <RestartVoiceRenderButton videoId={videoId} />
+            </div>
+          ) : null}
         </div>
         <div className="text-right font-mono text-xs text-muted">
           <p>ETA {formatEta(eta)}</p>
@@ -180,6 +190,9 @@ export function ProductionConsole({
               : 'Voz + montaje ffmpeg suele tardar 2–6 min. El log avanza por escena; no recargues.'}
         </p>
         {phase === 'ai_clips' ? <RestartClipsButton videoId={videoId} compact /> : null}
+        {stuckRemotion || (phase === 'render' && staleSec >= 90) ? (
+          <RestartVoiceRenderButton videoId={videoId} />
+        ) : null}
       </div>
     </section>
   )
@@ -290,7 +303,7 @@ function heartbeat(
   if (phase === 'render') {
     const remotionHang = (progress.lines || []).some((line) => /remotion/i.test(line.text))
     if (staleSec >= 45 && remotionHang) {
-      return `encode Remotion colgado · ${staleSec}s · reabrí Voz y render (no refresques)`
+      return `encode Remotion colgado · ${staleSec}s · usá Montar ahora`
     }
     if (staleSec >= 45) {
       return `ffmpeg sin log nuevo · ${staleSec}s · último ${progress.percent}%`
@@ -307,4 +320,15 @@ function heartbeat(
   if (phase === 'script') return 'openrouter json…'
   if (phase === 'fetch') return 'readability + jina…'
   return 'worker tick'
+}
+
+function RestartVoiceRenderButton({ videoId }: { videoId: string }) {
+  return (
+    <form action={`/api/videos/${videoId}/reopen`} method="post">
+      <input type="hidden" name="target" value="tts" />
+      <button type="submit" className="bg-primary px-4 py-2 text-sm font-semibold text-white">
+        Montar ahora
+      </button>
+    </form>
+  )
 }

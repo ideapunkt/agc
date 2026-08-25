@@ -1,20 +1,21 @@
-import { access, writeFile } from 'node:fs/promises'
+import { access, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { INTRO_SEC, OUTRO_SEC, VIDEO_FPS } from '@agc/shared'
+import {
+  INTRO_SEC,
+  OUTRO_SEC,
+  VIDEO_FPS,
+  canvasSize,
+  parseCaptionLook,
+  srtToAss,
+  type CaptionLook,
+} from '@agc/shared'
 
 const exec = promisify(execFile)
 
 /** La locución termina 1.5 s antes que el video de la escena. */
 export const SCENE_AUDIO_TAIL_SEC = 1.5
-
-export type CaptionLook = {
-  fontSize: number
-  /** ASS alignment: 2 abajo, 5 centro, 8 arriba. */
-  alignment: 2 | 5 | 8
-  marginV: number
-}
 
 export type AssembleScene = {
   videoPath?: string
@@ -38,7 +39,7 @@ export type AssembleOpts = {
 }
 
 function canvas(orientation: 'horizontal' | 'vertical') {
-  return orientation === 'vertical' ? { w: 720, h: 1280 } : { w: 1280, h: 720 }
+  return canvasSize(orientation)
 }
 
 function fitVf(w: number, h: number) {
@@ -380,41 +381,24 @@ async function overlayLogo(opts: { input: string; logo: string; output: string; 
   )
 }
 
-function captionStyle(orientation: 'horizontal' | 'vertical', look?: CaptionLook) {
-  const alignment = look?.alignment ?? 2
-  const fontSize = look?.fontSize ?? (orientation === 'vertical' ? 30 : 28)
-  const marginV = look?.marginV ?? (orientation === 'vertical' ? 96 : 64)
-  return [
-    'FontName=Liberation Sans',
-    `FontSize=${fontSize}`,
-    'PrimaryColour=&H00FFFFFF',
-    'OutlineColour=&H80000000',
-    'BackColour=&H80000000',
-    'BorderStyle=3',
-    'Outline=2',
-    'Shadow=0',
-    `Alignment=${alignment}`,
-    `MarginV=${marginV}`,
-    'MarginL=48',
-    'MarginR=48',
-  ].join(',')
-}
-
-async function burnSubtitles(opts: {
+export async function burnCaptionsOnMaster(opts: {
   input: string
-  srtName: string
+  srtPath: string
   output: string
   cwd: string
   orientation: 'horizontal' | 'vertical'
   look?: CaptionLook
 }) {
-  const style = captionStyle(opts.orientation, opts.look)
+  const look = parseCaptionLook(opts.look)
+  const srt = await readFile(opts.srtPath, 'utf8')
+  const assName = 'captions.ass'
+  await writeFile(join(opts.cwd, assName), srtToAss(srt, look, opts.orientation))
   await ffmpeg(
     [
       '-i',
       opts.input,
       '-vf',
-      `subtitles=${opts.srtName}:charenc=UTF-8:force_style='${style}'`,
+      `subtitles=${assName}:charenc=UTF-8`,
       '-c:a',
       'copy',
       '-c:v',
@@ -565,13 +549,15 @@ export async function assembleTimeline(opts: AssembleOpts) {
     }
   }
 
-  const srtName = basename(opts.srtPath)
-  await notify('Quemando subtítulos', `ffmpeg subtitles START ${srtName}`, 94)
+  const cleanPath = join(opts.workDir, 'clean.mp4')
+  await copyFile(current, cleanPath)
+
+  await notify('Quemando subtítulos', `ffmpeg subtitles START ${basename(opts.srtPath)}`, 94)
   const subAt = Date.now()
   try {
-    await burnSubtitles({
-      input: current,
-      srtName,
+    await burnCaptionsOnMaster({
+      input: cleanPath,
+      srtPath: opts.srtPath,
       output: opts.outputPath,
       cwd: opts.workDir,
       orientation: opts.orientation,
@@ -582,12 +568,12 @@ export async function assembleTimeline(opts: AssembleOpts) {
     const msg = err instanceof Error ? err.message : String(err)
     console.warn('subtítulos omitidos:', msg)
     await notify('Subtítulos omitidos', `ffmpeg subtitles SKIP · ${msg.slice(0, 140)}`, 96)
-    await ffmpeg(['-i', current, '-c', 'copy', opts.outputPath], { cwd: opts.workDir, timeout: 30_000 })
+    await ffmpeg(['-i', cleanPath, '-c', 'copy', opts.outputPath], { cwd: opts.workDir, timeout: 30_000 })
   }
 
   if (!(await exists(opts.outputPath))) {
-    await ffmpeg(['-i', current, '-c', 'copy', opts.outputPath], { cwd: opts.workDir, timeout: 30_000 })
+    await ffmpeg(['-i', cleanPath, '-c', 'copy', opts.outputPath], { cwd: opts.workDir, timeout: 30_000 })
   }
 
-  return { durationSec: cursor, offsets }
+  return { durationSec: cursor, offsets, cleanPath }
 }

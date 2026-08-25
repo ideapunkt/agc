@@ -23,6 +23,7 @@ import {
 } from './models'
 import { findStockCandidates, type StockCandidate } from './stock'
 import { emptyProgress } from './progress'
+import { parseCaptionLook, type CaptionLook } from './captions'
 
 export class ReviewError extends Error {
   constructor(message: string) {
@@ -722,4 +723,70 @@ function resumeFromForGate(gate: ReviewGate, kind: string) {
   }
   if (gate === 'motion' || gate === 'clips') return 'ai_clips'
   return 'tts'
+}
+
+export async function applyCaptionLook(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+  lookRaw: unknown,
+) {
+  const video = await loadOwnedVideo(pb, accountId, videoId)
+  const kind = String(video.kind || 'stock_video')
+  if (kind === 'social_post') {
+    throw new ReviewError('Los posts no llevan subtítulos de locución.')
+  }
+  const look = parseCaptionLook(lookRaw)
+  const status = String(video.status || '')
+  if (PROCESSING_STATUSES.has(status)) {
+    throw new ReviewError('Esperá a que termine el montaje para cambiar los subtítulos.')
+  }
+
+  const draft =
+    video.draft && typeof video.draft === 'object'
+      ? { ...(video.draft as Record<string, unknown>), captionLook: look }
+      : { captionLook: look }
+  const job = await loadLatestJob(pb, videoId)
+  const payload: Record<string, unknown> = {
+    ...((job.payload as Record<string, unknown>) || {}),
+    captionLook: look,
+  }
+
+  if (status === 'awaiting_review') {
+    await pb.collection('videos').update(video.id, { draft })
+    await pb.collection('jobs').update(job.id, { payload })
+    return { video_id: video.id as string, queued: false as const, captionLook: look }
+  }
+
+  if (status !== 'ready' && status !== 'failed') {
+    throw new ReviewError('Este video no se puede reajustar ahora.')
+  }
+
+  payload.resume_from = 'captions'
+  await pb.collection('videos').update(video.id, {
+    draft,
+    status: 'queued',
+    stage: 'queued',
+    review_gate: '',
+    error: '',
+    progress: {
+      ...emptyProgress(),
+      message: 'Requemando subtítulos',
+      lines: [
+        {
+          t: new Date().toISOString(),
+          text: `captions · ${look.font} · ${look.sizePct}% · ${look.placement}`,
+        },
+      ],
+    },
+  })
+  await pb.collection('jobs').update(job.id, {
+    status: 'pending',
+    payload,
+    error: '',
+    run_after: new Date().toISOString(),
+    attempts: 0,
+    claimed_by: '',
+  })
+  return { video_id: video.id as string, queued: true as const, captionLook: look }
 }

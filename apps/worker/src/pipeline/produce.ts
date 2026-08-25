@@ -1,4 +1,3 @@
-import { rm } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type PocketBase from 'pocketbase'
 import {
@@ -24,6 +23,7 @@ import {
   type ProduceResult,
 } from './common.js'
 import { voiceAndRender } from './voice-render.js'
+import { resolveCaptionLook, restyleCaptionsIfRequested } from './restyle-captions.js'
 
 /** prompt → guión → clips de stock → voz + música → render. */
 export async function produceVideo(pb: PocketBase, job: JobRow): Promise<ProduceResult> {
@@ -41,8 +41,9 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     contact_phone?: string
     bumper?: string
     mode?: 'auto' | 'guided'
-    resume_from?: 'start' | 'assets' | 'tts'
+    resume_from?: 'start' | 'assets' | 'tts' | 'captions'
     target_duration_sec?: number
+    captionLook?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -60,9 +61,20 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const { workDir, publicDir } = await prepareWorkDir(videoId)
   const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)
   const { log } = logger
+  const captionLook = resolveCaptionLook(video, payload)
 
-  try {
-    const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
+  if (
+    await restyleCaptionsIfRequested({
+      pb,
+      logger,
+      videoId,
+      video,
+      payload,
+    })
+  ) {
+    return { paused: false }
+  }
+  const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
 
     let draft: VideoDraft | AssetsDraft
 
@@ -89,6 +101,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         language,
         musicId,
         targetDurationSec: durationSec,
+        captionLook,
         scenes: script.scenes.map((s) => ({
           narration: s.narration,
           visualQuery: s.visualQuery,
@@ -173,7 +186,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       }
     }
 
-    const assetsDraft = assetsDraftSchema.parse(draft)
+    const assetsDraft = assetsDraftSchema.parse({ ...draft, captionLook })
     await voiceAndRender({
       pb,
       logger,
@@ -197,6 +210,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       summary: assetsDraft.summary,
       sourceDomain: '',
       prompt,
+      captionLook,
       scenes: assetsDraft.scenes.map((scene) => ({
         narration: scene.narration,
         onScreenTitle: scene.onScreenTitle,
@@ -230,7 +244,4 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       })),
     })
     return { paused: false }
-  } finally {
-    await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
-  }
 }

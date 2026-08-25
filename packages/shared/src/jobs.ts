@@ -23,6 +23,7 @@ import {
 } from './models'
 import { DEFAULT_STYLE_KEY, findVisualStyle } from './styles'
 import { DEFAULT_DURATION_SEC, parseDurationSec } from './duration'
+import { parseCaptionLook, type CaptionLook } from './captions'
 
 type EnqueueOpts = { userId: string; accountId: string }
 
@@ -49,6 +50,10 @@ function brandFields(input: { contact_url?: string; contact_phone?: string; bump
     contact_phone: normalizeContactPhone(input.contact_phone),
     bumper: findBumper(input.bumper),
   }
+}
+
+function captionFields(input: { captionLook?: CaptionLook }) {
+  return { captionLook: parseCaptionLook(input.captionLook) }
 }
 
 function progressSeed(mode: string, orientation: string, language: string, extra: string) {
@@ -122,6 +127,7 @@ export async function enqueueStockVideo(
       mode,
       target_duration_sec: durationSec,
       ...brand,
+      ...captionFields(input),
       resume_from: 'start',
     },
     status: 'pending',
@@ -214,6 +220,7 @@ export async function enqueueAiVideo(
       mode,
       target_duration_sec: durationSec,
       ...brand,
+      ...captionFields(input),
       resume_from: 'start',
     },
     status: 'pending',
@@ -311,6 +318,7 @@ export async function enqueueRealEstate(
       upload_ids: input.upload_ids,
       target_duration_sec: durationSec,
       ...brand,
+      ...captionFields(input),
       resume_from: 'start',
     },
     status: 'pending',

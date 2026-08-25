@@ -34,6 +34,7 @@ import {
   type ProduceResult,
 } from './common.js'
 import { voiceAndRender } from './voice-render.js'
+import { resolveCaptionLook, restyleCaptionsIfRequested } from './restyle-captions.js'
 
 /** prompt → guión → imágenes IA → (opcional video IA) → voz + música → render. */
 export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<ProduceResult> {
@@ -55,9 +56,10 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     contact_phone?: string
     bumper?: string
     mode?: 'auto' | 'guided'
-    resume_from?: 'start' | 'images' | 'images_continue' | 'motion' | 'ai_clips' | 'tts'
+    resume_from?: 'start' | 'images' | 'images_continue' | 'motion' | 'ai_clips' | 'tts' | 'captions'
     run_token?: string
     target_duration_sec?: number
+    captionLook?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -88,9 +90,21 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
   const { workDir, publicDir } = await prepareWorkDir(videoId)
   const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)
   const { log } = logger
+  const captionLook = resolveCaptionLook(video, payload)
   let draft: VideoDraft | undefined
 
   try {
+    if (
+      await restyleCaptionsIfRequested({
+        pb,
+        logger,
+        videoId,
+        video,
+        payload,
+      })
+    ) {
+      return { paused: false }
+    }
     const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
 
     if (resumeFrom !== 'start' && video.draft) {
@@ -129,6 +143,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         styleLabel: style.label,
         motionIntent: useKenBurns ? 'ken_burns' : 'animate',
         cast: script.cast || [],
+        captionLook,
         scenes: script.scenes.map((s) => ({
           narration: s.narration,
           visualQuery: s.visualQuery,
@@ -452,6 +467,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
 
     if (!(await jobStillCurrent(pb, job.id, runToken))) return { abandoned: true }
 
+    draft.captionLook = captionLook
     await voiceAndRender({
       pb,
       logger,
@@ -475,6 +491,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       summary: draft.summary,
       sourceDomain: '',
       prompt,
+      captionLook,
       scenes: draft.scenes.map((scene) => ({
         narration: scene.narration,
         onScreenTitle: scene.onScreenTitle,

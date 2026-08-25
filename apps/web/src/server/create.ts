@@ -4,8 +4,11 @@ import {
   AccountError,
   QuotaError,
   assertAccountCanProduce,
+  captionLookFromFields,
   createUpload,
+  parseCaptionLook,
   type AccountContext,
+  type CaptionLook,
 } from '@agc/shared'
 import { redirect303 } from './http'
 
@@ -65,6 +68,17 @@ export function list(body: Record<string, unknown>, key: string): string[] {
       .filter(Boolean)
   }
   return []
+}
+
+export function captionLookFromBody(body: Record<string, unknown>): CaptionLook {
+  if (body.captionLook && typeof body.captionLook === 'object') {
+    return parseCaptionLook(body.captionLook)
+  }
+  return captionLookFromFields({
+    font: str(body, 'caption_font'),
+    sizePct: str(body, 'caption_size_pct'),
+    placement: str(body, 'caption_placement'),
+  })
 }
 
 /** Crea uploads a partir de los archivos del formulario y devuelve sus ids. */

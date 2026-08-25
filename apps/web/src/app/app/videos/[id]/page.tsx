@@ -7,6 +7,7 @@ import {
   formatDurationLabel,
   isKenBurnsVideoModel,
   listVideoUploads,
+  parseCaptionLook,
   sceneWantsMotion,
   type AssetsDraft,
   type ProductionProgress,
@@ -27,6 +28,7 @@ import { ProductionSteps } from '@/components/ProductionSteps'
 import { ProductionConsole } from '@/components/ProductionConsole'
 import { ReopenProduction } from '@/components/ReopenProduction'
 import { VideoProgressPoller } from '@/components/VideoProgressPoller'
+import { CaptionLookEditor } from '@/components/CaptionLookEditor'
 
 export default async function VideoDetailPage({
   params,
@@ -39,6 +41,7 @@ export default async function VideoDetailPage({
     error?: string
     restarted?: string
     reopened?: string
+    captions?: string
   }>
 }) {
   const { account } = await requireAccount()
@@ -67,6 +70,15 @@ export default async function VideoDetailPage({
   const aiDraft = kind === 'ai_video' ? (video.draft as VideoDraft | undefined) : undefined
   const kenBurns = isKenBurnsVideoModel(String(video.video_model || ''))
   const canReopen = Boolean(video.draft)
+  const videoDraft = video.draft as VideoDraft | AssetsDraft | RealEstateDraft | undefined
+  const captionLook = parseCaptionLook(
+    (videoDraft as { captionLook?: unknown } | undefined)?.captionLook ||
+      (video.manifest as { captionLook?: unknown } | undefined)?.captionLook,
+  )
+  const captionSample = firstNarration(videoDraft)
+  const captionPoster = firstPoster(videoDraft)
+  const canEditCaptions =
+    !isPost && (reviewing || video.status === 'ready' || video.status === 'failed')
   let socialUploads: { id: string; label: string }[] = []
   if (isPost) {
     try {
@@ -134,6 +146,11 @@ export default async function VideoDetailPage({
       {q.reopened ? (
         <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
           Etapa reabierta. Guión e imágenes se conservan salvo que las edites.
+        </p>
+      ) : null}
+      {q.captions ? (
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
+          Requemando subtítulos. No se vuelve a generar voz ni clips; el log de abajo se mueve.
         </p>
       ) : null}
       {q.error ? (
@@ -233,6 +250,24 @@ export default async function VideoDetailPage({
         </section>
       )}
 
+      {canEditCaptions ? (
+        <div className="mt-10">
+          <CaptionLookEditor
+            orientation={video.orientation === 'horizontal' ? 'horizontal' : 'vertical'}
+            defaultLook={captionLook}
+            sampleText={captionSample}
+            posterUrl={captionPoster}
+            action={`/api/videos/${video.id}/captions`}
+            showSubmit
+            submitLabel={
+              video.status === 'ready' || video.status === 'failed'
+                ? 'Aplicar al video (sin rehacer voz)'
+                : 'Guardar estilo'
+            }
+          />
+        </div>
+      ) : null}
+
       {aiDraft?.scenes?.length &&
       (video.status === 'ready' ||
         video.status === 'failed' ||
@@ -256,6 +291,27 @@ export default async function VideoDetailPage({
       ) : null}
     </main>
   )
+}
+
+function firstNarration(draft: VideoDraft | AssetsDraft | RealEstateDraft | undefined) {
+  if (!draft) return ''
+  if ('copyVariants' in draft && draft.copyVariants?.length) {
+    return (
+      draft.copyVariants.find((row) => row.key === draft.selectedCopyKey)?.narration ||
+      draft.copyVariants[0]?.narration ||
+      ''
+    )
+  }
+  return draft.scenes?.[0]?.narration || ''
+}
+
+function firstPoster(draft: VideoDraft | AssetsDraft | RealEstateDraft | undefined) {
+  if (!draft?.scenes?.length) return undefined
+  for (const scene of draft.scenes) {
+    if ('imageUrl' in scene && scene.imageUrl) return scene.imageUrl
+    if ('stock' in scene && scene.stock?.previewUrl) return scene.stock.previewUrl
+  }
+  return undefined
 }
 
 function AiStoryboard({

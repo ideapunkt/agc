@@ -9,6 +9,7 @@ import {
   readCreateBody,
   str,
   uploadsFromFiles,
+  captionLookFromBody,
 } from '@/server/create'
 
 export async function POST(req: Request) {
@@ -74,6 +75,7 @@ export async function POST(req: Request) {
         duration_sec: parseDurationSec(str(body, 'duration_sec')),
         property,
         upload_ids: uploadIds,
+        captionLook: captionLookFromBody(body),
       },
     )
     return createdResponse(req, isJson, created)

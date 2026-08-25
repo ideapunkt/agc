@@ -215,13 +215,14 @@ export async function ensureUploadableMp4(inputPath: string) {
   return out
 }
 
-/** Sube el mp4 y el srt al registro del video, en updates separados. */
+/** Sube el mp4 (con subtítulos), el master limpio y el srt. */
 export async function uploadRenderOutputs(
   pb: PocketBase,
   videoId: string,
   slug: string,
   mp4Path: string,
   srtPath: string,
+  cleanPath?: string,
 ) {
   const uploadPath = await ensureUploadableMp4(mp4Path)
   const mp4Bytes = await readFile(uploadPath)
@@ -230,6 +231,18 @@ export async function uploadRenderOutputs(
       mp4: new File([mp4Bytes], `${slug}.mp4`, { type: 'video/mp4' }),
     }),
   )
+  if (cleanPath) {
+    try {
+      const cleanBytes = await readFile(await ensureUploadableMp4(cleanPath))
+      await withRetry(() =>
+        pb.collection('videos').update(videoId, {
+          mp4_clean: new File([cleanBytes], `${slug}-clean.mp4`, { type: 'video/mp4' }),
+        }),
+      )
+    } catch (err) {
+      console.warn('mp4_clean omitido:', err instanceof Error ? err.message : err)
+    }
+  }
   const srtBytes = await readFile(srtPath)
   await withRetry(() =>
     pb.collection('videos').update(videoId, {

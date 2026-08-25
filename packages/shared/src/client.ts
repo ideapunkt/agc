@@ -1,6 +1,18 @@
 /** Exports seguros para Client Components (sin node:crypto ni PocketBase). */
 export { DEFAULT_DURATION_SEC, DURATION_PRESETS } from './duration'
 export { MAX_SOCIAL_SLIDES } from './constants'
+export {
+  CAPTION_FONTS,
+  CAPTION_PLACEMENTS,
+  DEFAULT_CAPTION_LOOK,
+  captionFontPx,
+  captionLookFromFields,
+  canvasSize,
+  findCaptionFont,
+  findCaptionPlacement,
+  parseCaptionLook,
+} from './captions'
+export type { CaptionLook } from './captions'
 export { SOCIAL_LAYOUT_CATALOG, SOCIAL_PALETTE_CATALOG } from './social-layouts'
 export {
   VIDEO_MODEL_CATALOG,
