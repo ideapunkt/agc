@@ -36,7 +36,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         await saveDraftFromForm(pb, account.accountId, id, form, gate)
       }
     }
-    await approveVideoStage(pb, account.accountId, id, gate)
+    await approveVideoStage(pb, account.accountId, id, gate, {
+      video_model: String(form.get('video_model') || '') || undefined,
+    })
     return redirect303(req, `/app/videos/${id}?approved=1`)
   } catch (err) {
     const message = err instanceof ReviewError || err instanceof Error ? err.message : 'Error'

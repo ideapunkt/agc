@@ -70,7 +70,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     payload.image_model || video.image_model || process.env.OPENROUTER_IMAGE_MODEL || DEFAULT_IMAGE_MODEL_KEY,
   )
   const videoModel = String(
-    payload.video_model || video.video_model || process.env.OPENROUTER_VIDEO_MODEL || DEFAULT_VIDEO_MODEL_KEY,
+    video.video_model || payload.video_model || process.env.OPENROUTER_VIDEO_MODEL || DEFAULT_VIDEO_MODEL_KEY,
   )
   const style = findVisualStyle(
     payload.visual_style || video.visual_style || DEFAULT_STYLE_KEY,
@@ -88,11 +88,10 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
   const { workDir, publicDir } = await prepareWorkDir(videoId)
   const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)
   const { log } = logger
+  let draft: VideoDraft | undefined
 
   try {
     const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
-
-    let draft: VideoDraft
 
     if (resumeFrom !== 'start' && video.draft) {
       draft = videoDraftSchema.parse(video.draft)
@@ -173,6 +172,23 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       for (let i = 0; i < total; i++) {
         const scene = draft.scenes[i]!
         if (scene.imageUploadId) continue
+        if (scene.imagePath && (await exists(join(publicDir, scene.imagePath)))) {
+          const uploadId = await persistSceneImage(pb, {
+            userId,
+            accountId,
+            videoId,
+            publicDir,
+            file: scene.imagePath,
+            label: scene.onScreenTitle || `escena ${i + 1}`,
+            sortOrder: i,
+          })
+          if (uploadId) {
+            scene.imageUploadId = uploadId
+            scene.imageUrl = `/api/uploads/${uploadId}/file`
+            await pb.collection('videos').update(videoId, { draft })
+          }
+          continue
+        }
         await log({
           status: 'images',
           phase: 'images',
@@ -212,6 +228,13 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         if (uploadId) {
           scene.imageUploadId = uploadId
           scene.imageUrl = `/api/uploads/${uploadId}/file`
+        } else if (image.source === 'ai') {
+          await log({
+            status: 'images',
+            phase: 'images',
+            message: `Still ${i + 1} generada; no se pudo guardar en PocketBase`,
+            line: `persist FAIL still ${i + 1} · se reintenta al final`,
+          })
         }
         await log({
           status: 'images',
@@ -256,6 +279,21 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         model: imageModel,
       })
       scene.imagePath = image.file
+      if (image.source === 'ai') {
+        const uploadId = await persistSceneImage(pb, {
+          userId,
+          accountId,
+          videoId,
+          publicDir,
+          file: image.file,
+          label: scene.onScreenTitle || `escena ${i + 1}`,
+          sortOrder: i,
+        })
+        if (uploadId) {
+          scene.imageUploadId = uploadId
+          scene.imageUrl = `/api/uploads/${uploadId}/file`
+        }
+      }
     }
     await pb.collection('videos').update(videoId, { draft })
 
@@ -359,6 +397,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
           const dest = join(publicDir, `clip-${i}.mp4`)
           await writeFile(dest, clip.bytes)
           scene.clipPath = basename(dest)
+          await pb.collection('videos').update(videoId, { draft })
           const clipUploadId = await persistSceneClip(pb, {
             userId,
             accountId,
@@ -371,6 +410,13 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
           if (clipUploadId) {
             scene.clipUploadId = clipUploadId
             scene.clipUrl = `/api/uploads/${clipUploadId}/file`
+          } else {
+            await log({
+              status: 'ai_clips',
+              phase: 'ai_clips',
+              message: `Clip ${i + 1} generado; no se pudo guardar en PocketBase`,
+              line: `persist FAIL clip ${i + 1} · se reintenta al final`,
+            })
           }
           await ledger(pb, userId, videoId, 'video_gen', 1, { scene: i, model: clip.model })
           await log({
@@ -434,7 +480,25 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     })
     return { paused: false }
   } finally {
-    await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
+    if (draft) {
+      await flushDraftUploads(pb, {
+        draft,
+        userId,
+        accountId,
+        videoId,
+        publicDir,
+      })
+      await pb.collection('videos').update(videoId, { draft }).catch(() => undefined)
+    }
+    const unsaved = draft?.scenes.some(
+      (scene) =>
+        (scene.clipPath && !scene.clipUploadId) || (scene.imagePath && !scene.imageUploadId),
+    )
+    if (unsaved) {
+      console.warn(`workDir conservado ${workDir}: hay stills o clips sin upload`)
+    } else {
+      await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
+    }
   }
 }
 
@@ -455,6 +519,51 @@ async function exists(path: string) {
     return true
   } catch {
     return false
+  }
+}
+
+async function flushDraftUploads(
+  pb: PocketBase,
+  opts: {
+    draft: VideoDraft
+    userId: string
+    accountId: string
+    videoId: string
+    publicDir: string
+  },
+) {
+  for (let i = 0; i < opts.draft.scenes.length; i++) {
+    const scene = opts.draft.scenes[i]!
+    if (scene.imagePath && !scene.imageUploadId && (await exists(join(opts.publicDir, scene.imagePath)))) {
+      const uploadId = await persistSceneImage(pb, {
+        userId: opts.userId,
+        accountId: opts.accountId,
+        videoId: opts.videoId,
+        publicDir: opts.publicDir,
+        file: scene.imagePath,
+        label: scene.onScreenTitle || `escena ${i + 1}`,
+        sortOrder: i,
+      })
+      if (uploadId) {
+        scene.imageUploadId = uploadId
+        scene.imageUrl = `/api/uploads/${uploadId}/file`
+      }
+    }
+    if (scene.clipPath && !scene.clipUploadId && (await exists(join(opts.publicDir, scene.clipPath)))) {
+      const uploadId = await persistSceneClip(pb, {
+        userId: opts.userId,
+        accountId: opts.accountId,
+        videoId: opts.videoId,
+        publicDir: opts.publicDir,
+        file: scene.clipPath,
+        label: `clip escena ${i + 1}`,
+        sortOrder: 100 + i,
+      })
+      if (uploadId) {
+        scene.clipUploadId = uploadId
+        scene.clipUrl = `/api/uploads/${uploadId}/file`
+      }
+    }
   }
 }
 
@@ -528,8 +637,8 @@ async function requestAnimatedClip(opts: {
     await opts.log({
       status: 'ai_clips',
       phase: 'ai_clips',
-      message: `Escena ${opts.sceneIndex + 1}: ${attempt.label}`,
-      line: `video ${opts.sceneIndex + 1}/${opts.sceneCount} · ${attempt.label}`,
+      message: `Escena ${opts.sceneIndex + 1}: ${attempt.model} · ${attempt.label}`,
+      line: `video ${opts.sceneIndex + 1}/${opts.sceneCount} · ${attempt.model} · ${attempt.label}`,
     })
     const clip = await generateVideo({
       model: attempt.model,

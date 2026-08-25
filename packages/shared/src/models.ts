@@ -99,12 +99,23 @@ export function isKenBurnsVideoModel(key?: string | null) {
   return !k || k === 'ken_burns' || k === 'none'
 }
 
-/** Otro proveedor con el mismo fotograma si Seedance (u otro) rechaza la still. */
+/** Otro proveedor con el mismo fotograma si el elegido rechaza la still. */
 export function fallbackVideoModel(failedKey?: string | null) {
   const k = (failedKey || '').trim()
   if (k.startsWith('bytedance/')) return 'google/veo-3.1-fast'
-  if (k.startsWith('google/veo')) return DEFAULT_VIDEO_MODEL_KEY
+  if (k === 'google/veo-3.1') return 'google/veo-3.1-fast'
+  if (k === 'google/veo-3.1-fast') return 'google/veo-3.1'
   return null
+}
+
+export function videoModelShortLabel(key?: string | null) {
+  const k = (key || '').trim()
+  if (k.startsWith('google/veo')) return 'veo'
+  if (k.startsWith('bytedance/seedance')) return 'seedance'
+  if (k.startsWith('openai/sora')) return 'sora'
+  if (k === 'ken_burns') return 'paneo'
+  if (!k) return 'video ia'
+  return k.split('/')[1] || k
 }
 
 export function resolveAiVideoModel(opts: {

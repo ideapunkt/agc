@@ -25,6 +25,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     slug: video.slug || '',
     progress: video.progress,
     error: video.error || null,
+    video_model: video.video_model || '',
     stills,
   })
 }

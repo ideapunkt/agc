@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation'
 import {
   SOCIAL_SIZES,
+  VIDEO_MODEL_CATALOG,
+  fallbackVideoModel,
   findVoice,
   formatDurationLabel,
   isKenBurnsVideoModel,
@@ -118,15 +120,15 @@ export default async function VideoDetailPage({
           {isPost
             ? 'Fotos + render de placas: 1–3 minutos'
             : kind === 'ai_video'
-              ? 'Siguiente: stills, prompts de animación o Seedance + voz'
+              ? 'Siguiente: stills, prompts de animación o clips IA + voz'
               : 'Voz + render tarda 5–12 minutos'}
           ; el log de abajo se mueve mientras trabaja.
         </p>
       ) : null}
       {q.restarted ? (
         <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
-          Reencolado. Seedance vuelve a animar las stills; guión y prompts de movimiento siguen
-          iguales.
+          Reencolado. El modelo de video vuelve a animar las stills que faltan; guión y prompts
+          de movimiento siguen iguales.
         </p>
       ) : null}
       {q.reopened ? (
@@ -146,6 +148,7 @@ export default async function VideoDetailPage({
           <ProductionConsole
             videoId={video.id}
             status={String(video.status)}
+            videoModel={String(video.video_model || '')}
             initialProgress={(video.progress || null) as ProductionProgress | null}
           />
         </>
@@ -162,7 +165,11 @@ export default async function VideoDetailPage({
         </div>
       ) : reviewing && gate === 'motion' ? (
         <div className="mt-10">
-          <MotionReviewForm videoId={video.id} draft={video.draft as VideoDraft} />
+          <MotionReviewForm
+            videoId={video.id}
+            draft={video.draft as VideoDraft}
+            videoModel={String(video.video_model || '')}
+          />
         </div>
       ) : reviewing && gate === 'assets' ? (
         <div className="mt-10">
@@ -264,6 +271,11 @@ function AiStoryboard({
 }) {
   const wanted = draft.scenes.filter((scene) => sceneWantsMotion(scene, videoModel))
   const missing = wanted.filter((scene) => !scene.clipPath && !scene.clipUploadId).length
+  const liveModels = VIDEO_MODEL_CATALOG.filter((model) => model.key !== 'ken_burns')
+  const seedanceAlt = videoModel.startsWith('bytedance/') ? fallbackVideoModel(videoModel) : null
+  const retryModel =
+    seedanceAlt ||
+    (liveModels.some((model) => model.key === videoModel) ? videoModel : liveModels[0]?.key)
 
   return (
     <section className="mt-8 border border-line bg-surface p-6">
@@ -272,12 +284,27 @@ function AiStoryboard({
       {missing > 0 && !kenBurns ? (
         <div className="mt-2 space-y-3">
           <p className="text-sm text-primary">
-            {missing} de {wanted.length} tomas que pedían animación quedaron en paneo: Seedance
-            rechazó el fotograma (filtro de caras) o el clip no llegó. Las stills se conservan.
+            {missing} de {wanted.length} tomas no tienen clip IA. Seedance suele cortar stills con
+            caras; las imágenes se conservan. Cambiá de modelo y reintentá solo esas tomas.
           </p>
-          <form action={`/api/videos/${videoId}/reopen`} method="post">
+          <form action={`/api/videos/${videoId}/reopen`} method="post" className="max-w-md space-y-3">
             <input type="hidden" name="target" value="ai_clips" />
-            <input type="hidden" name="video_model" value={videoModel} />
+            <label className="block">
+              <span className="font-mono text-xs text-muted">Modelo para reintentar</span>
+              <select
+                name="video_model"
+                defaultValue={retryModel}
+                className="mt-1 w-full border border-line bg-bg px-3 py-2 text-sm"
+              >
+                {liveModels.map((model) => (
+                  <option key={model.key} value={model.key}>
+                    {model.label}
+                    {model.note ? ` · ${model.note}` : ''}
+                    {model.key.startsWith('google/veo') ? ' · suele aceptar caras' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button type="submit" className="bg-primary px-4 py-2 text-sm font-semibold text-white">
               Reintentar las {missing} tomas
             </button>

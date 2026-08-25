@@ -14,7 +14,7 @@ export function RestartClipsButton({
       onSubmit={(event) => {
         if (
           !window.confirm(
-            '¿Volver a pedir a Seedance las tomas que faltan?\n\nSe conservan guión, stills y los clips que ya salieron bien.',
+            '¿Volver a pedir las tomas que faltan?\n\nSe conservan guión, stills y los clips que ya salieron bien.',
           )
         ) {
           event.preventDefault()

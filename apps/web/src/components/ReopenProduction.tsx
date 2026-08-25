@@ -30,7 +30,7 @@ const STEPS_BY_KIND: Record<string, Step[]> = {
       label: 'Movimiento',
       keep: 'Mismo guión e imágenes. Editá qué se anima y pedí clips de nuevo.',
       confirm:
-        '¿Volver al movimiento?\n\nGuión e imágenes quedan. Vas a editar (o regenerar) las órdenes de animación y Seedance vuelve a correr.',
+        '¿Volver al movimiento?\n\nGuión e imágenes quedan. Vas a editar (o regenerar) las órdenes de animación y el modelo de video que elijas vuelve a correr.',
     },
     {
       target: 'ai_clips',

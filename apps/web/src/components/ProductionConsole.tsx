@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import type { ProductionProgress } from '@agc/shared'
+import { videoModelShortLabel } from '@agc/shared/client'
 import { RestartClipsButton } from '@/components/RestartClipsButton'
 
 type StillSlot = { index: number; title: string; imageUrl: string; hasClip: boolean }
@@ -14,6 +15,7 @@ type Payload = {
   slug: string
   progress: ProductionProgress
   stills?: StillSlot[]
+  video_model?: string
 }
 
 const ACTIVE = new Set([
@@ -33,10 +35,12 @@ const ACTIVE = new Set([
 export function ProductionConsole({
   videoId,
   status,
+  videoModel,
   initialProgress,
 }: {
   videoId: string
   status: string
+  videoModel?: string
   initialProgress?: ProductionProgress | null
 }) {
   const router = useRouter()
@@ -116,7 +120,9 @@ export function ProductionConsole({
     Number.isFinite(snapshot) && snapshot > 0
       ? Math.max(0, Math.round((clockNow - snapshot) / 1000))
       : 0
-  const liveLine = heartbeat(payload.progress, now == null ? 0 : pulse, staleSec)
+  const modelKey = payload.video_model || videoModel || ''
+  const modelLabel = videoModelShortLabel(modelKey)
+  const liveLine = heartbeat(payload.progress, now == null ? 0 : pulse, staleSec, modelLabel)
 
   const phase = payload.progress.phase || payload.status
   const stills = payload.stills || []
@@ -170,7 +176,7 @@ export function ProductionConsole({
           {phase === 'images'
             ? 'Cada still tarda 15–25 s. Las cajas se llenan al llegar. No recargues.'
             : phase === 'ai_clips'
-              ? 'Seedance anima cada still (1–2 min por escena). Los personajes deben moverse, no solo la cámara.'
+              ? `${modelLabel} anima cada still (1–2 min por escena). Los personajes deben moverse, no solo la cámara.`
               : 'Voz + render suele tardar 5–12 min. El log se mueve mientras encodea; no recargues.'}
         </p>
         {phase === 'ai_clips' ? <RestartClipsButton videoId={videoId} compact /> : null}
@@ -271,7 +277,12 @@ function clock(iso: string) {
   return match?.[1] ?? '--:--:--'
 }
 
-function heartbeat(progress: ProductionProgress, pulse: number, staleSec: number) {
+function heartbeat(
+  progress: ProductionProgress,
+  pulse: number,
+  staleSec: number,
+  videoModelLabel: string,
+) {
   const phase = progress.phase || ''
   if (phase === 'tts') {
     return ['elevenlabs streaming pcm…', 'alinea timestamps…', 'escribe scene-n.mp3…'][pulse % 3]
@@ -288,7 +299,7 @@ function heartbeat(progress: ProductionProgress, pulse: number, staleSec: number
   }
   if (phase === 'assets') return 'descarga clip stock…'
   if (phase === 'images') return 'openrouter still…'
-  if (phase === 'ai_clips') return 'seedance anima la still…'
+  if (phase === 'ai_clips') return `${videoModelLabel || 'video ia'} anima la still…`
   if (phase === 'script') return 'openrouter json…'
   if (phase === 'fetch') return 'readability + jina…'
   return 'worker tick'

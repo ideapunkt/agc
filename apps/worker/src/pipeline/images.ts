@@ -83,21 +83,7 @@ export async function persistSceneImage(
 ): Promise<string | null> {
   const mime = MIME_BY_EXT[extname(opts.file).toLowerCase()]
   if (!mime) return null
-  try {
-    const bytes = await readFile(join(opts.publicDir, opts.file))
-    const upload = await createUpload(pb, {
-      userId: opts.userId,
-      accountId: opts.accountId,
-      videoId: opts.videoId,
-      label: opts.label,
-      sortOrder: opts.sortOrder,
-      file: new File([bytes], opts.file, { type: mime }),
-    })
-    return upload.id
-  } catch (err) {
-    console.warn('no se pudo guardar la imagen de escena:', err instanceof Error ? err.message : err)
-    return null
-  }
+  return persistUploadFile(pb, { ...opts, mime, fileName: opts.file })
 }
 
 /** Recupera al publicDir una imagen ya generada en una corrida anterior. */
@@ -169,21 +155,44 @@ export async function persistSceneClip(
   },
 ): Promise<string | null> {
   if (extname(opts.file).toLowerCase() !== '.mp4') return null
-  try {
-    const bytes = await readFile(join(opts.publicDir, opts.file))
-    const upload = await createUpload(pb, {
-      userId: opts.userId,
-      accountId: opts.accountId,
-      videoId: opts.videoId,
-      label: opts.label,
-      sortOrder: opts.sortOrder,
-      file: new File([bytes], opts.file, { type: 'video/mp4' }),
-    })
-    return upload.id
-  } catch (err) {
-    console.warn('no se pudo guardar el clip de escena:', err instanceof Error ? err.message : err)
-    return null
+  return persistUploadFile(pb, { ...opts, mime: 'video/mp4', fileName: opts.file })
+}
+
+async function persistUploadFile(
+  pb: PocketBase,
+  opts: {
+    userId: string
+    accountId: string
+    videoId: string
+    publicDir: string
+    file: string
+    fileName: string
+    mime: string
+    label: string
+    sortOrder: number
+  },
+): Promise<string | null> {
+  let lastError = ''
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const bytes = await readFile(join(opts.publicDir, opts.file))
+      const upload = await createUpload(pb, {
+        userId: opts.userId,
+        accountId: opts.accountId,
+        videoId: opts.videoId,
+        label: opts.label,
+        sortOrder: opts.sortOrder,
+        file: new File([bytes], opts.fileName, { type: opts.mime }),
+      })
+      return upload.id
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err)
+      console.warn(`persist ${opts.fileName} ${attempt}/3:`, lastError)
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 400 * attempt))
+    }
   }
+  console.warn('no se pudo guardar en PocketBase:', opts.fileName, lastError)
+  return null
 }
 
 export async function restoreSceneClip(

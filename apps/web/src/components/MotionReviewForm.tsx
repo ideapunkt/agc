@@ -1,7 +1,18 @@
-import { findVisualStyle, type VideoDraft } from '@agc/shared'
+import { findVisualStyle, VIDEO_MODEL_CATALOG, type VideoDraft } from '@agc/shared'
 
-export function MotionReviewForm({ videoId, draft }: { videoId: string; draft: VideoDraft }) {
+export function MotionReviewForm({
+  videoId,
+  draft,
+  videoModel,
+}: {
+  videoId: string
+  draft: VideoDraft
+  videoModel?: string
+}) {
   const style = findVisualStyle(draft.visualStyle)
+  const liveModels = VIDEO_MODEL_CATALOG.filter((model) => model.key !== 'ken_burns')
+  const selected =
+    liveModels.some((model) => model.key === videoModel) ? videoModel : liveModels[0]?.key
 
   return (
     <form action={`/api/videos/${videoId}/draft`} method="post" className="space-y-8">
@@ -29,9 +40,24 @@ export function MotionReviewForm({ videoId, draft }: { videoId: string; draft: V
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
           La IA ya propuso el movimiento de personajes, objetos y entorno. Editá el texto como
-          hoy: es la orden que recibe Seedance. “Solo paneo” salta el clip IA en esa toma.
-          Evitá dejar una escena con zoom de cámara y nada más.
+          hoy: es la orden que recibe el modelo de video. “Solo paneo” salta el clip IA en esa
+          toma. Evitá dejar una escena con zoom de cámara y nada más.
         </p>
+        <label className="mt-4 block max-w-md">
+          <span className="font-mono text-xs text-muted">Modelo para animar</span>
+          <select
+            name="video_model"
+            defaultValue={selected}
+            className="mt-1 w-full border border-line bg-bg px-3 py-2 text-sm"
+          >
+            {liveModels.map((model) => (
+              <option key={model.key} value={model.key}>
+                {model.label}
+                {model.note ? ` · ${model.note}` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
         {draft.cast?.length ? (
           <ul className="mt-4 space-y-1 font-mono text-xs text-ink">
             {draft.cast.map((member) => (

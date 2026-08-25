@@ -313,6 +313,7 @@ export async function approveVideoStage(
   accountId: string,
   videoId: string,
   gate: ReviewGate = 'script',
+  opts?: { video_model?: string },
 ) {
   approveStageInput.parse({ video_id: videoId, gate })
   const video = await loadOwnedVideo(pb, accountId, videoId)
@@ -365,9 +366,14 @@ export async function approveVideoStage(
   }
   if (gate === 'motion') {
     const draft = videoDraftSchema.parse(video.draft)
-    const wants = draft.scenes.some((scene) => sceneWantsMotion(scene, video.video_model))
+    const chosen = (opts?.video_model || '').trim()
+    if (chosen) {
+      videoModelPatch = resolveAiVideoModel({ motion: 'animate', video_model: chosen })
+    }
+    const model = videoModelPatch || String(video.video_model || '')
+    const wants = draft.scenes.some((scene) => sceneWantsMotion(scene, model))
     if (!wants) resumeFrom = 'tts'
-    else if (isKenBurnsVideoModel(String(video.video_model || ''))) {
+    else if (isKenBurnsVideoModel(model)) {
       videoModelPatch = DEFAULT_VIDEO_MODEL_KEY
     }
   }
