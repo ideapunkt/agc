@@ -1,9 +1,13 @@
-import { availableParallelism, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { rm, symlink } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { bundle } from '@remotion/bundler'
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
+
+const exec = promisify(execFile)
 
 const VIDEO_FPS = 24
 const BUNDLE_DIR = join(tmpdir(), 'agc-remotion-webpack')
@@ -91,28 +95,43 @@ export async function renderAgcVideo(opts: {
     etaSec: 60,
     renderedFrames: 0,
     encodedFrames: 0,
+    stitchStage: 'preparing',
+  })
+  const props = {
+    ...opts.props,
+    scenes: await Promise.all(
+      opts.props.scenes.map(async (scene) => ({
+        ...scene,
+        videoSrc: await chromeSafeMp4(opts.publicDir, scene.videoSrc),
+      })),
+    ),
+  }
+  opts.onProgress?.({
+    percent: 1,
+    etaSec: 60,
+    renderedFrames: 0,
+    encodedFrames: 0,
     stitchStage: 'bundling',
   })
   const serveUrl = await bundleRemotion(opts.publicDir)
-  const compositionId = opts.props.orientation === 'vertical' ? 'AgcVertical' : 'AgcHorizontal'
+  const compositionId = props.orientation === 'vertical' ? 'AgcVertical' : 'AgcHorizontal'
   const composition = await selectComposition({
     serveUrl,
     id: compositionId,
-    inputProps: opts.props,
+    inputProps: props,
   })
-  const cores = typeof availableParallelism === 'function' ? availableParallelism() : 2
   let lastEmit = 0
   await renderMedia({
     composition,
     serveUrl,
     codec: 'h264',
     outputLocation: opts.outputPath,
-    inputProps: opts.props,
+    inputProps: props,
     timeoutInMilliseconds: Math.max(
       12 * 60 * 1000,
       Math.round((composition.durationInFrames / VIDEO_FPS) * 8000) + 8 * 60 * 1000,
     ),
-    concurrency: Math.max(1, Math.min(2, cores - 1)),
+    concurrency: 1,
     x264Preset: 'ultrafast',
     crf: 26,
     jpegQuality: 55,
@@ -175,4 +194,43 @@ export function secondsToFrames(sec: number) {
 
 export function msToFrames(ms: number) {
   return Math.max(0, Math.round((ms / 1000) * VIDEO_FPS))
+}
+
+/**
+ * Seedance a veces entrega HEVC / yuv444. Chromium de Remotion se queda en un
+ * fotograma y el log deja de avanzar. H.264 yuv420p lo evita.
+ */
+async function chromeSafeMp4(publicDir: string, file?: string) {
+  if (!file || extname(file).toLowerCase() !== '.mp4') return file
+  const input = join(publicDir, file)
+  const destName = `${basename(file, '.mp4')}-h264.mp4`
+  const dest = join(publicDir, destName)
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg'
+  try {
+    await exec(
+      ffmpeg,
+      [
+        '-y',
+        '-i',
+        input,
+        '-an',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-preset',
+        'ultrafast',
+        '-crf',
+        '23',
+        '-movflags',
+        '+faststart',
+        dest,
+      ],
+      { timeout: 120_000 },
+    )
+    return destName
+  } catch (err) {
+    console.warn('h264 clip omitido:', err instanceof Error ? err.message : err)
+    return file
+  }
 }

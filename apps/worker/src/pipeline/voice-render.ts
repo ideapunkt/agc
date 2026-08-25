@@ -193,9 +193,11 @@ export async function voiceAndRender(opts: {
     },
     onProgress: (info) => {
       const line =
-        info.stitchStage === 'bundling'
-          ? 'webpack bundle remotion'
-          : `remotion ${info.stitchStage} · frames ${info.renderedFrames}/${info.encodedFrames} · ${info.percent}%`
+        info.stitchStage === 'preparing'
+          ? 'h264 clips para chrome'
+          : info.stitchStage === 'bundling'
+            ? 'webpack bundle remotion'
+            : `remotion ${info.stitchStage} · frames ${info.renderedFrames}/${info.encodedFrames} · ${info.percent}%`
       void log(
         {
           status: 'render',

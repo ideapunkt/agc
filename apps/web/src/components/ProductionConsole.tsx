@@ -112,7 +112,11 @@ export function ProductionConsole({
   const eta = liveEta(payload.progress, clockNow)
   const elapsed = elapsedLabel(payload.progress.startedAt, clockNow)
   const spinner = now == null ? '·' : '|/-\\'[pulse % 4]
-  const liveLine = heartbeat(payload.progress, now == null ? 0 : pulse)
+  const staleSec =
+    Number.isFinite(snapshot) && snapshot > 0
+      ? Math.max(0, Math.round((clockNow - snapshot) / 1000))
+      : 0
+  const liveLine = heartbeat(payload.progress, now == null ? 0 : pulse, staleSec)
 
   const phase = payload.progress.phase || payload.status
   const stills = payload.stills || []
@@ -267,12 +271,15 @@ function clock(iso: string) {
   return match?.[1] ?? '--:--:--'
 }
 
-function heartbeat(progress: ProductionProgress, pulse: number) {
+function heartbeat(progress: ProductionProgress, pulse: number, staleSec: number) {
   const phase = progress.phase || ''
   if (phase === 'tts') {
     return ['elevenlabs streaming pcm…', 'alinea timestamps…', 'escribe scene-n.mp3…'][pulse % 3]
   }
   if (phase === 'render') {
+    if (staleSec >= 45) {
+      return `chrome sin frames nuevos · ${staleSec}s · último ${progress.percent}%`
+    }
     return [
       `chrome-headless frame ${progress.percent}%`,
       'h264 ultrafast · concurrency 1',

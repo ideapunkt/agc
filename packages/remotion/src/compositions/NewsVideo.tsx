@@ -174,8 +174,7 @@ const SceneLayer: React.FC<{ scene: SceneProps; vertical: boolean; index: number
         <OffthreadVideo
           src={mediaSrc(scene.videoSrc)}
           muted
-          loop
-          acceptableTimeShiftInSeconds={0.8}
+          acceptableTimeShiftInSeconds={1.2}
           style={{
             width: '100%',
             height: '100%',
