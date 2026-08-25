@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES } from '@agc/shared/client'
+import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES, scenePlan } from '@agc/shared/client'
 import { SocialImagePicker } from '@/components/SocialImagePicker'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
 
@@ -118,19 +118,46 @@ function OrientationField({
   )
 }
 
-function DurationField({ defaultSec = DEFAULT_DURATION_SEC }: { defaultSec?: number }) {
+function DurationField({
+  defaultSec = DEFAULT_DURATION_SEC,
+  value,
+  onChange,
+  hint,
+}: {
+  defaultSec?: number
+  value?: number
+  onChange?: (sec: number) => void
+  hint?: string
+}) {
+  const selected = value ?? defaultSec
   return (
     <label className="block">
       <span className={labelClass}>Duración</span>
-      <select name="duration_sec" defaultValue={String(defaultSec)} className={fieldClass}>
-        {DURATION_PRESETS.map((row) => (
-          <option key={row.sec} value={row.sec}>
-            {row.label}
-          </option>
-        ))}
-      </select>
+      {onChange ? (
+        <select
+          name="duration_sec"
+          value={String(selected)}
+          onChange={(event) => onChange(Number(event.target.value))}
+          className={fieldClass}
+        >
+          {DURATION_PRESETS.map((row) => (
+            <option key={row.sec} value={row.sec}>
+              {row.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <select name="duration_sec" defaultValue={String(defaultSec)} className={fieldClass}>
+          {DURATION_PRESETS.map((row) => (
+            <option key={row.sec} value={row.sec}>
+              {row.label}
+            </option>
+          ))}
+        </select>
+      )}
       <span className="mt-1 block text-xs text-muted">
-        El MP4 termina cerca de esta duración (locución + cortinilla). Máximo 4 minutos.
+        {hint ||
+          'El clip manda: 10 s por toma si el modelo lo permite (Veo 8 s). La locución se recorta para caber.'}
       </span>
     </label>
   )
@@ -291,6 +318,9 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
 
 function AiForm({ catalog }: { catalog: HubCatalog }) {
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
+  const [durationSec, setDurationSec] = useState(DEFAULT_DURATION_SEC)
+  const [videoModel, setVideoModel] = useState(catalog.defaultVideoModel)
+  const plan = scenePlan({ durationSec, videoModel })
   return (
     <form action="/api/videos/create-ai" method="post" className="space-y-5">
       <label className="block">
@@ -332,7 +362,11 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
         <OrientationField value={orientation} onChange={setOrientation} />
-        <DurationField />
+        <DurationField
+          value={durationSec}
+          onChange={setDurationSec}
+          hint={`${plan.sceneCount} escenas · clip ${plan.clipSec}s · locución ~${plan.speechSec}s por toma`}
+        />
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="cinematic" />
@@ -354,7 +388,11 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
         </label>
       </div>
 
-      <MotionField catalog={catalog} />
+      <MotionField
+        catalog={catalog}
+        videoModel={videoModel}
+        onVideoModelChange={setVideoModel}
+      />
 
       <CaptionLookEditor orientation={orientation} />
 
@@ -365,8 +403,16 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
   )
 }
 
-function MotionField({ catalog }: { catalog: HubCatalog }) {
-  const [motion, setMotion] = useState<'animate' | 'ken_burns'>('animate')
+function MotionField({
+  catalog,
+  videoModel,
+  onVideoModelChange,
+}: {
+  catalog: HubCatalog
+  videoModel: string
+  onVideoModelChange: (key: string) => void
+}) {
+  const motion = videoModel === 'ken_burns' ? 'ken_burns' : 'animate'
   const liveModels = catalog.videoModels.filter((model) => model.key !== 'ken_burns')
 
   return (
@@ -384,7 +430,11 @@ function MotionField({ catalog }: { catalog: HubCatalog }) {
               name="motion"
               value="animate"
               checked={motion === 'animate'}
-              onChange={() => setMotion('animate')}
+              onChange={() =>
+                onVideoModelChange(
+                  videoModel === 'ken_burns' ? catalog.defaultVideoModel : videoModel,
+                )
+              }
             />
             Animar con IA
           </span>
@@ -404,7 +454,7 @@ function MotionField({ catalog }: { catalog: HubCatalog }) {
               name="motion"
               value="ken_burns"
               checked={motion === 'ken_burns'}
-              onChange={() => setMotion('ken_burns')}
+              onChange={() => onVideoModelChange('ken_burns')}
             />
             Solo paneo
           </span>
@@ -418,7 +468,8 @@ function MotionField({ catalog }: { catalog: HubCatalog }) {
           <span className={labelClass}>Modelo de video</span>
           <select
             name="video_model"
-            defaultValue={catalog.defaultVideoModel}
+            value={videoModel}
+            onChange={(event) => onVideoModelChange(event.target.value)}
             className={fieldClass}
           >
             {liveModels.map((model) => (

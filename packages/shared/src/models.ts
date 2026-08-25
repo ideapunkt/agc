@@ -42,42 +42,42 @@ export const VIDEO_MODEL_CATALOG: OpenRouterModelOption[] = [
   {
     key: 'bytedance/seedance-2.0-fast',
     label: 'Seedance 2.0 Fast',
-    note: 'Anima personajes · default',
+    note: 'Anima personajes · 10 s · default',
   },
   {
     key: 'bytedance/seedance-2.0',
     label: 'Seedance 2.0',
-    note: 'Más detalle · más lento',
+    note: 'Más detalle · 10 s',
   },
   {
     key: 'bytedance/seedance-1-5-pro',
     label: 'Seedance 1.5 Pro',
-    note: 'Image→video clásico',
+    note: 'Image→video · 10 s',
   },
   {
     key: 'google/veo-3.1',
     label: 'Veo 3.1',
-    note: 'Google · image→video',
+    note: 'Google · máx 8 s',
   },
   {
     key: 'google/veo-3.1-fast',
     label: 'Veo 3.1 Fast',
-    note: 'Más rápido',
+    note: 'Más rápido · máx 8 s',
   },
   {
     key: 'openai/sora-2',
     label: 'Sora 2',
-    note: 'OpenAI',
+    note: 'OpenAI · hasta 12 s',
   },
   {
     key: 'openai/sora-2-pro',
     label: 'Sora 2 Pro',
-    note: 'OpenAI · top',
+    note: 'OpenAI · top · hasta 12 s',
   },
   {
     key: 'ken_burns',
     label: 'Solo paneo (sin IA)',
-    note: 'No anima personajes',
+    note: 'No anima personajes · 10 s',
   },
 ]
 

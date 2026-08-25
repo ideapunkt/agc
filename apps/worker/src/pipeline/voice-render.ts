@@ -5,11 +5,12 @@ import {
   appendProgress,
   estimateVoiceRenderSec,
   INTRO_SEC,
+  nativeClipSec,
   parseCaptionLook,
   type CaptionLook,
   type ProjectKind,
 } from '@agc/shared'
-import { assembleTimeline, SCENE_AUDIO_TAIL_SEC } from './assemble.js'
+import { assembleTimeline, fitSpeechToClip, scenePictureDuration } from './assemble.js'
 import { captionsToSrt, synthesizeScene, type Caption } from './tts.js'
 import { downloadMusicTrack } from './music.js'
 import { ledger, uploadRenderOutputs, withRetry, type Logger } from './common.js'
@@ -29,8 +30,8 @@ export type RenderableScene = {
 }
 
 /**
- * Voz por escena y montaje ffmpeg: video (cola 1.5 s) → audio → concat →
- * subtítulos. No usa Chrome/Remotion para el MP4 final.
+ * Voz por escena y montaje ffmpeg: el clip fija la duración; la locución se
+ * encaja (silencio o atempo). Concat → subtítulos. Sin Chrome/Remotion.
  */
 export async function voiceAndRender(opts: {
   pb: PocketBase
@@ -57,10 +58,13 @@ export async function voiceAndRender(opts: {
   prompt?: string
   scenes: RenderableScene[]
   captionLook?: CaptionLook
+  videoModel?: string | null
+  defaultClipSec?: number
 }) {
   const { log, reset } = opts.logger
   const sceneCount = opts.scenes.length
   if (!sceneCount) throw new Error('No hay escenas para renderizar')
+  const defaultClipSec = opts.defaultClipSec || nativeClipSec(opts.videoModel)
   const voiceEta = estimateVoiceRenderSec(sceneCount)
   await reset({
     status: 'tts',
@@ -117,24 +121,42 @@ export async function voiceAndRender(opts: {
 
     const videoPath = media.videoSrc ? join(opts.publicDir, media.videoSrc) : undefined
     const imagePath = media.imageSrc ? join(opts.publicDir, media.imageSrc) : undefined
+    const pictureDur = await scenePictureDuration({
+      videoPath,
+      defaultClipSec,
+    })
+    const fittedPath = join(opts.publicDir, `scene-${i}-fit.m4a`)
+    const fitted = await fitSpeechToClip({
+      input: tts.audioPath,
+      output: fittedPath,
+      targetSec: pictureDur,
+      captions: tts.captions,
+    })
+    if (Math.abs(tts.durationSec - pictureDur) > 0.2) {
+      await log({
+        phase: 'tts',
+        message: `Locución ajustada a ${pictureDur.toFixed(1)}s`,
+        line: `fit audio ${i + 1} · tts ${tts.durationSec.toFixed(1)}s → clip ${pictureDur.toFixed(1)}s`,
+      })
+    }
     assembled.push({
       videoPath,
       imagePath,
-      audioPath: tts.audioPath,
-      audioSec: tts.durationSec,
+      audioPath: fittedPath,
+      audioSec: fitted.durationSec,
     })
-    srtScenes.push({ captions: tts.captions, offsetSec })
+    srtScenes.push({ captions: fitted.captions, offsetSec })
     manifestScenes.push({
       index: i,
       narration: scene.narration,
       visualQuery: scene.visualQuery || '',
       onScreenTitle: scene.onScreenTitle || '',
-      durationSec: tts.durationSec + SCENE_AUDIO_TAIL_SEC,
+      durationSec: pictureDur,
       ...(media.videoSrc ? { videoPath: media.videoSrc } : {}),
       ...(media.imageSrc ? { imagePath: media.imageSrc } : {}),
       ...(media.stock ? { stock: media.stock } : {}),
     })
-    offsetSec += tts.durationSec + SCENE_AUDIO_TAIL_SEC
+    offsetSec += pictureDur
   }
 
   const music = await downloadMusicTrack({ musicId: opts.musicId, destDir: opts.publicDir })
@@ -167,7 +189,7 @@ export async function voiceAndRender(opts: {
     percent: 58,
     etaSec: Math.max(60, Math.round(offsetSec * 2)),
     message: 'Montando escenas con ffmpeg',
-    line: `ffmpeg · ${opts.orientation} · ${sceneCount} tomas · cola ${SCENE_AUDIO_TAIL_SEC}s`,
+    line: `ffmpeg · ${opts.orientation} · ${sceneCount} tomas · clip ${defaultClipSec}s`,
   })
 
   const assembledOut = await assembleTimeline({
@@ -180,6 +202,7 @@ export async function voiceAndRender(opts: {
     outputPath,
     srtPath,
     scenes: assembled,
+    defaultClipSec,
     captionLook: parseCaptionLook(opts.captionLook),
     onProgress: async (message, line, percent) => {
       await log(

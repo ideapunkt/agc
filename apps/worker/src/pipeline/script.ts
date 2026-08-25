@@ -1,7 +1,6 @@
 import {
   countWords,
   findVisualStyle,
-  formatDurationLabel,
   narrationBudget,
   type VisualStyle,
 } from '@agc/shared'
@@ -33,9 +32,11 @@ export async function writeScript(input: {
   visuals?: 'stock' | 'ai'
   style?: VisualStyle | string
   durationSec?: number
+  videoModel?: string | null
+  bumper?: string | null
 }): Promise<ScriptResult> {
   const visuals = input.visuals || 'stock'
-  const budget = narrationBudget(input.durationSec)
+  const budget = narrationBudget(input.durationSec, input.videoModel, input.bumper)
   const style = visuals === 'ai' ? findVisualStyle(typeof input.style === 'string' ? input.style : input.style?.key) : null
   const aiBlock =
     visuals === 'ai' && style
@@ -47,18 +48,19 @@ export async function writeScript(input: {
 `
       : ''
 
-  const wordsPerScene = Math.round(((budget.minWords + budget.maxWords) / 2) / ((budget.sceneMin + budget.sceneMax) / 2))
-  const prompt = `Eres guionista de una mesa de producción de video. El video DEBE durar ${formatDurationLabel(budget.durationSec)} (${budget.durationSec} segundos de locución). Si escribís de menos, el cliente recibe un video corto.
+  const wordsPerScene = budget.wordsPerScene
+  const prompt = `Eres guionista de una mesa de producción de video. Cada TOMA de video dura ${budget.clipSec} segundos. La locución de cada escena DEBE caber en ${budget.speechSec} segundos (~${wordsPerScene} palabras). El video NO se alarga para acomodar la voz: si escribís de más, el cuadro se congela.
 
 Reglas:
 - Idioma de salida (title, summary, narration, onScreenTitle): ${input.language}
-- Entre ${budget.minWords} y ${budget.maxWords} palabras en TOTAL (todas las narraciones juntas). Contalas. Menos de ${budget.minWords} es un error.
-- ${budget.sceneMin} a ${budget.sceneMax} escenas. Cada escena ~${wordsPerScene} palabras, locución independiente.
-- Frases completas y naturales para voz: no cortes ideas a mitad.
-- Arco narrativo obligatorio: gancho → contexto → desarrollo → prueba o detalle → cierre con acción.
+- EXACTAMENTE ${budget.sceneCount} escenas. Ni una más ni una menos.
+- Cada narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras. Una o dos frases. Punto y listo.
+- Total ${budget.minWords} a ${budget.maxWords} palabras. Pasarte de ${budget.maxWords} es un error.
+- Frases completas y naturales para voz.
+- Arco: gancho → contexto → desarrollo → detalle → cierre.
 - Cada escena aporta algo nuevo; no repitas datos ni rellenes.
 - No inventes cifras, precios ni promesas que el pedido no mencione.
-- summary: 4 a 5 frases completas que cuenten la idea entera. No lo dejes a medias.
+- summary: 4 a 5 frases completas que cuenten la idea entera.
 - title: titular corto para overlay (máx 8 palabras).
 - onScreenTitle: etiqueta corta en ${input.language} (máx 6 palabras).
 - visualQuery: 3 a 6 palabras en INGLÉS para buscar video stock de acción REAL (personas, lugares, objetos).
@@ -99,46 +101,47 @@ ${input.prompt.slice(0, 6000)}`
   }
   if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
   parsed.scenes = parsed.scenes.slice(0, budget.sceneMax)
-  const expanded = await expandIfShort(parsed, budget, input.language, visuals)
+  const expanded = await fillSceneCount(parsed, budget, input.language, visuals)
   const words = countWords(expanded.scenes.map((s) => s.narration).join(' '))
-  if (words > budget.maxWords + 40) {
+  if (words > budget.maxWords + 20) {
     expanded.scenes = trimScenes(expanded.scenes, budget.maxWords)
   }
   return expanded
 }
 
-async function expandIfShort(
+async function fillSceneCount(
   parsed: ScriptResult,
   budget: ReturnType<typeof narrationBudget>,
   language: string,
   visuals: 'stock' | 'ai',
 ): Promise<ScriptResult> {
-  const words = countWords(parsed.scenes.map((s) => s.narration).join(' '))
-  if (words >= budget.minWords) return parsed
-  const prompt = `El guión quedó corto: ${words} palabras para un video de ${budget.durationSec} segundos. Se necesitan entre ${budget.minWords} y ${budget.maxWords} palabras de locución.
+  if (parsed.scenes.length >= budget.sceneCount) {
+    parsed.scenes = parsed.scenes.slice(0, budget.sceneCount)
+    return parsed
+  }
+  const prompt = `Este guión tiene ${parsed.scenes.length} escenas y hacen falta EXACTAMENTE ${budget.sceneCount}.
+Cada locución: ${budget.wordsPerScene} palabras máximo, para un clip de ${budget.clipSec}s.
 
-Reescribí SOLO las narraciones, ampliando cada escena con detalle concreto, ejemplos y cierre. No inventes cifras, precios ni promesas. Conservá title, summary, visualQuery, onScreenTitle${visuals === 'ai' ? ', imagePrompt y cast' : ''}. Idioma: ${language}.
+Completá escenas nuevas (no alargues las existentes). Conservá title, summary, visualQuery, onScreenTitle${visuals === 'ai' ? ', imagePrompt y cast' : ''}. Idioma: ${language}.
 
 Guión actual:
 ${JSON.stringify(parsed)}
 
-Responde SOLO JSON con la misma forma.`
+Responde SOLO JSON con la misma forma y ${budget.sceneCount} escenas.`
   try {
     const retry = await chatJson<ScriptResult>({ prompt, temperature: 0.35 })
-    if (!retry.scenes?.length) return parsed
-    retry.scenes = retry.scenes.slice(0, budget.sceneMax).map((scene, i) => ({
-      ...parsed.scenes[i],
-      ...scene,
-      visualQuery: sanitizeVisualQuery(scene.visualQuery || parsed.scenes[i]?.visualQuery || ''),
-      ...(visuals === 'ai'
-        ? { imagePrompt: (scene.imagePrompt || parsed.scenes[i]?.imagePrompt || '').trim() }
-        : {}),
-    }))
-    const next = countWords(retry.scenes.map((s) => s.narration).join(' '))
-    return next > words ? retry : parsed
+    if ((retry.scenes || []).length >= budget.sceneCount) {
+      retry.scenes = retry.scenes.slice(0, budget.sceneCount).map((scene) => ({
+        ...scene,
+        visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
+        ...(visuals === 'ai' ? { imagePrompt: (scene.imagePrompt || '').trim() } : {}),
+      }))
+      return retry
+    }
   } catch {
-    return parsed
+    /* se queda con las que hay */
   }
+  return parsed
 }
 
 /** 3–5 frases de movimiento por escena: personajes, objetos y entorno. */

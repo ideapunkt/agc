@@ -16,6 +16,10 @@ export const MAX_SCRIPT_SCENES = 16
 export const VIDEO_FPS = 24
 export const INTRO_SEC = 2
 export const OUTRO_SEC = 4
+/** Silencio al final de cada toma: la locución cabe DENTRO del clip, no lo alarga. */
+export const SPEECH_TAIL_SEC = 1.2
+/** Palabras por segundo, voces enérgicas en español. */
+const WORDS_PER_SEC = 2.8
 
 export function bumperDurationSec(mode?: string | null) {
   if (mode === 'in_out') return INTRO_SEC + OUTRO_SEC
@@ -29,7 +33,7 @@ export function parseDurationSec(raw?: string | number | null): number {
   return Math.min(MAX_DURATION_SEC, Math.max(MIN_DURATION_SEC, Math.round(value)))
 }
 
-export function formatDurationLabel(sec: number): string {
+export function formatDurationLabel(sec: number) {
   const duration = parseDurationSec(sec)
   const preset = DURATION_PRESETS.find((row) => row.sec === duration)
   if (preset) return preset.label
@@ -39,21 +43,92 @@ export function formatDurationLabel(sec: number): string {
   return rest ? `${minutes} min ${rest} s` : `${minutes} min`
 }
 
-/**
- * Voces enérgicas de ElevenLabs en español van ~160–180 palabras/minuto.
- * El mínimo apunta al piso de esa tasa para no quedar en 30 s cuando se pidió 1 min.
- */
-export function narrationBudget(sec?: string | number | null) {
-  const durationSec = parseDurationSec(sec)
-  const minWords = Math.max(70, Math.round(durationSec * 2.7))
-  const maxWords = Math.max(minWords + 30, Math.round(durationSec * 3.4))
-  const sceneMax = Math.min(MAX_SCRIPT_SCENES, Math.max(5, Math.round(durationSec / 8)))
-  const sceneMin = Math.min(sceneMax, Math.max(4, Math.round(durationSec / 10)))
-  return { durationSec, minWords, maxWords, sceneMin, sceneMax }
+/** Duraciones que cada familia de modelos suele aceptar en OpenRouter. */
+export function modelClipDurations(model?: string | null): number[] {
+  const key = (model || '').toLowerCase()
+  if (key.includes('veo')) return [4, 6, 8]
+  if (key.includes('sora')) return [4, 8, 12]
+  if (key.includes('seedance')) return [5, 8, 10, 12]
+  if (key.includes('ken_burns') || key === 'none' || !key.trim()) return [10]
+  return [5, 8, 10]
 }
 
-/** Duración del clip Seedance (el API acepta ~5–12 s). */
-export function clipDurationSec(targetSec: number, sceneCount: number) {
+/**
+ * Clip nativo: 10 s si el modelo lo permite, si no el máximo (Veo = 8).
+ * El audio se escribe para caber dentro de este clip.
+ */
+export function nativeClipSec(model?: string | null): number {
+  const allowed = modelClipDurations(model)
+  if (allowed.includes(10)) return 10
+  const atLeastTen = allowed.filter((sec) => sec >= 10)
+  if (atLeastTen.length) return Math.min(...atLeastTen)
+  return Math.max(...allowed)
+}
+
+export function snapClipSec(model: string | null | undefined, wanted?: number): number {
+  const allowed = modelClipDurations(model)
+  const target = wanted && wanted > 0 ? wanted : nativeClipSec(model)
+  return allowed.reduce((best, sec) =>
+    Math.abs(sec - target) < Math.abs(best - target) ? sec : best,
+  )
+}
+
+export type ScenePlan = {
+  durationSec: number
+  clipSec: number
+  speechSec: number
+  sceneCount: number
+  sceneMin: number
+  sceneMax: number
+  minWords: number
+  maxWords: number
+  wordsPerScene: number
+}
+
+/**
+ * El clip manda: N escenas = duración objetivo / segundos nativos del modelo.
+ * 60 s con clips de 10 s → 6 tomas; con Veo a 8 s → 7 u 8.
+ */
+export function scenePlan(opts: {
+  durationSec?: string | number | null
+  videoModel?: string | null
+  bumper?: string | null
+}): ScenePlan {
+  const durationSec = parseDurationSec(opts.durationSec)
+  const clipSec = nativeClipSec(opts.videoModel)
+  const contentSec = Math.max(clipSec, durationSec - bumperDurationSec(opts.bumper))
+  const sceneCount = Math.min(
+    MAX_SCRIPT_SCENES,
+    Math.max(4, Math.round(contentSec / clipSec)),
+  )
+  const speechSec = Math.max(3.2, Math.round((clipSec - SPEECH_TAIL_SEC) * 10) / 10)
+  const wordsPerScene = Math.max(8, Math.round(speechSec * WORDS_PER_SEC))
+  const minWords = sceneCount * Math.max(7, Math.round(speechSec * 2.5))
+  const maxWords = sceneCount * Math.round(speechSec * 3.1)
+  return {
+    durationSec,
+    clipSec,
+    speechSec,
+    sceneCount,
+    sceneMin: sceneCount,
+    sceneMax: sceneCount,
+    minWords,
+    maxWords,
+    wordsPerScene,
+  }
+}
+
+export function narrationBudget(
+  sec?: string | number | null,
+  videoModel?: string | null,
+  bumper?: string | null,
+) {
+  return scenePlan({ durationSec: sec, videoModel, bumper })
+}
+
+/** @deprecated usá nativeClipSec / snapClipSec. Se mantiene para callers viejos. */
+export function clipDurationSec(targetSec: number, sceneCount: number, videoModel?: string | null) {
+  if (videoModel) return nativeClipSec(videoModel)
   const per = parseDurationSec(targetSec) / Math.max(1, sceneCount)
   if (per <= 6) return 5
   if (per <= 9) return 8

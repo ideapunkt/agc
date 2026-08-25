@@ -1,9 +1,9 @@
 import { readFile, writeFile } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type PocketBase from 'pocketbase'
-import { createUpload, fetchUploadBytes, getUpload } from '@agc/shared'
+import { canvasSize, createUpload, fetchUploadBytes, getUpload } from '@agc/shared'
 import { downloadFile } from './common.js'
 import { generateImage } from './openrouter.js'
 
@@ -42,11 +42,16 @@ export async function resolveSceneImage(opts: {
   model?: string
 }): Promise<SceneImage> {
   if (opts.imagePrompt) {
-    const generated = await generateImage({ prompt: opts.imagePrompt, model: opts.model })
+    const generated = await generateImage({
+      prompt: opts.imagePrompt,
+      model: opts.model,
+      orientation: opts.orientation,
+    })
     if (generated) {
       const dest = join(opts.destDir, `${opts.stem}${extFor(generated.contentType)}`)
       await writeFile(dest, generated.bytes)
-      return { file: basename(dest), source: 'ai' }
+      const fitted = await conformStillToCanvas(dest, opts.orientation)
+      return { file: basename(fitted), source: 'ai' }
     }
   }
 
@@ -61,7 +66,17 @@ export async function resolveSceneImage(opts: {
     }
   }
 
-  return { file: await writeCard({ title: opts.title, destDir: opts.destDir, stem: opts.stem }), source: 'card' }
+  const { w, h } = canvasSize(opts.orientation)
+  return {
+    file: await writeCard({
+      title: opts.title,
+      destDir: opts.destDir,
+      stem: opts.stem,
+      width: w,
+      height: h,
+    }),
+    source: 'card',
+  }
 }
 
 /**
@@ -106,11 +121,47 @@ export async function restoreSceneImage(
 }
 
 /**
- * JPEG ≤1280px para Seedance. El PNG fotorrealista a resolución plena dispara
- * el filtro de privacidad aunque la cara sea IA.
+ * Recorta la still al canvas (720×1280 o 1280×720) para que i2v no herede 1:1.
  */
-export async function stillDataUrlForVideo(inputPath: string, destDir: string) {
+export async function conformStillToCanvas(
+  inputPath: string,
+  orientation: 'horizontal' | 'vertical',
+) {
   const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg'
+  const { w, h } = canvasSize(orientation)
+  const dest = join(dirname(inputPath), `${basename(inputPath, extname(inputPath))}-frame.jpg`)
+  try {
+    await exec(
+      ffmpeg,
+      [
+        '-y',
+        '-i',
+        inputPath,
+        '-vf',
+        `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`,
+        '-q:v',
+        '3',
+        dest,
+      ],
+      { timeout: 30_000 },
+    )
+    return dest
+  } catch (err) {
+    console.warn('conform still omitido:', err instanceof Error ? err.message : err)
+    return inputPath
+  }
+}
+
+/**
+ * JPEG del canvas para Seedance/Veo. Un cuadrado 1024 empuja el video a 1:1.
+ */
+export async function stillDataUrlForVideo(
+  inputPath: string,
+  destDir: string,
+  orientation: 'horizontal' | 'vertical' = 'vertical',
+) {
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg'
+  const { w, h } = canvasSize(orientation)
   const dest = join(destDir, `${basename(inputPath, extname(inputPath))}-i2v.jpg`)
   try {
     await exec(
@@ -120,7 +171,7 @@ export async function stillDataUrlForVideo(inputPath: string, destDir: string) {
         '-i',
         inputPath,
         '-vf',
-        'scale=1024:1024:force_original_aspect_ratio=decrease',
+        `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`,
         '-q:v',
         '3',
         dest,

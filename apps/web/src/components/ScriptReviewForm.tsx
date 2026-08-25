@@ -5,17 +5,25 @@ export function ScriptReviewForm({
   draft,
   kind = 'stock_video',
   gate = 'script',
+  videoModel,
+  bumper,
+  orientation = 'vertical',
 }: {
   videoId: string
   draft: VideoDraft
   kind?: string
   gate?: 'script' | 'scene_images'
+  videoModel?: string
+  bumper?: string
+  orientation?: 'horizontal' | 'vertical'
 }) {
   const isAi = kind === 'ai_video'
   const reviewingImages = gate === 'scene_images'
   const style = isAi ? findVisualStyle(draft.visualStyle) : null
   const spokenWords = countWords(draft.scenes.map((scene) => scene.narration).join(' '))
-  const budget = draft.targetDurationSec ? narrationBudget(draft.targetDurationSec) : null
+  const budget = draft.targetDurationSec
+    ? narrationBudget(draft.targetDurationSec, videoModel, bumper)
+    : null
 
   return (
     <form action={`/api/videos/${videoId}/draft`} method="post" className="space-y-8">
@@ -106,9 +114,11 @@ export function ScriptReviewForm({
             : isAi
               ? 'Cada escena tiene locución y un prompt de contenido. El estilo de arriba se inyecta al generar.'
               : 'Cada escena tiene locución, título en pantalla y query de stock en inglés.'}
-          {draft.targetDurationSec
-            ? ` Objetivo: ${formatDurationLabel(draft.targetDurationSec)} (${spokenWords} palabras de locución${budget ? `, hace falta ${budget.minWords}–${budget.maxWords}` : ''}).`
-            : ''}
+          {budget
+            ? ` ${budget.sceneCount} tomas de ${budget.clipSec}s · locución ~${budget.speechSec}s (${budget.wordsPerScene} palabras por escena). Objetivo ${formatDurationLabel(budget.durationSec)} · ${spokenWords} palabras escritas (tope ${budget.maxWords}). El clip manda: si la voz es más larga, se acelera.`
+            : draft.targetDurationSec
+              ? ` Objetivo: ${formatDurationLabel(draft.targetDurationSec)} (${spokenWords} palabras de locución).`
+              : ''}
         </p>
         <div className="mt-6 space-y-6">
           {draft.scenes.map((scene, index) => (
@@ -147,12 +157,14 @@ export function ScriptReviewForm({
                 value={scene.clipUploadId || ''}
               />
               {scene.imageUrl ? (
-                <div className="mt-3 max-w-sm">
+                <div className="mt-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={scene.imageUrl}
                     alt={`Still de la escena ${index + 1}`}
-                    className="aspect-video w-full border border-line object-cover"
+                    className={`border border-line object-cover ${
+                      orientation === 'vertical' ? 'aspect-[9/16] w-40' : 'aspect-video w-full max-w-sm'
+                    }`}
                   />
                   {reviewingImages ? (
                     <button

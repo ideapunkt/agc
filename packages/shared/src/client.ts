@@ -1,5 +1,5 @@
 /** Exports seguros para Client Components (sin node:crypto ni PocketBase). */
-export { DEFAULT_DURATION_SEC, DURATION_PRESETS } from './duration'
+export { DEFAULT_DURATION_SEC, DURATION_PRESETS, nativeClipSec, scenePlan } from './duration'
 export { MAX_SOCIAL_SLIDES } from './constants'
 export {
   CAPTION_FONTS,

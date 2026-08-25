@@ -8,7 +8,7 @@ import {
   DEFAULT_IMAGE_MODEL_KEY,
   DEFAULT_STYLE_KEY,
   DEFAULT_VIDEO_MODEL_KEY,
-  clipDurationSec,
+  nativeClipSec,
   countWords,
   fallbackVideoModel,
   findVisualStyle,
@@ -121,7 +121,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         percent: 8,
         etaSec: 30,
         message: 'Escribiendo guión y prompts de imagen',
-        line: `openrouter · guión ia · ${prompt.slice(0, 72)}`,
+        line: `openrouter · guión ia · ${nativeClipSec(videoModel)}s/clip · ${prompt.slice(0, 72)}`,
       })
       const script = await writeScript({
         prompt,
@@ -129,6 +129,8 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         visuals: 'ai',
         style,
         durationSec,
+        videoModel,
+        bumper: brand.bumper,
       })
       draft = {
         title: script.title,
@@ -395,7 +397,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         const imageFile = scene.imagePath
         if (!imageFile) continue
         const imageAbs = join(publicDir, imageFile)
-        const dataUrl = await stillDataUrlForVideo(imageAbs, publicDir)
+        const dataUrl = await stillDataUrlForVideo(imageAbs, publicDir, orientation)
         await log({
           status: 'ai_clips',
           phase: 'ai_clips',
@@ -403,7 +405,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
           line: `video_gen start ${i + 1}/${draft.scenes.length} · ${videoModel}`,
         })
         console.log(`clip ${i + 1}/${draft.scenes.length} · pidiendo ${videoModel}`)
-        const clipSec = clipDurationSec(draft.targetDurationSec || durationSec, draft.scenes.length)
+        const clipSec = nativeClipSec(videoModel)
         const clip = await requestAnimatedClip({
           videoModel,
           style,
@@ -492,6 +494,8 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       sourceDomain: '',
       prompt,
       captionLook,
+      videoModel,
+      defaultClipSec: nativeClipSec(videoModel),
       scenes: draft.scenes.map((scene) => ({
         narration: scene.narration,
         onScreenTitle: scene.onScreenTitle,

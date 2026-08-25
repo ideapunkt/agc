@@ -9,6 +9,7 @@ import {
   type ProductionProgress,
   type VideoDraft,
   parseDurationSec,
+  nativeClipSec,
 } from '@agc/shared'
 import { writeScript } from './script.js'
 import { downloadStockClip } from './stock.js'
@@ -91,7 +92,13 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         message: 'Escribiendo resumen y guión',
         line: `openrouter · guión · ${prompt.slice(0, 72)}`,
       })
-      const script = await writeScript({ prompt, language, visuals: 'stock', durationSec })
+      const script = await writeScript({
+        prompt,
+        language,
+        visuals: 'stock',
+        durationSec,
+        bumper: brand.bumper,
+      })
       draft = {
         title: script.title,
         summary: script.summary,
@@ -211,6 +218,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       sourceDomain: '',
       prompt,
       captionLook,
+      defaultClipSec: nativeClipSec(),
       scenes: assetsDraft.scenes.map((scene) => ({
         narration: scene.narration,
         onScreenTitle: scene.onScreenTitle,

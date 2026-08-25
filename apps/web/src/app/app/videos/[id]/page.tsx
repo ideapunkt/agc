@@ -178,6 +178,9 @@ export default async function VideoDetailPage({
             draft={video.draft as VideoDraft}
             kind={kind}
             gate={gate}
+            videoModel={String(video.video_model || '')}
+            bumper={String(video.bumper || '')}
+            orientation={(video.orientation as 'horizontal' | 'vertical') || 'vertical'}
           />
         </div>
       ) : reviewing && gate === 'motion' ? (

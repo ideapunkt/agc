@@ -1,3 +1,5 @@
+import { canvasSize, snapClipSec } from '@agc/shared'
+
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 
 export type VisionImage = { dataUrl: string; note?: string }
@@ -128,13 +130,18 @@ export type GeneratedImage = { bytes: Buffer; contentType: string }
 export async function generateImage(opts: {
   prompt: string
   model?: string
+  orientation?: 'horizontal' | 'vertical'
 }): Promise<GeneratedImage | null> {
   const model = opts.model || process.env.OPENROUTER_IMAGE_MODEL || 'google/gemini-2.5-flash-image'
+  const extra = opts.orientation
+    ? { image_config: { aspect_ratio: opts.orientation === 'horizontal' ? '16:9' : '9:16' } }
+    : {}
   let body: Awaited<ReturnType<typeof callOpenRouter>>
   try {
     body = await callOpenRouter({
       model,
       modalities: ['image', 'text'],
+      ...extra,
       messages: [{ role: 'user', content: opts.prompt }] satisfies ChatMessage[],
     })
   } catch (err) {
@@ -213,9 +220,7 @@ function videoUrlFromJob(job: OpenRouterVideoJob) {
 }
 
 function durationForModel(model: string, sec?: number) {
-  const n = Math.round(sec || 5)
-  if (model.startsWith('google/veo')) return n <= 6 ? 4 : 8
-  return Math.min(12, Math.max(4, n))
+  return snapClipSec(model, sec)
 }
 
 /**
@@ -238,15 +243,16 @@ export async function generateVideo(opts: {
   if (!key) return { ok: false, error: 'Falta OPENROUTER_API_KEY' }
 
   const aspect_ratio = opts.orientation === 'vertical' ? '9:16' : '16:9'
+  const { w, h } = canvasSize(opts.orientation)
+  const duration = durationForModel(opts.model, opts.durationSec)
   const body: Record<string, unknown> = {
     model: opts.model,
     prompt: opts.prompt,
     aspect_ratio,
-    duration: durationForModel(opts.model, opts.durationSec),
+    size: `${w}x${h}`,
+    resolution: '720p',
+    duration,
     generate_audio: false,
-  }
-  if (opts.model.startsWith('bytedance/')) {
-    body.resolution = '720p'
   }
   if (opts.firstFrameDataUrl) {
     if (opts.imageRole === 'reference') {

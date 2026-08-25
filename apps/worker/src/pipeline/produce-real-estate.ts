@@ -10,8 +10,8 @@ import {
   type ProductionProgress,
   type RealEstateDraft,
   type UploadRow,
-  formatDurationLabel,
-  narrationBudget,
+  nativeClipSec,
+  SPEECH_TAIL_SEC,
   parseDurationSec,
 } from '@agc/shared'
 import { chatJson, visionJson } from './openrouter.js'
@@ -227,6 +227,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
       sourceDomain: '',
       prompt: `${property.title} · ${property.location}`,
       captionLook: draft.captionLook || captionLook,
+      defaultClipSec: nativeClipSec('ken_burns'),
       scenes: scenes.map((scene) => ({
         narration: scene.narration,
         onScreenTitle: scene.onScreenTitle,
@@ -315,8 +316,12 @@ async function writeCopyVariants(opts: {
     .map((photo, i) => `${i + 1}. ${photo.label || 'espacio'} — ${photo.visionNotes || ''}`)
     .join('\n')
 
-  const budget = narrationBudget(opts.durationSec)
-  const prompt = `Eres copywriter inmobiliario. Escribí ${chosen.length} variantes de guión hablado para un video de ${formatDurationLabel(budget.durationSec)} (${budget.durationSec} segundos).
+  const clipSec = nativeClipSec('ken_burns')
+  const speechSec = Math.max(3.2, clipSec - SPEECH_TAIL_SEC)
+  const wordsPerScene = Math.max(8, Math.round(speechSec * 2.8))
+  const minWords = opts.photos.length * Math.max(7, Math.round(speechSec * 2.5))
+  const maxWords = opts.photos.length * Math.round(speechSec * 3.1)
+  const prompt = `Eres copywriter inmobiliario. Escribí ${chosen.length} variantes de guión hablado. Cada foto dura ${clipSec} segundos en pantalla; la locución de cada escena DEBE caber en ${speechSec} segundos (~${wordsPerScene} palabras). El video no se alarga para la voz. Duración objetivo del proyecto: ${opts.durationSec}s.
 
 Propiedad:
 - Título: ${opts.property.title}
@@ -331,7 +336,7 @@ ${chosen.map((preset) => `- ${preset.key}: ${preset.label} — ${preset.note}`).
 Reglas:
 - Idioma: ${opts.language}
 - Cada variante trae una escena por foto (${opts.photos.length} escenas), en el mismo orden.
-- narration: frases completas por escena, para voz. Total ${budget.minWords} a ${budget.maxWords} palabras (el video dura ${budget.durationSec}s; menos palabras = video corto).
+- narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras por foto. Total ${minWords} a ${maxWords} palabras.
 - onScreenTitle: máx 5 palabras.
 - No inventes precios, medidas ni amenidades que no estén arriba.
 - title: titular corto (máx 8 palabras). summary: 3 a 4 frases para la descripción del post.

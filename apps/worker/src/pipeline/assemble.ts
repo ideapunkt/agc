@@ -14,8 +14,8 @@ import {
 
 const exec = promisify(execFile)
 
-/** La locución termina 1.5 s antes que el video de la escena. */
-export const SCENE_AUDIO_TAIL_SEC = 1.5
+/** @deprecated el clip manda; ya no se alarga el video para la voz. */
+export const SCENE_AUDIO_TAIL_SEC = 0
 
 export type AssembleScene = {
   videoPath?: string
@@ -34,6 +34,8 @@ export type AssembleOpts = {
   outputPath: string
   srtPath: string
   scenes: AssembleScene[]
+  /** Tope por toma si el source es más largo (stock). Fallback en stills. */
+  defaultClipSec?: number
   captionLook?: CaptionLook
   onProgress?: (message: string, line: string, percent: number) => void | Promise<void>
 }
@@ -135,12 +137,7 @@ async function encodePictureFromVideo(opts: {
   w: number
   h: number
 }) {
-  const inputDur = await probeDuration(opts.input)
-  const padSec = Math.max(0, opts.durationSec - inputDur + 0.05)
-  const vf =
-    padSec > 0.05
-      ? `${fitVf(opts.w, opts.h)},tpad=stop_mode=clone:stop_duration=${padSec.toFixed(3)}`
-      : fitVf(opts.w, opts.h)
+  const vf = fitVf(opts.w, opts.h)
   const args = [
     '-i',
     opts.input,
@@ -156,19 +153,106 @@ async function encodePictureFromVideo(opts: {
     await ffmpeg(args)
   } catch {
     await ffmpeg([
-      '-stream_loop',
-      '-1',
       '-i',
       opts.input,
       '-an',
       '-vf',
-      fitVf(opts.w, opts.h),
+      vf,
       '-t',
       opts.durationSec.toFixed(3),
       ...h264Args(opts.w, opts.h),
       opts.output,
     ])
   }
+}
+
+/** Duración real de la toma: el mp4 (recortado al tope) o el clip por defecto en stills. */
+export async function scenePictureDuration(opts: {
+  videoPath?: string
+  defaultClipSec: number
+}) {
+  const cap = Math.max(1, opts.defaultClipSec)
+  if (opts.videoPath && (await exists(opts.videoPath))) {
+    const raw = await probeDuration(opts.videoPath)
+    if (raw > 0.2) return Math.min(raw, cap)
+  }
+  return cap
+}
+
+function atempoFilter(rate: number) {
+  const parts: string[] = []
+  let r = rate
+  while (r > 2.0001) {
+    parts.push('atempo=2.0')
+    r /= 2
+  }
+  while (r < 0.5) {
+    parts.push('atempo=0.5')
+    r *= 2
+  }
+  parts.push(`atempo=${Math.max(0.5, Math.min(2, r)).toFixed(4)}`)
+  return parts.join(',')
+}
+
+/** Encaja la locución en el clip. Si sobra, se acelera; si falta, silencio. */
+export async function fitSpeechToClip(opts: {
+  input: string
+  output: string
+  targetSec: number
+  captions: { text: string; startMs: number; endMs: number }[]
+}): Promise<{ durationSec: number; captions: typeof opts.captions }> {
+  const target = Math.max(0.4, opts.targetSec)
+  const audioSec = (await probeDuration(opts.input)) || target
+  const maxMs = Math.round(target * 1000)
+
+  if (audioSec > target + 0.12) {
+    const rate = audioSec / target
+    const factor = target / audioSec
+    await ffmpeg([
+      '-i',
+      opts.input,
+      '-af',
+      atempoFilter(rate),
+      '-t',
+      target.toFixed(3),
+      '-ar',
+      '44100',
+      '-ac',
+      '2',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      opts.output,
+    ])
+    return {
+      durationSec: target,
+      captions: opts.captions.map((row) => ({
+        ...row,
+        startMs: Math.min(maxMs, Math.round(row.startMs * factor)),
+        endMs: Math.min(maxMs, Math.max(Math.round(row.endMs * factor), Math.round(row.startMs * factor) + 40)),
+      })),
+    }
+  }
+
+  const pad = audioSec + 0.08 < target ? `apad=pad_dur=${(target - audioSec).toFixed(3)}` : 'anull'
+  await ffmpeg([
+    '-i',
+    opts.input,
+    ...(pad === 'anull' ? [] : ['-af', pad]),
+    '-t',
+    target.toFixed(3),
+    '-ar',
+    '44100',
+    '-ac',
+    '2',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '128k',
+    opts.output,
+  ])
+  return { durationSec: target, captions: opts.captions }
 }
 
 async function encodePictureFromImage(opts: {
@@ -416,8 +500,8 @@ export async function burnCaptionsOnMaster(opts: {
 }
 
 /**
- * Montaje clásico: video de cada escena (1.5 s más largo que la voz),
- * mux por toma, concat, música, logo y subtítulos. Sin Chrome.
+ * Montaje: el clip manda. La locución ya viene recortada/padded a esa duración.
+ * Concat, música, logo y subtítulos. Sin Chrome.
  */
 export async function assembleTimeline(opts: AssembleOpts) {
   const { w, h } = canvas(opts.orientation)
@@ -425,6 +509,7 @@ export async function assembleTimeline(opts: AssembleOpts) {
   const hasIntro = bumper === 'in_out'
   const hasOutro = bumper === 'in_out' || bumper === 'out'
   const notify = opts.onProgress || (async () => undefined)
+  const defaultClipSec = opts.defaultClipSec && opts.defaultClipSec > 0 ? opts.defaultClipSec : 8
 
   const muxed: string[] = []
   const offsets: number[] = []
@@ -447,13 +532,16 @@ export async function assembleTimeline(opts: AssembleOpts) {
 
   for (let i = 0; i < opts.scenes.length; i++) {
     const scene = opts.scenes[i]!
-    const pictureDur = Math.max(scene.audioSec + SCENE_AUDIO_TAIL_SEC, scene.audioSec + 0.8)
+    const pictureDur = await scenePictureDuration({
+      videoPath: scene.videoPath,
+      defaultClipSec,
+    })
     const pic = join(opts.workDir, `scene-${i}-pic.mp4`)
     const mux = join(opts.workDir, `scene-${i}.mp4`)
     offsets.push(cursor)
     await notify(
       `Montando escena ${i + 1}/${opts.scenes.length}`,
-      `ffmpeg escena ${i + 1} · video ${pictureDur.toFixed(1)}s · audio ${scene.audioSec.toFixed(1)}s`,
+      `ffmpeg escena ${i + 1} · clip ${pictureDur.toFixed(1)}s · audio ${scene.audioSec.toFixed(1)}s`,
       58 + Math.round(((i + 0.4) / Math.max(1, opts.scenes.length)) * 22),
     )
 
