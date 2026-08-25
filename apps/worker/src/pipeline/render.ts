@@ -121,38 +121,54 @@ export async function renderAgcVideo(opts: {
     inputProps: props,
   })
   let lastEmit = 0
-  await renderMedia({
-    composition,
-    serveUrl,
-    codec: 'h264',
-    outputLocation: opts.outputPath,
-    inputProps: props,
-    timeoutInMilliseconds: Math.max(
-      12 * 60 * 1000,
-      Math.round((composition.durationInFrames / VIDEO_FPS) * 8000) + 8 * 60 * 1000,
-    ),
-    concurrency: 1,
-    x264Preset: 'ultrafast',
-    crf: 26,
-    jpegQuality: 55,
-    audioBitrate: '128k',
-    onProgress: (p) => {
-      const now = Date.now()
-      if (now - lastEmit < 2500 && p.progress < 0.99) return
-      lastEmit = now
-      const etaMs = Number(p.renderEstimatedTime)
-      void opts.onProgress?.({
-        percent: Math.round(Math.min(99, Math.max(2, p.progress * 100))),
-        etaSec: Number.isFinite(etaMs) ? Math.max(0, Math.round(etaMs / 1000)) : null,
-        renderedFrames: p.renderedFrames,
-        encodedFrames: p.encodedFrames,
-        stitchStage: p.stitchStage,
-      })
-    },
-    ...(process.env.REMOTION_CHROME_EXECUTABLE
-      ? { browserExecutable: process.env.REMOTION_CHROME_EXECUTABLE }
-      : {}),
-  })
+  let lastProgressAt = Date.now()
+  const cancel = new AbortController()
+  const watchdog = setInterval(() => {
+    if (Date.now() - lastProgressAt < 120_000) return
+    console.error('render sin frames nuevos · abort 120s')
+    cancel.abort()
+  }, 15_000)
+  try {
+    await renderMedia({
+      composition,
+      serveUrl,
+      codec: 'h264',
+      outputLocation: opts.outputPath,
+      inputProps: props,
+      timeoutInMilliseconds: Math.max(
+        12 * 60 * 1000,
+        Math.round((composition.durationInFrames / VIDEO_FPS) * 8000) + 8 * 60 * 1000,
+      ),
+      concurrency: 1,
+      x264Preset: 'ultrafast',
+      crf: 26,
+      jpegQuality: 55,
+      audioBitrate: '128k',
+      cancelSignal: cancel.signal,
+      chromiumOptions: {
+        enableMultiProcessOnLinux: false,
+      },
+      onProgress: (p) => {
+        lastProgressAt = Date.now()
+        const now = Date.now()
+        if (now - lastEmit < 2500 && p.progress < 0.99) return
+        lastEmit = now
+        const etaMs = Number(p.renderEstimatedTime)
+        void opts.onProgress?.({
+          percent: Math.round(Math.min(99, Math.max(2, p.progress * 100))),
+          etaSec: Number.isFinite(etaMs) ? Math.max(0, Math.round(etaMs / 1000)) : null,
+          renderedFrames: p.renderedFrames,
+          encodedFrames: p.encodedFrames,
+          stitchStage: p.stitchStage,
+        })
+      },
+      ...(process.env.REMOTION_CHROME_EXECUTABLE
+        ? { browserExecutable: process.env.REMOTION_CHROME_EXECUTABLE }
+        : {}),
+    })
+  } finally {
+    clearInterval(watchdog)
+  }
 }
 
 /** @deprecated usar renderAgcVideo */

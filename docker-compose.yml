@@ -123,7 +123,21 @@ services:
         condition: service_completed_successfully
     volumes:
       - worker_tmp:/tmp/agc-work
+    # Chromium en Docker se cuelga a mitad de encode si /dev/shm es 64 MB.
+    shm_size: '2gb'
     stop_grace_period: 180s
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 8
+      start_period: 60s
     deploy:
       resources:
         limits:

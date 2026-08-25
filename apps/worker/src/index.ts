@@ -60,8 +60,9 @@ async function tick() {
   }
   if (!job) return
   busy += 1
+  const type = String(job.type || 'produce_stock_video')
+  console.log(`job ${job.id} · ${type} · video=${job.video || ''}`)
   try {
-    const type = String(job.type || 'produce_stock_video')
     const produce = producerFor(type)
     if (!produce) throw new Error(`Tipo de job desconocido: ${type}`)
     const result = await produce(job)
@@ -111,7 +112,7 @@ const server = http.createServer((_req, res) => {
   res.end(JSON.stringify({ ok: true, service: 'worker', busy, stopping }))
 })
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`agc worker ${WORKER_ID} health :${PORT}`)
 })
 
