@@ -514,6 +514,10 @@ function hasStills(draft: VideoDraft) {
   return draft.scenes.some((scene) => scene.imageUploadId || scene.imageUrl || scene.imagePath)
 }
 
+export function isProductionActive(status: string) {
+  return PROCESSING_STATUSES.has(status)
+}
+
 /**
  * Reabre un proyecto listo, fallido, en revisión o trabado en producción
  * y lo deja en una etapa anterior. Un render colgado se interrumpe (nuevo run_token).
@@ -857,4 +861,84 @@ export async function applyCaptionLook(
     claimed_by: '',
   })
   return { video_id: video.id as string, queued: true as const, captionLook: look }
+}
+
+async function loadLatestJobOrNull(pb: PocketBase, videoId: string) {
+  const jobs = await pb.collection('jobs').getList(1, 1, {
+    filter: `video = "${videoId}"`,
+    sort: '-created',
+  })
+  return jobs.items[0] || null
+}
+
+function withCancelToken(payload: unknown) {
+  return {
+    ...((payload as Record<string, unknown>) || {}),
+    run_token: crypto.randomUUID(),
+    cancelled: true,
+  }
+}
+
+/**
+ * Corta un job en curso: marca el video failed, invalida run_token para que
+ * el worker aborte el fetch y no reencole.
+ */
+export async function stopVideoProduction(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+) {
+  const video = await loadOwnedVideo(pb, accountId, videoId)
+  const status = String(video.status || '')
+  if (status === 'ready') {
+    throw new ReviewError('Este proyecto ya está listo. Reabrí una etapa o borralo.')
+  }
+  const job = await loadLatestJobOrNull(pb, videoId)
+  const now = new Date().toISOString()
+  await pb.collection('videos').update(video.id, {
+    status: 'failed',
+    stage: 'failed',
+    review_gate: '',
+    error: 'Producción detenida',
+    progress: {
+      ...emptyProgress(),
+      phase: 'failed',
+      percent: 0,
+      etaSec: null,
+      startedAt: now,
+      updatedAt: now,
+      message: 'Producción detenida',
+      lines: [{ t: now, text: 'stop · job cortado · el worker suelta el slot' }],
+    },
+  })
+  if (job) {
+    await pb.collection('jobs').update(job.id, {
+      status: 'failed',
+      payload: withCancelToken(job.payload),
+      error: 'Producción detenida',
+      claimed_by: '',
+      run_after: now,
+    })
+  }
+  return { video_id: video.id as string, status: 'failed' as const }
+}
+
+/** Detiene si hace falta y borra el proyecto (jobs y uploads en cascada). */
+export async function deleteVideoProject(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+) {
+  const video = await loadOwnedVideo(pb, accountId, videoId)
+  const job = await loadLatestJobOrNull(pb, videoId)
+  if (job && ['pending', 'claimed', 'waiting'].includes(String(job.status))) {
+    await pb.collection('jobs').update(job.id, {
+      status: 'failed',
+      payload: withCancelToken(job.payload),
+      error: 'Proyecto borrado',
+      claimed_by: '',
+    })
+  }
+  await pb.collection('videos').delete(video.id)
+  return { video_id: videoId, deleted: true as const }
 }

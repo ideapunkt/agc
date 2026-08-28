@@ -1,4 +1,5 @@
 import { canvasSize, snapClipSec } from '@agc/shared'
+import { isAbortError, jobFetchSignal, jobRunSignal } from './common.js'
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 
@@ -30,11 +31,18 @@ function headers() {
 }
 
 async function callOpenRouter(body: Record<string, unknown>) {
-  const res = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify(body),
-  })
+  let res: Response
+  try {
+    res = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(body),
+      signal: jobFetchSignal(180_000),
+    })
+  } catch (err) {
+    if (isAbortError(err)) throw new Error('Producción detenida')
+    throw err
+  }
   if (!res.ok) {
     throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 400)}`)
   }
@@ -279,8 +287,10 @@ export async function generateVideo(opts: {
       method: 'POST',
       headers: headers(),
       body: JSON.stringify(body),
+      signal: jobFetchSignal(120_000),
     })
   } catch (err) {
+    if (isAbortError(err)) throw new Error('Producción detenida')
     const error = err instanceof Error ? err.message : String(err)
     console.warn('video_gen submit falló:', error)
     return { ok: false, error }
@@ -310,10 +320,12 @@ export async function generateVideo(opts: {
   const pollMs = opts.pollMs ?? 4_000
   const started = Date.now()
   while (Date.now() - started < timeoutMs) {
+    if (jobRunSignal()?.aborted) throw new Error('Producción detenida')
     await new Promise((r) => setTimeout(r, pollMs))
+    if (jobRunSignal()?.aborted) throw new Error('Producción detenida')
     let res: Response
     try {
-      res = await fetch(pollUrl, { headers: headers() })
+      res = await fetch(pollUrl, { headers: headers(), signal: jobFetchSignal(30_000) })
     } catch (err) {
       console.warn('video_gen poll falló:', err instanceof Error ? err.message : err)
       continue

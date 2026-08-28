@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { resolveVoiceId } from '@agc/shared'
+import { jobFetchSignal } from './common.js'
 
 const exec = promisify(execFile)
 
@@ -43,6 +44,7 @@ export async function synthesizeScene(opts: {
         use_speaker_boost: true,
       },
     }),
+    signal: jobFetchSignal(120_000),
   })
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 400)}`)
   const body = (await res.json()) as {

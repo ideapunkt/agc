@@ -29,6 +29,8 @@ import {
   reopenVideoStage,
   selectCopyVariant,
   updateRealEstatePhotos,
+  stopVideoProduction,
+  deleteVideoProject,
   AccountError,
   QuotaError,
   ReviewError,
@@ -654,6 +656,44 @@ function createAGCServer(tenant: Tenant) {
               ? reviewHint(String(reopened.review_gate || target))
               : 'Job reencolado. Seguí con get_job hasta done/failed o awaiting_review.',
         })
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'stop_video',
+    {
+      description:
+        'Corta un proyecto colgado o en curso. Marca el job failed, invalida el run_token para que el worker aborte el fetch y suelte el slot. El proyecto queda failed; reopen_stage o delete_video después.',
+      inputSchema: { video_id: z.string().min(10) },
+    },
+    async ({ video_id }) => {
+      try {
+        const stopped = await stopVideoProduction(pb, tenant.accountId, video_id)
+        return jsonResult({
+          ...stopped,
+          review_url: `${APP_URL}/app/videos/${video_id}`,
+          hint: 'Job cortado. reopen_stage para editar o delete_video para borrar.',
+        })
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'delete_video',
+    {
+      description:
+        'Borra un proyecto. Si el job sigue claimed, lo corta antes. Jobs y uploads se van en cascada. No se puede deshacer.',
+      inputSchema: { video_id: z.string().min(10) },
+    },
+    async ({ video_id }) => {
+      try {
+        const deleted = await deleteVideoProject(pb, tenant.accountId, video_id)
+        return jsonResult(deleted)
       } catch (err) {
         return errorResult(err)
       }

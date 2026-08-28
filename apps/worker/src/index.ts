@@ -5,7 +5,15 @@ import { produceVideo } from './pipeline/produce.js'
 import { produceAiVideo } from './pipeline/produce-ai.js'
 import { produceRealEstate } from './pipeline/produce-real-estate.js'
 import { produceSocialPost } from './pipeline/produce-social.js'
-import type { JobRow, ProduceResult } from './pipeline/common.js'
+import {
+  abortRunIfStopped,
+  endJobRun,
+  isAbortError,
+  jobStillCurrent,
+  startJobRun,
+  type JobRow,
+  type ProduceResult,
+} from './pipeline/common.js'
 
 const PORT = Number(process.env.PORT || 3001)
 const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY || 1)
@@ -20,7 +28,6 @@ let schemaWarned = false
 
 function producerFor(type: string): ((job: JobRow) => Promise<ProduceResult>) | null {
   switch (type) {
-    // produce_video y produce_news_video son los tipos del fork original.
     case 'produce_stock_video':
     case 'produce_video':
     case 'produce_news_video':
@@ -41,12 +48,13 @@ function isMissingSchema(err: unknown) {
   return typeof msg === 'string' && msg.includes('Missing collection context')
 }
 
+function runTokenOf(job: JobRow) {
+  return String(((job.payload as { run_token?: string } | undefined)?.run_token) || '')
+}
+
 async function tick() {
-  if (stopping || busy >= CONCURRENCY) return
-  let job
   try {
     await releaseStaleClaims(pb, WORKER_ID)
-    job = await claimNextJob(pb, WORKER_ID)
   } catch (err) {
     if (isMissingSchema(err)) {
       if (!schemaWarned) {
@@ -59,18 +67,43 @@ async function tick() {
     }
     throw err
   }
+
+  if (busy > 0) {
+    await abortRunIfStopped(pb)
+  }
+  if (stopping || busy >= CONCURRENCY) return
+
+  let job
+  try {
+    job = await claimNextJob(pb, WORKER_ID)
+  } catch (err) {
+    if (isMissingSchema(err)) return
+    throw err
+  }
   if (!job) return
   busy += 1
   const type = String(job.type || 'produce_stock_video')
-  console.log(`job ${job.id} · ${type} · video=${job.video || ''}`)
+  const videoId = String(job.video || '')
+  const runToken = runTokenOf(job)
+  startJobRun(job.id, videoId, runToken)
+  console.log(`job ${job.id} · ${type} · video=${videoId}`)
   try {
     const produce = producerFor(type)
     if (!produce) throw new Error(`Tipo de job desconocido: ${type}`)
     const result = await produce(job)
     if ('abandoned' in result && result.abandoned) return
     if ('paused' in result && result.paused) return
+    if (!(await jobStillCurrent(pb, job.id, runToken))) return
     await pb.collection('jobs').update(job.id, { status: 'done', error: '' })
   } catch (err) {
+    if (isAbortError(err) || String((err as Error)?.message || '').includes('Producción detenida')) {
+      console.log(`job ${job.id} detenido`)
+      return
+    }
+    if (!(await jobStillCurrent(pb, job.id, runToken))) {
+      console.log(`job ${job.id} abandonado · el humano cortó la corrida`)
+      return
+    }
     const message = formatJobError(err)
     console.error(`job ${job.id} falló:`, message)
     const attempts = Number(job.attempts || 0)
@@ -85,7 +118,7 @@ async function tick() {
         const video = await pb.collection('videos').getOne(job.video as string)
         prevProgress = video.progress
       } catch {
-        /* keep empty */
+        return
       }
       await pb.collection('videos').update(job.video as string, {
         status: attempts >= 2 ? 'failed' : 'queued',
@@ -100,6 +133,7 @@ async function tick() {
       })
     }
   } finally {
+    endJobRun(job.id)
     busy -= 1
   }
 }

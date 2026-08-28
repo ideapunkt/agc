@@ -60,6 +60,7 @@ export function createLogger(
   return {
     snapshot: () => progress,
     reset: async (patch) => {
+      if (!(await runStillCurrent(pb))) return
       const now = new Date().toISOString()
       progress = {
         ...emptyProgress(),
@@ -80,6 +81,7 @@ export function createLogger(
       )
     },
     log: async (patch, opts = {}) => {
+      if (!(await runStillCurrent(pb))) return
       progress = appendProgress(progress, patch)
       try {
         await withRetry(() =>
@@ -319,3 +321,82 @@ export function formatPbError(err: unknown) {
   const msg = row.response?.message || row.message || String(err)
   return `PocketBase${status}: ${msg}`
 }
+
+type RunGuard = {
+  jobId: string
+  videoId: string
+  runToken: string
+  abort: AbortController
+}
+
+let currentRun: RunGuard | null = null
+
+export function startJobRun(jobId: string, videoId: string, runToken: string) {
+  currentRun?.abort.abort()
+  currentRun = {
+    jobId,
+    videoId,
+    runToken,
+    abort: new AbortController(),
+  }
+  return currentRun
+}
+
+export function endJobRun(jobId: string) {
+  if (currentRun?.jobId === jobId) currentRun = null
+}
+
+export function abortJobRun() {
+  currentRun?.abort.abort()
+}
+
+export function jobRunSignal() {
+  return currentRun?.abort.signal
+}
+
+/** Señal para fetch: corta si el humano detuvo el job o si se cumple el timeout. */
+export function jobFetchSignal(timeoutMs = 180_000): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const job = currentRun?.abort.signal
+  return job ? AbortSignal.any([job, timeout]) : timeout
+}
+
+export function isAbortError(err: unknown) {
+  if (!err || typeof err !== 'object') return false
+  const name = (err as { name?: string }).name || ''
+  const message = String((err as { message?: string }).message || '')
+  return name === 'AbortError' || message.toLowerCase().includes('aborted')
+}
+
+export async function jobStillCurrent(
+  pb: PocketBase,
+  jobId: string,
+  runToken: string,
+) {
+  try {
+    const fresh = await pb.collection('jobs').getOne(jobId)
+    const status = String(fresh.status || '')
+    if (status === 'failed' || status === 'done') return false
+    const token = String(
+      ((fresh.payload as { run_token?: string } | undefined)?.run_token) || '',
+    )
+    if (!runToken) return !token
+    return token === runToken
+  } catch {
+    return false
+  }
+}
+
+async function runStillCurrent(pb: PocketBase) {
+  if (!currentRun) return true
+  return jobStillCurrent(pb, currentRun.jobId, currentRun.runToken)
+}
+
+export async function abortRunIfStopped(pb: PocketBase) {
+  if (!currentRun) return false
+  const live = await jobStillCurrent(pb, currentRun.jobId, currentRun.runToken)
+  if (live) return false
+  currentRun.abort.abort()
+  return true
+}
+

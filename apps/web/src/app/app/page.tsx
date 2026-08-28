@@ -23,6 +23,7 @@ import { KeyPanel } from '@/components/KeyPanel'
 import { BrandingPanel } from '@/components/BrandingPanel'
 import { CreateProjectHub, type HubCatalog } from '@/components/CreateProjectHub'
 import { TeamPanel } from '@/components/TeamPanel'
+import { ProjectControls } from '@/components/ProjectControls'
 
 const KIND_LABEL: Record<ProjectKind, string> = {
   stock_video: 'stock',
@@ -45,7 +46,7 @@ const GATE_CTA: Record<string, string> = {
 export default async function AppPage({
   searchParams,
 }: {
-  searchParams: Promise<{ created?: string; error?: string; invited?: string }>
+  searchParams: Promise<{ created?: string; error?: string; invited?: string; deleted?: string }>
 }) {
   const { user, account } = await requireAccount()
   const pb = await authService()
@@ -170,6 +171,11 @@ export default async function AppPage({
           Listo: ya formás parte del equipo.
         </p>
       ) : null}
+      {params.deleted ? (
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
+          Proyecto borrado. El job en curso se cortó.
+        </p>
+      ) : null}
       {params.error ? (
         <p className="mt-6 border border-primary/40 bg-surface px-4 py-3 text-sm text-primary">
           {params.error}
@@ -223,6 +229,7 @@ export default async function AppPage({
                       {v.status === 'tts' || v.status === 'render' ? ' · voz+render 5–12 min' : ''}
                     </p>
                   </div>
+                  <div className="flex flex-wrap items-center gap-3">
                   {v.status === 'ready' ? (
                     <a href={`/app/videos/${v.id}`} className="font-mono text-sm text-accent">
                       {isPost ? 'Ver placas' : 'Abrir proyecto'}
@@ -244,6 +251,14 @@ export default async function AppPage({
                           : 'Abrir'}
                     </a>
                   )}
+                  <ProjectControls
+                    videoId={v.id}
+                    kind={kind}
+                    status={String(v.status)}
+                    hasDraft={Boolean(v.draft)}
+                    compact
+                  />
+                  </div>
                 </li>
               )
             })}

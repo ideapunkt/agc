@@ -30,6 +30,7 @@ import { ProductionConsole } from '@/components/ProductionConsole'
 import { ReopenProduction } from '@/components/ReopenProduction'
 import { VideoProgressPoller } from '@/components/VideoProgressPoller'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
+import { ProjectControls } from '@/components/ProjectControls'
 
 export default async function VideoDetailPage({
   params,
@@ -43,6 +44,7 @@ export default async function VideoDetailPage({
     restarted?: string
     reopened?: string
     captions?: string
+    stopped?: string
   }>
 }) {
   const { account } = await requireAccount()
@@ -154,6 +156,12 @@ export default async function VideoDetailPage({
           Requemando subtítulos. No se vuelve a generar voz ni clips; el log de abajo se mueve.
         </p>
       ) : null}
+      {q.stopped ? (
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
+          Producción detenida. El worker suelta el job. Abajo podés reabrir una etapa o borrar el
+          proyecto.
+        </p>
+      ) : null}
       {q.error ? (
         <p className="mt-6 border border-primary/40 bg-surface px-4 py-3 text-sm text-primary">
           {q.error}
@@ -162,6 +170,12 @@ export default async function VideoDetailPage({
 
       {processing ? (
         <>
+          <ProjectControls
+            videoId={video.id}
+            kind={kind}
+            status={String(video.status)}
+            hasDraft={Boolean(video.draft)}
+          />
           <VideoProgressPoller videoId={video.id} status={String(video.status)} />
           <ProductionConsole
             videoId={video.id}
@@ -290,6 +304,15 @@ export default async function VideoDetailPage({
           draft={aiDraft}
           kenBurns={kenBurns}
           videoModel={String(video.video_model || '')}
+        />
+      ) : null}
+
+      {!processing ? (
+        <ProjectControls
+          videoId={video.id}
+          kind={kind}
+          status={String(video.status)}
+          hasDraft={Boolean(video.draft)}
         />
       ) : null}
 
