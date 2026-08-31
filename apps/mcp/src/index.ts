@@ -935,20 +935,48 @@ const app = express()
 app.use(cors({ origin: '*', exposedHeaders: ['Mcp-Session-Id'] }))
 app.use(express.json({ limit: '4mb' }))
 
+function mcpMethodNotAllowed(_req: express.Request, res: express.Response) {
+  res.set('Allow', 'POST')
+  res.status(405).json({
+    jsonrpc: '2.0',
+    error: { code: -32000, message: 'Method not allowed. Este MCP es POST (Streamable HTTP).' },
+    id: null,
+  })
+}
+
+app.get('/', (_req, res) => {
+  res.json({ ok: true, service: 'mcp', endpoint: '/mcp' })
+})
+
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'mcp' })
 })
 
-app.all('/mcp', async (req, res) => {
+// Stateless Streamable HTTP: solo POST. GET/HEAD/DELETE = 405 para que
+// Hermes y el SDK Python no traten un SSE huérfano como fallo de conexión.
+app.head('/mcp', mcpMethodNotAllowed)
+app.get('/mcp', mcpMethodNotAllowed)
+app.delete('/mcp', mcpMethodNotAllowed)
+
+app.post('/mcp', async (req, res) => {
   try {
     const tenant = await tenantFromAuth(req.header('authorization') ?? req.header('Authorization'))
     if (!tenant) {
-      res.status(401).json({ error: 'API key inválida. Usa Authorization: Bearer agc_…' })
+      res.status(401).json({
+        jsonrpc: '2.0',
+        error: { code: -32001, message: 'API key inválida. Usa Authorization: Bearer agc_…' },
+        id: null,
+      })
       return
     }
 
     const server = createAGCServer(tenant)
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      // JSON plano: Cloudflare delante rompe el SSE por defecto del SDK, y Hermes
+      // espera application/json en initialize + tools/list.
+      enableJsonResponse: true,
+    })
     await server.connect(transport)
     await transport.handleRequest(req, res, req.body)
     res.on('close', () => {
@@ -957,10 +985,18 @@ app.all('/mcp', async (req, res) => {
     })
   } catch (err) {
     if (err instanceof AccountError) {
-      res.status(403).json({ error: err.message })
+      res.status(403).json({
+        jsonrpc: '2.0',
+        error: { code: -32003, message: err.message },
+        id: null,
+      })
       return
     }
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Error MCP' })
+    res.status(500).json({
+      jsonrpc: '2.0',
+      error: { code: -32603, message: err instanceof Error ? err.message : 'Error MCP' },
+      id: null,
+    })
   }
 })
 

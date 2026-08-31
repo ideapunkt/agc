@@ -89,14 +89,20 @@ function ClientDoc({ id, mcpUrl }: { id: ClientId; mcpUrl: string }) {
     },
     hermes: {
       title: 'Hermes Agent',
-      note: 'Editá ~/.hermes/config.yaml. Subí timeout: el render no cabe en 120 s; create_stock_video es instantáneo, pero get_job se llama varias veces.',
-      code: `mcp_servers:
-  agc:
-    url: "${mcpUrl}/mcp"
-    headers:
-      Authorization: "Bearer agc_TU_CLAVE"
-    timeout: 180
-    connect_timeout: 60`,
+      note: 'Desktop (Capabilities → MCP): pegá el JSON en mcp.json y Save. skip_preflight evita que un GET/HEAD de Cloudflare marque Error. CLI: el mismo bloque va en ~/.hermes/config.yaml bajo mcp_servers (YAML, sin el wrapper mcpServers).',
+      code: `{
+  "mcpServers": {
+    "agc": {
+      "url": "${mcpUrl}/mcp",
+      "headers": {
+        "Authorization": "Bearer agc_TU_CLAVE"
+      },
+      "timeout": 180,
+      "connect_timeout": 60,
+      "skip_preflight": true
+    }
+  }
+}`,
     },
     openclaw: {
       title: 'OpenClaw',
