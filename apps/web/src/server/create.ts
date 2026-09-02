@@ -4,10 +4,13 @@ import {
   AccountError,
   QuotaError,
   assertAccountCanProduce,
+  bumperLookFromFields,
   captionLookFromFields,
   createUpload,
+  parseBumperLook,
   parseCaptionLook,
   type AccountContext,
+  type BumperLook,
   type CaptionLook,
 } from '@agc/shared'
 import { redirect303 } from './http'
@@ -79,6 +82,16 @@ export function captionLookFromBody(body: Record<string, unknown>): CaptionLook 
     sizePct: str(body, 'caption_size_pct'),
     placement: str(body, 'caption_placement'),
   })
+}
+
+export function bumperLookFromBody(body: Record<string, unknown>): BumperLook | undefined {
+  if (body.bumperLook && typeof body.bumperLook === 'object') {
+    return parseBumperLook(body.bumperLook)
+  }
+  const bgColor = str(body, 'bumper_bg')
+  const logoSizePct = str(body, 'bumper_logo_pct')
+  if (!bgColor && !logoSizePct) return undefined
+  return bumperLookFromFields({ bgColor, logoSizePct })
 }
 
 /** Crea uploads a partir de los archivos del formulario y devuelve sus ids. */

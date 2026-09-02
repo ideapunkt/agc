@@ -15,6 +15,7 @@ import {
   listAccountMembers,
   listBrandLogos,
   listPendingInvites,
+  parseBumperLook,
   type ProjectKind,
 } from '@agc/shared'
 import { authService } from '@/server/pb'
@@ -127,6 +128,8 @@ export default async function AppPage({
       label: preset.label,
       note: preset.note,
     })),
+    brandName: String(profile.brand_name || 'agc'),
+    defaultBumperLook: parseBumperLook(profile.bumper_look),
   }
 
   const isOwner = account.role === 'owner' && account.status === 'active'
@@ -192,6 +195,7 @@ export default async function AppPage({
           contactUrl={String(profile.contact_url || '')}
           contactPhone={String(profile.contact_phone || '')}
           logos={logos}
+          bumperLook={parseBumperLook(profile.bumper_look)}
         />
       ) : null}
       {canProduce ? <CreateProjectHub catalog={catalog} /> : null}

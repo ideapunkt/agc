@@ -15,6 +15,8 @@ import {
   getBrandLogo,
   normalizeContactPhone,
   normalizeContactUrl,
+  parseBumperLook,
+  type BumperLook,
   type ProductionProgress,
   type ReviewGate,
 } from '@agc/shared'
@@ -126,7 +128,8 @@ export async function resolveBrand(
   const brandName = String(user.brand_name || '').trim() || 'agc'
   const contactUrl = normalizeContactUrl(user.contact_url as string | undefined)
   const contactPhone = normalizeContactPhone(user.contact_phone as string | undefined)
-  if (!logoKey) return { brandName, logoSrc: '', contactUrl, contactPhone }
+  const bumperLook = parseBumperLook(user.bumper_look)
+  if (!logoKey) return { brandName, logoSrc: '', contactUrl, contactPhone, bumperLook }
   const found = await getBrandLogo(pb, String(video.account || video.user), logoKey)
   if (!found?.file) throw new Error(`No se encontró el logo "${logoKey}" en el catálogo.`)
   const logoSrc = await downloadProtectedFile(
@@ -136,12 +139,12 @@ export async function resolveBrand(
     publicDir,
     'brand-logo',
   )
-  return { brandName, logoSrc, contactUrl, contactPhone }
+  return { brandName, logoSrc, contactUrl, contactPhone, bumperLook }
 }
 
 export function mergeProjectBrand(
   brand: Awaited<ReturnType<typeof resolveBrand>>,
-  payload: { contact_url?: string; contact_phone?: string; bumper?: string },
+  payload: { contact_url?: string; contact_phone?: string; bumper?: string; bumperLook?: unknown },
 ) {
   return {
     brandName: brand.brandName,
@@ -149,6 +152,7 @@ export function mergeProjectBrand(
     contactUrl: normalizeContactUrl(payload.contact_url) || brand.contactUrl,
     contactPhone: normalizeContactPhone(payload.contact_phone) || brand.contactPhone,
     bumper: findBumper(payload.bumper),
+    bumperLook: parseBumperLook(payload.bumperLook || brand.bumperLook) as BumperLook,
   }
 }
 

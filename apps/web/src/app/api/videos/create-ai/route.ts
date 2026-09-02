@@ -16,6 +16,7 @@ import {
   readCreateBody,
   str,
   captionLookFromBody,
+  bumperLookFromBody,
 } from '@/server/create'
 
 export async function POST(req: Request) {
@@ -73,6 +74,7 @@ export async function POST(req: Request) {
         mode,
         duration_sec: parseDurationSec(str(body, 'duration_sec')),
         captionLook: captionLookFromBody(body),
+        bumperLook: bumperLookFromBody(body),
       },
     )
     return createdResponse(req, isJson, created)

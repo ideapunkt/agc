@@ -7,7 +7,9 @@ import {
   formatDurationLabel,
   includedTourPhotos,
   isKenBurnsVideoModel,
+  listBrandLogos,
   listVideoUploads,
+  parseBumperLook,
   parseCaptionLook,
   sceneWantsMotion,
   type AssetsDraft,
@@ -30,6 +32,7 @@ import { ProductionConsole } from '@/components/ProductionConsole'
 import { ReopenProduction } from '@/components/ReopenProduction'
 import { VideoProgressPoller } from '@/components/VideoProgressPoller'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
+import { BumperLookEditor } from '@/components/BumperLookEditor'
 import { ProjectControls } from '@/components/ProjectControls'
 import { loadProductionQueue } from '@/server/queue'
 
@@ -82,10 +85,18 @@ export default async function VideoDetailPage({
     (videoDraft as { captionLook?: unknown } | undefined)?.captionLook ||
       (video.manifest as { captionLook?: unknown } | undefined)?.captionLook,
   )
+  const bumperLook = parseBumperLook(
+    (videoDraft as { bumperLook?: unknown } | undefined)?.bumperLook ||
+      (video.manifest as { bumperLook?: unknown } | undefined)?.bumperLook,
+  )
+  const bumperMode = String(
+    (video.manifest as { bumper?: unknown } | undefined)?.bumper || video.bumper || 'out',
+  )
   const captionSample = firstNarration(videoDraft)
   const captionPoster = firstPoster(videoDraft)
   const canEditCaptions =
     !isPost && (reviewing || video.status === 'ready' || video.status === 'failed')
+  const canEditBumper = !isPost && reviewing && bumperMode !== 'none'
   let socialUploads: { id: string; label: string }[] = []
   if (isPost) {
     try {
@@ -95,6 +106,16 @@ export default async function VideoDetailPage({
       }))
     } catch {
       socialUploads = []
+    }
+  }
+  let bumperLogoUrl = ''
+  if (canEditBumper) {
+    try {
+      const logos = await listBrandLogos(pb, account.accountId)
+      const match = logos.find((logo) => logo.key === String(video.logo_key || ''))
+      if (match) bumperLogoUrl = `/api/branding/logos/${match.id}/file`
+    } catch {
+      bumperLogoUrl = ''
     }
   }
 
@@ -280,6 +301,26 @@ export default async function VideoDetailPage({
           ) : null}
         </section>
       )}
+
+      {canEditBumper ? (
+        <div className="mt-10">
+          <BumperLookEditor
+            orientation={video.orientation === 'horizontal' ? 'horizontal' : 'vertical'}
+            defaultLook={bumperLook}
+            logoUrl={bumperLogoUrl || undefined}
+            contactUrl={String(
+              (video.manifest as { contactUrl?: unknown } | undefined)?.contactUrl || '',
+            )}
+            contactPhone={String(
+              (video.manifest as { contactPhone?: unknown } | undefined)?.contactPhone || '',
+            )}
+            previewKind={bumperMode === 'in_out' ? 'in' : 'out'}
+            action={`/api/videos/${video.id}/bumper`}
+            showSubmit
+            submitLabel="Guardar cortinilla"
+          />
+        </div>
+      ) : null}
 
       {canEditCaptions ? (
         <div className="mt-10">

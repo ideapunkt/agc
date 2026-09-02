@@ -157,6 +157,22 @@ const promptVideoSchema = {
     .enum(['none', 'out', 'in_out'])
     .optional()
     .describe('Cortinillas: none, out (default, pack shot), in_out (entrada + salida).'),
+  bumperLook: z
+    .object({
+      bgColor: z
+        .string()
+        .regex(/^#[0-9A-Fa-f]{6}$/)
+        .optional()
+        .describe('Color de fondo hex #RRGGBB. Default #0c0c0c.'),
+      logoSizePct: z
+        .number()
+        .min(12)
+        .max(80)
+        .optional()
+        .describe('Tamaño del logo en % del lado corto (12–80). Default 32.'),
+    })
+    .optional()
+    .describe('Look de las cortinillas: fondo y tamaño de logo.'),
   mode: z
     .enum(['auto', 'guided'])
     .optional()
@@ -304,6 +320,13 @@ function createAGCServer(tenant: Tenant) {
         contact_url: z.string().max(200).optional(),
         contact_phone: z.string().max(40).optional(),
         bumper: z.enum(['none', 'out', 'in_out']).optional(),
+        bumperLook: z
+          .object({
+            bgColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+            logoSizePct: z.number().min(12).max(80).optional(),
+          })
+          .optional()
+          .describe('Look de las cortinillas: fondo y tamaño de logo.'),
         mode: z.enum(['auto', 'guided']).optional().describe('Default: guided'),
         duration_sec: z
           .number()

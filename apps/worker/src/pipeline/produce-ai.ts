@@ -17,6 +17,7 @@ import {
   parseDurationSec,
   sceneWantsMotion,
   videoDraftSchema,
+  resolveBumperLook,
   type ProductionProgress,
   type VideoDraft,
 } from '@agc/shared'
@@ -63,6 +64,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     run_token?: string
     target_duration_sec?: number
     captionLook?: unknown
+    bumperLook?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -109,6 +111,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       return { paused: false }
     }
     const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
+    const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)
 
     if (resumeFrom !== 'start' && video.draft) {
       draft = videoDraftSchema.parse(video.draft)
@@ -159,6 +162,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         motionIntent: useKenBurns ? 'ken_burns' : 'animate',
         cast: script.cast || [],
         captionLook,
+        bumperLook,
         scenes: script.scenes.map((s) => ({
           narration: s.narration,
           visualQuery: s.visualQuery,
@@ -538,6 +542,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     }
 
     draft.captionLook = captionLook
+    draft.bumperLook = bumperLook
     await voiceAndRender({
       pb,
       logger,
@@ -562,6 +567,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       sourceDomain: '',
       prompt,
       captionLook,
+      bumperLook,
       videoModel,
       defaultClipSec: nativeClipSec(videoModel),
       scenes: draft.scenes.map((scene) => ({

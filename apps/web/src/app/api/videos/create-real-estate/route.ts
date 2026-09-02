@@ -10,6 +10,7 @@ import {
   str,
   uploadsFromFiles,
   captionLookFromBody,
+  bumperLookFromBody,
 } from '@/server/create'
 
 export async function POST(req: Request) {
@@ -76,6 +77,7 @@ export async function POST(req: Request) {
         property,
         upload_ids: uploadIds,
         captionLook: captionLookFromBody(body),
+        bumperLook: bumperLookFromBody(body),
       },
     )
     return createdResponse(req, isJson, created)

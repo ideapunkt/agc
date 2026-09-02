@@ -50,6 +50,7 @@ export type NewsVideoProps = {
   contactUrl?: string
   contactPhone?: string
   bumper?: 'none' | 'in_out' | 'out' | string
+  bumperLook?: { bgColor?: string; logoSizePct?: number }
   musicSrc?: string
   musicVolume?: number
   musicCredit?: string
@@ -71,6 +72,7 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
   contactUrl,
   contactPhone,
   bumper: bumperRaw,
+  bumperLook,
   musicSrc,
   musicVolume,
   musicCredit,
@@ -96,6 +98,7 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
             logoSrc={logoSrc}
             contactUrl={contactUrl}
             contactPhone={contactPhone}
+            bumperLook={bumperLook}
           />
         </Sequence>
       ) : null}
@@ -119,6 +122,7 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
             contactPhone={contactPhone}
             musicCredit={musicCredit}
             musicLicense={musicLicense}
+            bumperLook={bumperLook}
           />
         </Sequence>
       ) : null}
@@ -371,6 +375,25 @@ const ContactStrip: React.FC<{ url?: string; phone?: string; vertical: boolean }
   )
 }
 
+function bumperCardLook(
+  vertical: boolean,
+  look?: { bgColor?: string; logoSizePct?: number },
+) {
+  const bg = /^#[0-9A-Fa-f]{6}$/.test(look?.bgColor || '') ? look!.bgColor!.toLowerCase() : '#0c0c0c'
+  const pct = Math.min(80, Math.max(12, Number(look?.logoSizePct) || 32))
+  const short = vertical ? 720 : 720
+  const n = Number.parseInt(bg.slice(1), 16)
+  const r = (n >> 16) & 255
+  const g = (n >> 8) & 255
+  const b = n & 255
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+  return {
+    bg,
+    logoPx: Math.max(48, Math.round(short * (pct / 100))),
+    ink: luminance > 0.58 ? '#1a1814' : '#f4f0e8',
+  }
+}
+
 const BumperCard: React.FC<{
   kind: 'in' | 'out'
   vertical: boolean
@@ -380,7 +403,18 @@ const BumperCard: React.FC<{
   contactPhone?: string
   musicCredit?: string
   musicLicense?: string
-}> = ({ kind, vertical, brandName, logoSrc, contactUrl, contactPhone, musicCredit, musicLicense }) => {
+  bumperLook?: { bgColor?: string; logoSizePct?: number }
+}> = ({
+  kind,
+  vertical,
+  brandName,
+  logoSrc,
+  contactUrl,
+  contactPhone,
+  musicCredit,
+  musicLicense,
+  bumperLook,
+}) => {
   const frame = useCurrentFrame()
   const span = kind === 'in' ? INTRO_FRAMES : OUTRO_FRAMES
   const opacity = interpolate(frame, [0, 10, span - 10, span], [0, 1, 1, 0], {
@@ -388,14 +422,14 @@ const BumperCard: React.FC<{
     extrapolateRight: 'clamp',
   })
   const contact = [displayUrl(contactUrl), contactPhone].filter(Boolean).join('  ·  ')
+  const look = bumperCardLook(vertical, bumperLook)
 
   return (
     <AbsoluteFill
       style={{
-        background:
-          'radial-gradient(90% 70% at 50% 40%, oklch(0.28 0.04 35) 0%, #0c0c0c 70%)',
+        background: look.bg,
         opacity,
-        color: '#fff',
+        color: look.ink,
         fontFamily: 'system-ui, sans-serif',
         display: 'flex',
         alignItems: 'center',
@@ -416,25 +450,26 @@ const BumperCard: React.FC<{
           <Img
             src={mediaSrc(logoSrc)}
             style={{
-              width: vertical ? 220 : 200,
-              maxHeight: vertical ? 140 : 120,
+              width: look.logoPx,
+              maxHeight: look.logoPx,
               objectFit: 'contain',
             }}
           />
-        ) : null}
-        <div
-          style={{
-            background: 'oklch(0.59 0.188 35.8)',
-            color: '#fff',
-            fontSize: 12,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
-            padding: '6px 10px',
-            fontWeight: 700,
-          }}
-        >
-          {brandName}
-        </div>
+        ) : (
+          <div
+            style={{
+              background: 'oklch(0.59 0.188 35.8)',
+              color: '#fff',
+              fontSize: 12,
+              letterSpacing: '0.18em',
+              textTransform: 'uppercase',
+              padding: '6px 10px',
+              fontWeight: 700,
+            }}
+          >
+            {brandName}
+          </div>
+        )}
         {kind === 'out' && contact ? (
           <div
             style={{

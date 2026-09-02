@@ -7,7 +7,9 @@ import {
   INTRO_SEC,
   nativeClipSec,
   parseCaptionLook,
+  parseBumperLook,
   type CaptionLook,
+  type BumperLook,
   type ProjectKind,
 } from '@agc/shared'
 import { assembleTimeline, fitSpeechToClip, scenePictureDuration } from './assemble.js'
@@ -58,6 +60,7 @@ export async function voiceAndRender(opts: {
   prompt?: string
   scenes: RenderableScene[]
   captionLook?: CaptionLook
+  bumperLook?: BumperLook
   videoModel?: string | null
   defaultClipSec?: number
 }) {
@@ -204,6 +207,7 @@ export async function voiceAndRender(opts: {
     scenes: assembled,
     defaultClipSec,
     captionLook: parseCaptionLook(opts.captionLook),
+    bumperLook: parseBumperLook(opts.bumperLook),
     onProgress: async (message, line, percent) => {
       await log(
         {
@@ -269,6 +273,7 @@ export async function voiceAndRender(opts: {
         targetDurationSec: Math.round(assembledOut.durationSec),
         assemble: 'ffmpeg',
         captionLook: parseCaptionLook(opts.captionLook),
+        bumperLook: parseBumperLook(opts.bumperLook),
         scenes: manifestScenes,
       },
     }),

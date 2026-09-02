@@ -10,6 +10,7 @@ import {
   type VideoDraft,
   parseDurationSec,
   nativeClipSec,
+  resolveBumperLook,
 } from '@agc/shared'
 import { writeScript } from './script.js'
 import { downloadStockClip } from './stock.js'
@@ -47,6 +48,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     resume_from?: 'start' | 'assets' | 'tts' | 'captions'
     target_duration_sec?: number
     captionLook?: unknown
+    bumperLook?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -78,6 +80,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     return { paused: false }
   }
   const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
+  const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)
 
     let draft: VideoDraft | AssetsDraft
 
@@ -122,6 +125,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         musicId,
         targetDurationSec: durationSec,
         captionLook,
+        bumperLook,
         scenes: script.scenes.map((s) => ({
           narration: s.narration,
           visualQuery: s.visualQuery,
@@ -212,7 +216,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       }
     }
 
-    const assetsDraft = assetsDraftSchema.parse({ ...draft, captionLook })
+    const assetsDraft = assetsDraftSchema.parse({ ...draft, captionLook, bumperLook })
     await voiceAndRender({
       pb,
       logger,
@@ -237,6 +241,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       sourceDomain: '',
       prompt,
       captionLook,
+      bumperLook,
       defaultClipSec: nativeClipSec(),
       scenes: assetsDraft.scenes.map((scene) => ({
         narration: scene.narration,

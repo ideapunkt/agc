@@ -16,6 +16,7 @@ import {
   type ProductionProgress,
   type RealEstateDraft,
   type UploadRow,
+  resolveBumperLook,
 } from '@agc/shared'
 import { chatJson, visionJson } from './openrouter.js'
 import {
@@ -52,6 +53,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     resume_from?: 'start' | 'photos' | 'copy' | 'tts' | 'captions'
     target_duration_sec?: number
     captionLook?: unknown
+    bumperLook?: unknown
   }
   const orientation = (payload.orientation || video.orientation || 'vertical') as
     | 'horizontal'
@@ -85,6 +87,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     return { paused: false }
   }
   const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
+  const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)
   const uploads = await listVideoUploads(pb, videoId)
   if (!uploads.length) throw new Error('Este proyecto no tiene fotos cargadas')
   const uploadById = new Map(uploads.map((row) => [row.id, row]))
@@ -92,7 +95,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
   let draft: RealEstateDraft =
     resumeFrom !== 'start' && video.draft
       ? realEstateDraftSchema.parse(video.draft)
-      : seedDraft({ uploads, existing: video.draft, language, property, captionLook, bumper })
+      : seedDraft({ uploads, existing: video.draft, language, property, captionLook, bumperLook, bumper })
 
   if (resumeFrom === 'start') {
     draft.targetDurationSec = realEstateTourDurationSec(
@@ -251,6 +254,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
   await pb.collection('videos').update(videoId, { draft })
 
   draft.captionLook = draft.captionLook || captionLook
+  draft.bumperLook = draft.bumperLook || bumperLook
   await voiceAndRender({
     pb,
     logger,
@@ -275,6 +279,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     sourceDomain: '',
     prompt: `${property.title} · ${property.location}`,
     captionLook: draft.captionLook || captionLook,
+    bumperLook: draft.bumperLook || bumperLook,
     defaultClipSec: nativeClipSec('ken_burns'),
     scenes: scenes.map((scene) => ({
       narration: scene.narration,
@@ -299,6 +304,7 @@ function seedDraft(opts: {
   language: string
   property: PropertyInput
   captionLook: RealEstateDraft['captionLook']
+  bumperLook: RealEstateDraft['bumperLook']
   bumper: string
 }): RealEstateDraft {
   const previous = realEstateDraftSchema.safeParse(opts.existing)
@@ -330,6 +336,7 @@ function seedDraft(opts: {
     copyVariants: previous.success ? previous.data.copyVariants : [],
     selectedCopyKey: previous.success ? previous.data.selectedCopyKey : undefined,
     captionLook: opts.captionLook,
+    bumperLook: opts.bumperLook,
   }
 }
 

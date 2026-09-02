@@ -24,6 +24,16 @@ export {
   parseCaptionLook,
 } from './captions'
 export type { CaptionLook } from './captions'
+export {
+  BUMPER_CATALOG,
+  BUMPER_COLOR_PRESETS,
+  DEFAULT_BUMPER_LOOK,
+  bumperInkColor,
+  bumperLogoPx,
+  bumperLookFromFields,
+  parseBumperLook,
+} from './branding'
+export type { BumperLook, BumperMode } from './branding'
 export { SOCIAL_LAYOUT_CATALOG, SOCIAL_PALETTE_CATALOG } from './social-layouts'
 export {
   VIDEO_MODEL_CATALOG,

@@ -6,9 +6,13 @@ import {
   INTRO_SEC,
   OUTRO_SEC,
   VIDEO_FPS,
+  bumperFfmpegColor,
+  bumperLogoPx,
   canvasSize,
+  parseBumperLook,
   parseCaptionLook,
   srtToAss,
+  type BumperLook,
   type CaptionLook,
 } from '@agc/shared'
 
@@ -37,6 +41,7 @@ export type AssembleOpts = {
   /** Tope por toma si el source es más largo (stock). Fallback en stills. */
   defaultClipSec?: number
   captionLook?: CaptionLook
+  bumperLook?: BumperLook
   onProgress?: (message: string, line: string, percent: number) => void | Promise<void>
 }
 
@@ -287,9 +292,13 @@ async function encodeColorCard(opts: {
   w: number
   h: number
   logoPath?: string
+  bumperLook?: BumperLook
+  orientation?: 'horizontal' | 'vertical'
 }) {
-  const color = `color=c=0x0c0c0c:s=${opts.w}x${opts.h}:d=${opts.durationSec.toFixed(3)}:r=${VIDEO_FPS}`
+  const look = parseBumperLook(opts.bumperLook)
+  const color = `color=c=${bumperFfmpegColor(look)}:s=${opts.w}x${opts.h}:d=${opts.durationSec.toFixed(3)}:r=${VIDEO_FPS}`
   if (opts.logoPath && (await exists(opts.logoPath))) {
+    const logoPx = bumperLogoPx(look, opts.orientation || (opts.w <= opts.h ? 'vertical' : 'horizontal'))
     await ffmpeg([
       '-f',
       'lavfi',
@@ -298,7 +307,7 @@ async function encodeColorCard(opts: {
       '-i',
       opts.logoPath,
       '-filter_complex',
-      `[1:v]scale=w='min(iw,${Math.round(opts.w * 0.42)})':h=-1[logo];[0:v][logo]overlay=(W-w)/2:(H-h)/2`,
+      `[1:v]scale=${logoPx}:${logoPx}:force_original_aspect_ratio=decrease[logo];[0:v][logo]overlay=(W-w)/2:(H-h)/2`,
       '-t',
       opts.durationSec.toFixed(3),
       '-an',
@@ -514,6 +523,7 @@ export async function assembleTimeline(opts: AssembleOpts) {
   const hasOutro = bumper === 'in_out' || bumper === 'out'
   const notify = opts.onProgress || (async () => undefined)
   const defaultClipSec = opts.defaultClipSec && opts.defaultClipSec > 0 ? opts.defaultClipSec : 8
+  const bumperLook = parseBumperLook(opts.bumperLook)
 
   const muxed: string[] = []
   const offsets: number[] = []
@@ -529,6 +539,8 @@ export async function assembleTimeline(opts: AssembleOpts) {
       w,
       h,
       logoPath: opts.logoPath,
+      bumperLook,
+      orientation: opts.orientation,
     })
     await addSilentAudio({ input: introPic, output: intro, durationSec: INTRO_SEC, w, h })
     muxed.push(intro)
@@ -590,6 +602,8 @@ export async function assembleTimeline(opts: AssembleOpts) {
       w,
       h,
       logoPath: opts.logoPath,
+      bumperLook,
+      orientation: opts.orientation,
     })
     await addSilentAudio({ input: outroPic, output: outro, durationSec: OUTRO_SEC, w, h })
     muxed.push(outro)

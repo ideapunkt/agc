@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES, scenePlan } from '@agc/shared/client'
+import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES, scenePlan, type BumperLook } from '@agc/shared/client'
 import { SocialImagePicker } from '@/components/SocialImagePicker'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
+import { BumperLookEditor } from '@/components/BumperLookEditor'
 
 export type HubOption = { key: string; label: string; note?: string }
 export type HubLogo = { id: string; key: string; label: string }
@@ -25,6 +26,8 @@ export type HubCatalog = {
   copyVoices: HubOption[]
   defaultContactUrl: string
   defaultContactPhone: string
+  brandName: string
+  defaultBumperLook: BumperLook
 }
 
 const TABS = [
@@ -216,13 +219,21 @@ function MusicField({ catalog, defaultKey }: { catalog: HubCatalog; defaultKey?:
 function BrandFields({
   catalog,
   includeBumper = true,
+  logoKey,
+  onLogoChange,
+  bumper,
+  onBumperChange,
 }: {
   catalog: HubCatalog
   includeBumper?: boolean
+  logoKey: string
+  onLogoChange: (key: string) => void
+  bumper?: string
+  onBumperChange?: (value: string) => void
 }) {
   return (
     <>
-      <LogoField catalog={catalog} />
+      <LogoField catalog={catalog} value={logoKey} onChange={onLogoChange} />
       <label className="block">
         <span className={labelClass}>Sitio (url)</span>
         <input
@@ -246,7 +257,12 @@ function BrandFields({
       {includeBumper ? (
         <label className="block">
           <span className={labelClass}>Cortinillas</span>
-          <select name="bumper" defaultValue="out" className={fieldClass}>
+          <select
+            name="bumper"
+            value={bumper}
+            onChange={(event) => onBumperChange?.(event.target.value)}
+            className={fieldClass}
+          >
             <option value="none">Sin cortinillas</option>
             <option value="out">Solo salida</option>
             <option value="in_out">Entrada y salida</option>
@@ -260,11 +276,24 @@ function BrandFields({
   )
 }
 
-function LogoField({ catalog }: { catalog: HubCatalog }) {
+function LogoField({
+  catalog,
+  value,
+  onChange,
+}: {
+  catalog: HubCatalog
+  value: string
+  onChange: (key: string) => void
+}) {
   return (
     <label className="block">
       <span className={labelClass}>Logo de este proyecto</span>
-      <select name="logo" defaultValue="" className={fieldClass}>
+      <select
+        name="logo"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={fieldClass}
+      >
         <option value="">Sin logo</option>
         {catalog.logos.map((logo) => (
           <option key={logo.id} value={logo.key}>
@@ -279,8 +308,15 @@ function LogoField({ catalog }: { catalog: HubCatalog }) {
   )
 }
 
+function logoFileUrl(catalog: HubCatalog, logoKey: string) {
+  const logo = catalog.logos.find((item) => item.key === logoKey)
+  return logo ? `/api/branding/logos/${logo.id}/file` : undefined
+}
+
 function StockForm({ catalog }: { catalog: HubCatalog }) {
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
+  const [logoKey, setLogoKey] = useState('')
+  const [bumper, setBumper] = useState('out')
   return (
     <form action="/api/videos/create" method="post" className="space-y-5">
       <label className="block">
@@ -305,8 +341,26 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} />
-        <BrandFields catalog={catalog} />
+        <BrandFields
+          catalog={catalog}
+          logoKey={logoKey}
+          onLogoChange={setLogoKey}
+          bumper={bumper}
+          onBumperChange={setBumper}
+        />
       </div>
+
+      {bumper !== 'none' ? (
+        <BumperLookEditor
+          orientation={orientation}
+          defaultLook={catalog.defaultBumperLook}
+          logoUrl={logoFileUrl(catalog, logoKey)}
+          brandName={catalog.brandName}
+          contactUrl={catalog.defaultContactUrl}
+          contactPhone={catalog.defaultContactPhone}
+          previewKind={bumper === 'in_out' ? 'in' : 'out'}
+        />
+      ) : null}
 
       <CaptionLookEditor orientation={orientation} />
 
@@ -321,6 +375,8 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
   const [durationSec, setDurationSec] = useState(DEFAULT_DURATION_SEC)
   const [videoModel, setVideoModel] = useState(catalog.defaultVideoModel)
+  const [logoKey, setLogoKey] = useState('')
+  const [bumper, setBumper] = useState('out')
   const plan = scenePlan({ durationSec, videoModel })
   return (
     <form action="/api/videos/create-ai" method="post" className="space-y-5">
@@ -371,7 +427,13 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="cinematic" />
-        <BrandFields catalog={catalog} />
+        <BrandFields
+          catalog={catalog}
+          logoKey={logoKey}
+          onLogoChange={setLogoKey}
+          bumper={bumper}
+          onBumperChange={setBumper}
+        />
         <label className="block">
           <span className={labelClass}>Modelo de imagen</span>
           <select
@@ -394,6 +456,18 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
         videoModel={videoModel}
         onVideoModelChange={setVideoModel}
       />
+
+      {bumper !== 'none' ? (
+        <BumperLookEditor
+          orientation={orientation}
+          defaultLook={catalog.defaultBumperLook}
+          logoUrl={logoFileUrl(catalog, logoKey)}
+          brandName={catalog.brandName}
+          contactUrl={catalog.defaultContactUrl}
+          contactPhone={catalog.defaultContactPhone}
+          previewKind={bumper === 'in_out' ? 'in' : 'out'}
+        />
+      ) : null}
 
       <CaptionLookEditor orientation={orientation} />
 
@@ -490,6 +564,8 @@ function MotionField({
 
 function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
+  const [logoKey, setLogoKey] = useState('')
+  const [bumper, setBumper] = useState('out')
   return (
     <form
       action="/api/videos/create-real-estate"
@@ -585,8 +661,26 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="real_estate" />
-        <BrandFields catalog={catalog} />
+        <BrandFields
+          catalog={catalog}
+          logoKey={logoKey}
+          onLogoChange={setLogoKey}
+          bumper={bumper}
+          onBumperChange={setBumper}
+        />
       </div>
+
+      {bumper !== 'none' ? (
+        <BumperLookEditor
+          orientation={orientation}
+          defaultLook={catalog.defaultBumperLook}
+          logoUrl={logoFileUrl(catalog, logoKey)}
+          brandName={catalog.brandName}
+          contactUrl={catalog.defaultContactUrl}
+          contactPhone={catalog.defaultContactPhone}
+          previewKind={bumper === 'in_out' ? 'in' : 'out'}
+        />
+      ) : null}
 
       <CaptionLookEditor orientation={orientation} />
 
@@ -598,6 +692,7 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
 }
 
 function SocialForm({ catalog }: { catalog: HubCatalog }) {
+  const [logoKey, setLogoKey] = useState('')
   return (
     <form
       action="/api/videos/create-social"
@@ -667,7 +762,7 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
         </label>
         <ModeField />
         <LanguageField />
-        <BrandFields catalog={catalog} includeBumper={false} />
+        <BrandFields catalog={catalog} includeBumper={false} logoKey={logoKey} onLogoChange={setLogoKey} />
       </div>
 
       <SocialImagePicker />

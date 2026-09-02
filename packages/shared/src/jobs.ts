@@ -14,7 +14,7 @@ import {
 import { getBrandLogo } from './logos'
 import { findVoice, resolveVoiceId } from './voices'
 import { findMusic, DEFAULT_MUSIC_KEY } from './music'
-import { findBumper, normalizeContactPhone, normalizeContactUrl } from './branding'
+import { findBumper, normalizeContactPhone, normalizeContactUrl, parseBumperLook, type BumperLook } from './branding'
 import {
   DEFAULT_IMAGE_MODEL_KEY,
   findImageModel,
@@ -54,6 +54,11 @@ function brandFields(input: { contact_url?: string; contact_phone?: string; bump
 
 function captionFields(input: { captionLook?: CaptionLook }) {
   return { captionLook: parseCaptionLook(input.captionLook) }
+}
+
+function bumperLookFields(input: { bumperLook?: BumperLook }) {
+  if (!input.bumperLook) return {}
+  return { bumperLook: parseBumperLook(input.bumperLook) }
 }
 
 function progressSeed(mode: string, orientation: string, language: string, extra: string) {
@@ -128,6 +133,7 @@ export async function enqueueStockVideo(
       target_duration_sec: durationSec,
       ...brand,
       ...captionFields(input),
+      ...bumperLookFields(input),
       resume_from: 'start',
     },
     status: 'pending',
@@ -221,6 +227,7 @@ export async function enqueueAiVideo(
       target_duration_sec: durationSec,
       ...brand,
       ...captionFields(input),
+      ...bumperLookFields(input),
       resume_from: 'start',
     },
     status: 'pending',
@@ -319,6 +326,7 @@ export async function enqueueRealEstate(
       target_duration_sec: durationSec,
       ...brand,
       ...captionFields(input),
+      ...bumperLookFields(input),
       resume_from: 'start',
     },
     status: 'pending',
