@@ -1,3 +1,5 @@
+export type { ProductionProgress, ProductionQueue, ProgressLine } from './progress'
+
 /** Exports seguros para Client Components (sin node:crypto ni PocketBase). */
 export {
   DEFAULT_DURATION_SEC,

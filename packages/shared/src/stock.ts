@@ -23,23 +23,29 @@ export async function findStockCandidate(
   return first ?? null
 }
 
+function stockFetchSignal(extra?: AbortSignal) {
+  const timeout = AbortSignal.timeout(20_000)
+  return extra ? AbortSignal.any([timeout, extra]) : timeout
+}
+
 export async function findStockCandidates(
   query: string,
   orientation: 'horizontal' | 'vertical',
-  opts: { limit?: number; excludeIds?: string[] } = {},
+  opts: { limit?: number; excludeIds?: string[]; signal?: AbortSignal } = {},
 ): Promise<StockCandidate[]> {
   const limit = opts.limit ?? STOCK_CHOICES
   const exclude = new Set(opts.excludeIds ?? [])
   const out: StockCandidate[] = []
+  const signal = stockFetchSignal(opts.signal)
 
   for (const page of [1, 2, 3]) {
-    for (const candidate of await searchPexelsPage(query, orientation, page)) {
+    for (const candidate of await searchPexelsPage(query, orientation, page, signal)) {
       if (exclude.has(candidate.id) || out.some((row) => row.id === candidate.id)) continue
       out.push(candidate)
       if (out.length >= limit) return out
     }
   }
-  for (const candidate of await searchPixabayPage(query, orientation)) {
+  for (const candidate of await searchPixabayPage(query, orientation, signal)) {
     if (exclude.has(candidate.id) || out.some((row) => row.id === candidate.id)) continue
     out.push(candidate)
     if (out.length >= limit) return out
@@ -51,6 +57,7 @@ async function searchPexelsPage(
   query: string,
   orientation: 'horizontal' | 'vertical',
   page: number,
+  signal?: AbortSignal,
 ): Promise<StockCandidate[]> {
   const key = process.env.PEXELS_API_KEY
   if (!key) return []
@@ -60,7 +67,7 @@ async function searchPexelsPage(
   url.searchParams.set('per_page', '15')
   url.searchParams.set('page', String(page))
   url.searchParams.set('size', 'medium')
-  const res = await fetch(url, { headers: { Authorization: key } })
+  const res = await fetch(url, { headers: { Authorization: key }, signal })
   if (!res.ok) return []
   const data = (await res.json()) as {
     videos?: {
@@ -102,6 +109,7 @@ async function searchPexelsPage(
 async function searchPixabayPage(
   query: string,
   orientation: 'horizontal' | 'vertical',
+  signal?: AbortSignal,
 ): Promise<StockCandidate[]> {
   const key = process.env.PIXABAY_API_KEY
   if (!key) return []
@@ -111,7 +119,7 @@ async function searchPixabayPage(
   url.searchParams.set('per_page', '15')
   url.searchParams.set('safesearch', 'true')
   url.searchParams.set('orientation', orientation === 'vertical' ? 'vertical' : 'horizontal')
-  const res = await fetch(url)
+  const res = await fetch(url, { signal })
   if (!res.ok) return []
   const data = (await res.json()) as {
     hits?: {

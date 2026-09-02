@@ -45,6 +45,10 @@ export function ProductionSteps({
       {steps.map((step, i) => {
         const done = i < idx
         const active = i === idx
+        const label =
+          active && current === 'queued' && step.statuses.includes('queued')
+            ? 'En cola'
+            : step.label
         return (
           <li
             key={step.id}
@@ -56,7 +60,7 @@ export function ProductionSteps({
                   : 'border-line text-muted'
             }`}
           >
-            {i + 1}. {step.label}
+            {i + 1}. {label}
             {active && mode === 'guided' && reviewGate && step.gate === reviewGate
               ? ' · revisar'
               : ''}

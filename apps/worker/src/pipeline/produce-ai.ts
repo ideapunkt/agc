@@ -30,6 +30,7 @@ import {
   mergeProjectBrand,
   prepareWorkDir,
   resolveBrand,
+  withProgressHeartbeat,
   type JobRow,
   type Logger,
   type ProduceResult,
@@ -125,14 +126,25 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         message: 'Armando el plan de tomas',
         line: `openrouter · plan visual · ${nativeClipSec(videoModel)}s/clip · ${prompt.slice(0, 72)}`,
       })
-      const script = await writeShotList({
-        prompt,
-        language,
-        style,
-        durationSec,
-        videoModel,
-        bumper: brand.bumper,
-      })
+      const script = await withProgressHeartbeat(
+        log,
+        {
+          phase: 'script',
+          percent: 10,
+          etaSec: 35,
+          message: 'Esperando el plan de tomas',
+          line: 'openrouter · plan visual',
+        },
+        () =>
+          writeShotList({
+            prompt,
+            language,
+            style,
+            durationSec,
+            videoModel,
+            bumper: brand.bumper,
+          }),
+      )
       draft = {
         title: script.title,
         summary: script.summary,
@@ -166,10 +178,14 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         phase: 'script',
         percent: 16,
         etaSec: 8,
-        message: 'Plan de tomas listo',
-        line: `plan ${draft.scenes.length} escenas · ${durationSec}s · style=${style.key} · image=${imageModel} · video=${videoModel}`,
+        message: script.fallback ? 'Plan de respaldo listo para revisar' : 'Plan de tomas listo',
+        line: script.fallback
+          ? `plan fallback local · ${draft.scenes.length} escenas · OpenRouter no respondió a tiempo`
+          : `plan ${draft.scenes.length} escenas · ${durationSec}s · style=${style.key} · image=${imageModel} · video=${videoModel}`,
       })
-      await ledger(pb, userId, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
+      if (!script.fallback) {
+        await ledger(pb, userId, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
+      }
 
       if (mode === 'guided') {
         await pauseReview(pb, job.id, videoId, 'script')

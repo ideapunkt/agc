@@ -95,15 +95,19 @@ async function ffmpeg(args: string[], opts?: { cwd?: string; timeout?: number })
 export async function probeDuration(path: string) {
   const ffprobe = process.env.FFPROBE_PATH || 'ffprobe'
   try {
-    const { stdout } = await exec(ffprobe, [
-      '-v',
-      'error',
-      '-show_entries',
-      'format=duration',
-      '-of',
-      'default=noprint_wrappers=1:nokey=1',
-      path,
-    ])
+    const { stdout } = await exec(
+      ffprobe,
+      [
+        '-v',
+        'error',
+        '-show_entries',
+        'format=duration',
+        '-of',
+        'default=noprint_wrappers=1:nokey=1',
+        path,
+      ],
+      { timeout: 15_000 },
+    )
     const n = Number(stdout.trim())
     return Number.isFinite(n) && n > 0.05 ? n : 0
   } catch {

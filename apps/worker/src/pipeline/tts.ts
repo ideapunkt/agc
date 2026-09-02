@@ -65,15 +65,19 @@ export async function synthesizeScene(opts: {
 
 async function probeDuration(path: string): Promise<number> {
   const ffprobe = process.env.FFPROBE_PATH || 'ffprobe'
-  const { stdout } = await exec(ffprobe, [
-    '-v',
-    'error',
-    '-show_entries',
-    'format=duration',
-    '-of',
-    'default=noprint_wrappers=1:nokey=1',
-    path,
-  ])
+  const { stdout } = await exec(
+    ffprobe,
+    [
+      '-v',
+      'error',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'default=noprint_wrappers=1:nokey=1',
+      path,
+    ],
+    { timeout: 15_000 },
+  )
   const n = Number(stdout.trim())
   if (!Number.isFinite(n) || n <= 0) throw new Error(`ffprobe no midió ${path}`)
   return n

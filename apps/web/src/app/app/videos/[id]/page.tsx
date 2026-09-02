@@ -31,6 +31,7 @@ import { ReopenProduction } from '@/components/ReopenProduction'
 import { VideoProgressPoller } from '@/components/VideoProgressPoller'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
 import { ProjectControls } from '@/components/ProjectControls'
+import { loadProductionQueue } from '@/server/queue'
 
 export default async function VideoDetailPage({
   params,
@@ -66,6 +67,9 @@ export default async function VideoDetailPage({
   const gate = String(video.review_gate || '')
   const reviewing = video.status === 'awaiting_review' && Boolean(video.draft)
   const processing = !['ready', 'failed', 'awaiting_review'].includes(String(video.status))
+  const queue = processing
+    ? await loadProductionQueue(pb, account.accountId, id)
+    : { pendingAhead: 0, blocking: null }
   const voice = findVoice(String(video.voice_id || ''))
   const postSpec = (video.post_spec || {}) as { format?: SocialFormat }
   const size = postSpec.format ? SOCIAL_SIZES[postSpec.format] : undefined
@@ -182,6 +186,7 @@ export default async function VideoDetailPage({
             status={String(video.status)}
             videoModel={String(video.video_model || '')}
             initialProgress={(video.progress || null) as ProductionProgress | null}
+            initialQueue={queue}
           />
         </>
       ) : null}

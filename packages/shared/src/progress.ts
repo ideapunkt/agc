@@ -10,6 +10,17 @@ export type ProductionProgress = {
   lines: ProgressLine[]
 }
 
+/** Cola del worker (un solo slot). El cliente lo usa para no fingir que escribe el guión. */
+export type ProductionQueue = {
+  pendingAhead: number
+  blocking: null | {
+    videoId: string
+    sameAccount: boolean
+    claimedAt: string
+    phase: string
+  }
+}
+
 const MAX_LINES = 48
 
 export function emptyProgress(): ProductionProgress {

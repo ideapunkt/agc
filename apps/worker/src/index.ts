@@ -1,30 +1,35 @@
 import http from 'node:http'
 import { appendProgress, authAsSuperuser, createServiceClient } from '@agc/shared'
-import { claimNextJob, releaseStaleClaims } from './queue.js'
+import { claimNextJob, releaseOrphanClaims, releaseStaleClaims } from './queue.js'
 import { produceVideo } from './pipeline/produce.js'
 import { produceAiVideo } from './pipeline/produce-ai.js'
 import { produceRealEstate } from './pipeline/produce-real-estate.js'
 import { produceSocialPost } from './pipeline/produce-social.js'
 import {
+  abortRunIfStale,
   abortRunIfStopped,
+  activeJobIds,
   endJobRun,
-  isAbortError,
+  isJobStoppedError,
   jobStillCurrent,
+  runWithJob,
   startJobRun,
   type JobRow,
   type ProduceResult,
 } from './pipeline/common.js'
 
 const PORT = Number(process.env.PORT || 3001)
-const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY || 1)
+const CONCURRENCY = Math.max(1, Number(process.env.WORKER_CONCURRENCY || 2))
 const WORKER_ID = `worker-${process.pid}`
 
 const pb = createServiceClient()
 await authAsSuperuser(pb)
 
 let busy = 0
+let claiming = false
 let stopping = false
 let schemaWarned = false
+let staleSince = 0
 
 function producerFor(type: string): ((job: JobRow) => Promise<ProduceResult>) | null {
   switch (type) {
@@ -70,33 +75,52 @@ async function tick() {
 
   if (busy > 0) {
     await abortRunIfStopped(pb)
+    const stale = await abortRunIfStale(pb)
+    if (stale) {
+      if (!staleSince) staleSince = Date.now()
+      else if (Date.now() - staleSince > 30_000) {
+        console.error('watchdog · produce no abortó; el proceso sale para liberar el slot')
+        process.exit(1)
+      }
+    } else {
+      staleSince = 0
+    }
   }
-  if (stopping || busy >= CONCURRENCY) return
+  if (stopping || busy >= CONCURRENCY || claiming) return
 
+  claiming = true
   let job
   try {
     job = await claimNextJob(pb, WORKER_ID)
   } catch (err) {
+    claiming = false
     if (isMissingSchema(err)) return
     throw err
   }
-  if (!job) return
+  if (!job) {
+    claiming = false
+    return
+  }
   busy += 1
+  claiming = false
   const type = String(job.type || 'produce_stock_video')
   const videoId = String(job.video || '')
   const runToken = runTokenOf(job)
-  startJobRun(job.id, videoId, runToken)
+  const guard = startJobRun(job.id, videoId, runToken)
   console.log(`job ${job.id} · ${type} · video=${videoId}`)
   try {
-    const produce = producerFor(type)
-    if (!produce) throw new Error(`Tipo de job desconocido: ${type}`)
-    const result = await produce(job)
-    if ('abandoned' in result && result.abandoned) return
-    if ('paused' in result && result.paused) return
-    if (!(await jobStillCurrent(pb, job.id, runToken))) return
-    await pb.collection('jobs').update(job.id, { status: 'done', error: '' })
+    await runWithJob(guard, async () => {
+      await markJobClaimed(videoId, type)
+      const produce = producerFor(type)
+      if (!produce) throw new Error(`Tipo de job desconocido: ${type}`)
+      const result = await produce(job)
+      if ('abandoned' in result && result.abandoned) return
+      if ('paused' in result && result.paused) return
+      if (!(await jobStillCurrent(pb, job.id, runToken))) return
+      await pb.collection('jobs').update(job.id, { status: 'done', error: '' })
+    })
   } catch (err) {
-    if (isAbortError(err) || String((err as Error)?.message || '').includes('Producción detenida')) {
+    if (isJobStoppedError(err)) {
       console.log(`job ${job.id} detenido`)
       return
     }
@@ -138,13 +162,28 @@ async function tick() {
   }
 }
 
+try {
+  await releaseOrphanClaims(pb, WORKER_ID)
+} catch (err) {
+  console.warn('boot reencola omitido:', err instanceof Error ? err.message : err)
+}
+
 setInterval(() => {
   tick().catch((err) => console.error(err))
 }, 2000)
 
 const server = http.createServer((_req, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' })
-  res.end(JSON.stringify({ ok: true, service: 'worker', busy, stopping }))
+  res.end(
+    JSON.stringify({
+      ok: true,
+      service: 'worker',
+      busy,
+      concurrency: CONCURRENCY,
+      stopping,
+      jobs: activeJobIds(),
+    }),
+  )
 })
 
 server.listen(PORT, '0.0.0.0', () => {
@@ -155,6 +194,33 @@ process.on('SIGTERM', () => {
   stopping = true
   setTimeout(() => process.exit(0), 20_000).unref()
 })
+
+function firstPhase(type: string) {
+  if (type === 'produce_real_estate') return 'photos'
+  if (type === 'produce_social_post') return 'layout'
+  return 'script'
+}
+
+async function markJobClaimed(videoId: string, type: string) {
+  if (!videoId) return
+  try {
+    const video = await pb.collection('videos').getOne(videoId)
+    const queued = String(video.status || '') === 'queued'
+    const phase = firstPhase(type)
+    await pb.collection('videos').update(videoId, {
+      ...(queued ? { status: phase, stage: phase, error: '' } : {}),
+      progress: appendProgress(video.progress, {
+        phase: queued ? phase : undefined,
+        percent: queued ? 4 : undefined,
+        etaSec: queued ? 40 : undefined,
+        message: queued ? 'Worker tomó el job' : String((video.progress as { message?: string } | null)?.message || 'Worker tomó el job'),
+        line: `claimed ${WORKER_ID} · ${type}`,
+      }),
+    })
+  } catch (err) {
+    console.warn('claim progress omitido:', err instanceof Error ? err.message : err)
+  }
+}
 
 function formatJobError(err: unknown) {
   if (!err || typeof err !== 'object') return String(err)

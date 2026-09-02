@@ -1,5 +1,5 @@
 import { canvasSize, snapClipSec } from '@agc/shared'
-import { isAbortError, jobFetchSignal, jobRunSignal } from './common.js'
+import { jobFetchSignal, jobRunSignal, rethrowFetchAbort } from './common.js'
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 
@@ -30,18 +30,17 @@ function headers() {
   }
 }
 
-async function callOpenRouter(body: Record<string, unknown>) {
+async function callOpenRouter(body: Record<string, unknown>, timeoutMs = 180_000) {
   let res: Response
   try {
     res = await fetch(ENDPOINT, {
       method: 'POST',
       headers: headers(),
       body: JSON.stringify(body),
-      signal: jobFetchSignal(180_000),
+      signal: jobFetchSignal(timeoutMs),
     })
   } catch (err) {
-    if (isAbortError(err)) throw new Error('Producción detenida')
-    throw err
+    rethrowFetchAbort(err, `OpenRouter tardó más de ${Math.round(timeoutMs / 1000)}s`)
   }
   if (!res.ok) {
     throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 400)}`)
@@ -83,16 +82,20 @@ export async function chatJson<T>(opts: {
   system?: string
   model?: string
   temperature?: number
+  timeoutMs?: number
 }): Promise<T> {
-  const body = await callOpenRouter({
-    model: opts.model || process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
-    temperature: opts.temperature ?? 0.35,
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: opts.system || 'Devuelves únicamente JSON válido.' },
-      { role: 'user', content: opts.prompt },
-    ] satisfies ChatMessage[],
-  })
+  const body = await callOpenRouter(
+    {
+      model: opts.model || process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
+      temperature: opts.temperature ?? 0.35,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: opts.system || 'Devuelves únicamente JSON válido.' },
+        { role: 'user', content: opts.prompt },
+      ] satisfies ChatMessage[],
+    },
+    opts.timeoutMs ?? 60_000,
+  )
   const text = textFromChoice(body)
   if (!text) throw new Error('OpenRouter no devolvió contenido')
   return parseJson<T>(text)
@@ -105,6 +108,7 @@ export async function visionJson<T>(opts: {
   system?: string
   model?: string
   temperature?: number
+  timeoutMs?: number
 }): Promise<T> {
   const content: Extract<ChatMessage['content'], unknown[]> = [
     { type: 'text', text: opts.prompt },
@@ -114,15 +118,18 @@ export async function visionJson<T>(opts: {
     content.push({ type: 'image_url', image_url: { url: image.dataUrl } })
   })
 
-  const body = await callOpenRouter({
-    model: opts.model || process.env.OPENROUTER_VISION_MODEL || process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
-    temperature: opts.temperature ?? 0.2,
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: opts.system || 'Devuelves únicamente JSON válido.' },
-      { role: 'user', content },
-    ] satisfies ChatMessage[],
-  })
+  const body = await callOpenRouter(
+    {
+      model: opts.model || process.env.OPENROUTER_VISION_MODEL || process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
+      temperature: opts.temperature ?? 0.2,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: opts.system || 'Devuelves únicamente JSON válido.' },
+        { role: 'user', content },
+      ] satisfies ChatMessage[],
+    },
+    opts.timeoutMs ?? 90_000,
+  )
   const text = textFromChoice(body)
   if (!text) throw new Error('OpenRouter vision no devolvió contenido')
   return parseJson<T>(text)
@@ -167,7 +174,7 @@ export async function generateImage(opts: {
     return { bytes: Buffer.from(match[2]!, 'base64'), contentType: match[1]! }
   }
   try {
-    const res = await fetch(url)
+    const res = await fetch(url, { signal: jobFetchSignal(45_000) })
     if (!res.ok) return null
     return {
       bytes: Buffer.from(await res.arrayBuffer()),
@@ -290,7 +297,7 @@ export async function generateVideo(opts: {
       signal: jobFetchSignal(120_000),
     })
   } catch (err) {
-    if (isAbortError(err)) throw new Error('Producción detenida')
+    if (jobRunSignal()?.aborted) throw new Error('Producción detenida')
     const error = err instanceof Error ? err.message : String(err)
     console.warn('video_gen submit falló:', error)
     return { ok: false, error }
@@ -350,6 +357,7 @@ export async function generateVideo(opts: {
       try {
         const videoRes = await fetch(url, {
           headers: url.includes('openrouter.ai') ? headers() : undefined,
+          signal: jobFetchSignal(120_000),
         })
         if (!videoRes.ok) {
           return { ok: false, error: `Download del clip ${videoRes.status}` }

@@ -54,7 +54,7 @@ export function ProjectControls({
       </h2>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
         {processing
-          ? 'Si el log no avanza, el worker sigue ocupado igual. Detener corta el job, suelta el slot y deja de gastar APIs. Borrar elimina el proyecto.'
+          ? 'Hay un solo worker. Si este proyecto sigue en cola, Detener solo lo saca de la fila: el slot lo suelta el proyecto que está corriendo. En la consola aparece un botón para cortar ese job si es tuyo.'
           : 'Borrar quita el proyecto, los jobs y las fotos subidas. Reabrir una etapa está más abajo.'}
       </p>
       <div className="mt-4 flex flex-wrap gap-3">

@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type PocketBase from 'pocketbase'
 import { canvasSize, createUpload, fetchUploadBytes, getUpload } from '@agc/shared'
-import { downloadFile } from './common.js'
+import { downloadFile, jobFetchSignal } from './common.js'
 import { generateImage } from './openrouter.js'
 
 const exec = promisify(execFile)
@@ -276,7 +276,10 @@ export async function findStockPhoto(
       url.searchParams.set('query', query)
       url.searchParams.set('per_page', '5')
       url.searchParams.set('orientation', orientation === 'vertical' ? 'portrait' : 'landscape')
-      const res = await fetch(url, { headers: { Authorization: pexelsKey } })
+      const res = await fetch(url, {
+        headers: { Authorization: pexelsKey },
+        signal: jobFetchSignal(20_000),
+      })
       if (res.ok) {
         const data = (await res.json()) as {
           photos?: { src?: { large2x?: string; large?: string; original?: string } }[]
@@ -300,7 +303,7 @@ export async function findStockPhoto(
       url.searchParams.set('image_type', 'photo')
       url.searchParams.set('safesearch', 'true')
       url.searchParams.set('orientation', orientation === 'vertical' ? 'vertical' : 'horizontal')
-      const res = await fetch(url)
+      const res = await fetch(url, { signal: jobFetchSignal(20_000) })
       if (res.ok) {
         const data = (await res.json()) as {
           hits?: { largeImageURL?: string; webformatURL?: string }[]

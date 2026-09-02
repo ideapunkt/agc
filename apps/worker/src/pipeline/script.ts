@@ -5,6 +5,7 @@ import {
   type VisualStyle,
 } from '@agc/shared'
 import { chatJson } from './openrouter.js'
+import { isJobStoppedError } from './common.js'
 
 export type ScriptScene = {
   narration: string
@@ -20,6 +21,7 @@ export type ScriptResult = {
   summary: string
   scenes: ScriptScene[]
   cast?: ScriptCastMember[]
+  fallback?: boolean
 }
 
 /**
@@ -84,29 +86,46 @@ Responde SOLO JSON:
 Pedido del cliente:
 ${input.prompt.slice(0, 6000)}`
 
-  const parsed = await chatJson<ScriptResult>({ prompt, temperature: 0.4 })
-  parsed.scenes = (parsed.scenes || []).map((scene) => ({
-    ...scene,
-    visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
-    ...(visuals === 'ai' ? { imagePrompt: (scene.imagePrompt || '').trim() } : {}),
-  }))
-  if (visuals === 'ai') {
-    parsed.cast = (parsed.cast || [])
-      .map((member) => ({
-        name: String(member?.name || '').trim().slice(0, 80),
-        look: String(member?.look || '').trim().slice(0, 400),
-      }))
-      .filter((member) => member.name && member.look)
-      .slice(0, 8)
+  try {
+    const parsed = await chatJson<ScriptResult>({ prompt, temperature: 0.4, timeoutMs: 20_000 })
+    parsed.scenes = (parsed.scenes || []).map((scene) => ({
+      ...scene,
+      visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
+      ...(visuals === 'ai' ? { imagePrompt: (scene.imagePrompt || '').trim() } : {}),
+    }))
+    if (visuals === 'ai') {
+      parsed.cast = (parsed.cast || [])
+        .map((member) => ({
+          name: String(member?.name || '').trim().slice(0, 80),
+          look: String(member?.look || '').trim().slice(0, 400),
+        }))
+        .filter((member) => member.name && member.look)
+        .slice(0, 8)
+    }
+    if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
+    parsed.scenes = parsed.scenes.slice(0, budget.sceneMax)
+    const expanded = fillSceneCount(parsed, budget, input.language, visuals)
+    const words = countWords(expanded.scenes.map((s) => s.narration).join(' '))
+    if (words > budget.maxWords + 20) {
+      expanded.scenes = trimScenes(expanded.scenes, budget.maxWords)
+    }
+    return expanded
+  } catch (err) {
+    if (isJobStoppedError(err)) throw err
+    console.warn('guión LLM falló · fallback local:', err instanceof Error ? err.message : err)
+    return {
+      ...fallbackScript({
+        prompt: input.prompt,
+        language: input.language,
+        visuals,
+        durationSec: input.durationSec,
+        videoModel: input.videoModel,
+        bumper: input.bumper,
+        style: input.style,
+      }),
+      fallback: true,
+    }
   }
-  if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
-  parsed.scenes = parsed.scenes.slice(0, budget.sceneMax)
-  const expanded = await fillSceneCount(parsed, budget, input.language, visuals)
-  const words = countWords(expanded.scenes.map((s) => s.narration).join(' '))
-  if (words > budget.maxWords + 20) {
-    expanded.scenes = trimScenes(expanded.scenes, budget.maxWords)
-  }
-  return expanded
 }
 
 /**
@@ -154,25 +173,42 @@ Responde SOLO JSON:
 Pedido del cliente:
 ${input.prompt.slice(0, 6000)}`
 
-  const parsed = await chatJson<ScriptResult>({ prompt, temperature: 0.4 })
-  parsed.scenes = (parsed.scenes || []).map((scene) => ({
-    ...scene,
-    narration: '',
-    visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
-    imagePrompt: (scene.imagePrompt || '').trim(),
-  }))
-  parsed.cast = (parsed.cast || [])
-    .map((member) => ({
-      name: String(member?.name || '').trim().slice(0, 80),
-      look: String(member?.look || '').trim().slice(0, 400),
+  try {
+    const parsed = await chatJson<ScriptResult>({ prompt, temperature: 0.4, timeoutMs: 20_000 })
+    parsed.scenes = (parsed.scenes || []).map((scene) => ({
+      ...scene,
+      narration: '',
+      visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
+      imagePrompt: (scene.imagePrompt || '').trim(),
     }))
-    .filter((member) => member.name && member.look)
-    .slice(0, 8)
-  if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
-  parsed.scenes = parsed.scenes.slice(0, budget.sceneMax)
-  const filled = await fillSceneCount(parsed, budget, input.language, 'ai')
-  filled.scenes = filled.scenes.map((scene) => ({ ...scene, narration: '' }))
-  return filled
+    parsed.cast = (parsed.cast || [])
+      .map((member) => ({
+        name: String(member?.name || '').trim().slice(0, 80),
+        look: String(member?.look || '').trim().slice(0, 400),
+      }))
+      .filter((member) => member.name && member.look)
+      .slice(0, 8)
+    if (!parsed.scenes.length) throw new Error('El modelo no devolvió escenas')
+    parsed.scenes = parsed.scenes.slice(0, budget.sceneMax)
+    const filled = fillSceneCount(parsed, budget, input.language, 'ai')
+    filled.scenes = filled.scenes.map((scene) => ({ ...scene, narration: '' }))
+    return filled
+  } catch (err) {
+    if (isJobStoppedError(err)) throw err
+    console.warn('plan visual LLM falló · fallback local:', err instanceof Error ? err.message : err)
+    const fallback = fallbackScript({
+      prompt: input.prompt,
+      language: input.language,
+      visuals: 'ai',
+      durationSec: input.durationSec,
+      videoModel: input.videoModel,
+      bumper: input.bumper,
+      style: input.style,
+    })
+    fallback.scenes = fallback.scenes.map((scene) => ({ ...scene, narration: '' }))
+    fallback.fallback = true
+    return fallback
+  }
 }
 
 /** Locución por escena, cabiendo en los segundos reales de cada toma. */
@@ -218,7 +254,11 @@ ${lines}
 
 Responde SOLO JSON: { "narrations": string[] }`
 
-  const parsed = await chatJson<{ narrations?: string[] }>({ prompt, temperature: 0.35 })
+  const parsed = await chatJson<{ narrations?: string[] }>({
+    prompt,
+    temperature: 0.35,
+    timeoutMs: 45_000,
+  })
   const rows = (parsed.narrations || []).map((row) => String(row || '').trim())
   return input.scenes.map((scene, i) => {
     const text = rows[i] || ''
@@ -228,39 +268,98 @@ Responde SOLO JSON: { "narrations": string[] }`
   })
 }
 
-async function fillSceneCount(
+function fillSceneCount(
   parsed: ScriptResult,
   budget: ReturnType<typeof narrationBudget>,
   language: string,
   visuals: 'stock' | 'ai',
-): Promise<ScriptResult> {
+): ScriptResult {
   if (parsed.scenes.length >= budget.sceneCount) {
     parsed.scenes = parsed.scenes.slice(0, budget.sceneCount)
     return parsed
   }
-  const prompt = `Este guión tiene ${parsed.scenes.length} escenas y hacen falta EXACTAMENTE ${budget.sceneCount}.
-Cada locución: ${budget.wordsPerScene} palabras máximo, para un clip de ${budget.clipSec}s.
-
-Completá escenas nuevas (no alargues las existentes). Conservá title, summary, visualQuery, onScreenTitle${visuals === 'ai' ? ', imagePrompt y cast' : ''}. Idioma: ${language}.
-
-Guión actual:
-${JSON.stringify(parsed)}
-
-Responde SOLO JSON con la misma forma y ${budget.sceneCount} escenas.`
-  try {
-    const retry = await chatJson<ScriptResult>({ prompt, temperature: 0.35 })
-    if ((retry.scenes || []).length >= budget.sceneCount) {
-      retry.scenes = retry.scenes.slice(0, budget.sceneCount).map((scene) => ({
-        ...scene,
-        visualQuery: sanitizeVisualQuery(scene.visualQuery || ''),
-        ...(visuals === 'ai' ? { imagePrompt: (scene.imagePrompt || '').trim() } : {}),
-      }))
-      return retry
-    }
-  } catch {
-    /* se queda con las que hay */
-  }
+  const pad = fallbackScript({
+    prompt: parsed.summary || parsed.title || 'video',
+    language,
+    visuals,
+    durationSec: budget.durationSec,
+  })
+  parsed.scenes = [...parsed.scenes, ...pad.scenes].slice(0, budget.sceneCount)
   return parsed
+}
+
+function fallbackScript(input: {
+  prompt: string
+  language: string
+  visuals?: 'stock' | 'ai'
+  durationSec?: number
+  videoModel?: string | null
+  bumper?: string | null
+  style?: VisualStyle | string
+}): ScriptResult {
+  const budget = narrationBudget(input.durationSec, input.videoModel, input.bumper)
+  const visuals = input.visuals || 'stock'
+  const topic = input.prompt.replace(/\s+/g, ' ').trim()
+  const title = topic.split(/\s+/).slice(0, 8).join(' ') || 'Video'
+  const beats = fallbackBeats(budget.sceneCount, input.language)
+  const summary =
+    input.language.toLowerCase().startsWith('en')
+      ? `A short video about ${topic.slice(0, 220)}. Review the script before render.`
+      : `Video breve sobre ${topic.slice(0, 220)}. Revisá el guión antes del render.`
+  const style = visuals === 'ai' ? findVisualStyle(typeof input.style === 'string' ? input.style : input.style?.key) : null
+  return {
+    title,
+    summary,
+    scenes: beats.map((beat, i) => {
+      const visualQuery = fallbackVisualQuery(topic, i)
+      const narration = fallbackNarration(topic, beat, budget.wordsPerScene, input.language)
+      return {
+        narration,
+        visualQuery,
+        onScreenTitle: beat,
+        ...(visuals === 'ai'
+          ? {
+              imagePrompt: `${visualQuery}. ${beat}. Clear subject, natural light, no text.`,
+            }
+          : {}),
+      }
+    }),
+    ...(visuals === 'ai' && style
+      ? { cast: [{ name: 'Lead', look: `A recurring figure already in ${style.label}.` }] }
+      : {}),
+  }
+}
+
+const STOCK_QUERIES = [
+  'people walking city street',
+  'hands closeup everyday objects',
+  'friends talking cafe table',
+  'office laptop working desk',
+  'night traffic city lights',
+  'sunrise landscape wide shot',
+  'phone screen notification hands',
+  'crowd crossing busy sidewalk',
+]
+
+function fallbackVisualQuery(prompt: string, index: number) {
+  const fromPrompt = sanitizeVisualQuery(prompt.split(/\s+/).slice(0, 6).join(' '))
+  if (index === 0 && fromPrompt && fromPrompt !== 'people working city street') return fromPrompt
+  return STOCK_QUERIES[index % STOCK_QUERIES.length]!
+}
+
+function fallbackBeats(count: number, language: string) {
+  const es = ['Gancho', 'Contexto', 'Desarrollo', 'Detalle', 'Cierre', 'Extra', 'Coda', 'Final']
+  const en = ['Hook', 'Context', 'Build', 'Detail', 'Close', 'Extra', 'Coda', 'End']
+  const pool = language.toLowerCase().startsWith('en') ? en : es
+  return Array.from({ length: count }, (_, i) => pool[i % pool.length]!)
+}
+
+function fallbackNarration(topic: string, beat: string, words: number, language: string) {
+  const en = language.toLowerCase().startsWith('en')
+  const raw = en
+    ? `${beat}. ${topic}. This scene adds a new beat and stays short for voice.`
+    : `${beat}. ${topic}. Esta escena aporta algo nuevo y cabe en la locución.`
+  return raw.split(/\s+/).slice(0, Math.max(8, words)).join(' ')
 }
 
 /** 3–5 frases de movimiento por escena: personajes, objetos y entorno. */
@@ -303,7 +402,11 @@ Locución (si hay): ${scene.narration || 'todavía no hay locución; animá lo v
 Responde SOLO JSON: { "actions": string[] }`
 
   try {
-    const parsed = await chatJson<{ actions?: string[] }>({ prompt, temperature: 0.45 })
+    const parsed = await chatJson<{ actions?: string[] }>({
+      prompt,
+      temperature: 0.45,
+      timeoutMs: 45_000,
+    })
     const actions = (parsed.actions || []).map((row) => String(row || '').trim())
     return input.scenes.map((scene, i) => {
       if (scene.motionMode === 'ken_burns') return ''

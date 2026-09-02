@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { findStockCandidate, type StockCandidate } from '@agc/shared'
+import { jobFetchSignal } from './common.js'
 
 export type StockClip = StockCandidate & { path: string }
 
@@ -31,7 +32,7 @@ export async function downloadStockClip(
 }
 
 async function downloadFile(url: string, dest: string) {
-  const res = await fetch(url)
+  const res = await fetch(url, { signal: jobFetchSignal(60_000) })
   if (!res.ok || !res.body) throw new Error(`No se pudo descargar ${url}`)
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(dest))
 }

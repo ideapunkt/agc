@@ -20,6 +20,8 @@ import {
   mergeProjectBrand,
   prepareWorkDir,
   resolveBrand,
+  withProgressHeartbeat,
+  jobRunSignal,
   type JobRow,
   type ProduceResult,
 } from './common.js'
@@ -92,13 +94,24 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         message: 'Escribiendo resumen y guión',
         line: `openrouter · guión · ${prompt.slice(0, 72)}`,
       })
-      const script = await writeScript({
-        prompt,
-        language,
-        visuals: 'stock',
-        durationSec,
-        bumper: brand.bumper,
-      })
+      const script = await withProgressHeartbeat(
+        log,
+        {
+          phase: 'script',
+          percent: 10,
+          etaSec: 35,
+          message: 'Esperando el JSON del guión',
+          line: 'openrouter · guión',
+        },
+        () =>
+          writeScript({
+            prompt,
+            language,
+            visuals: 'stock',
+            durationSec,
+            bumper: brand.bumper,
+          }),
+      )
       draft = {
         title: script.title,
         summary: script.summary,
@@ -119,8 +132,10 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         phase: 'script',
         percent: 16,
         etaSec: 8,
-        message: 'Guión listo',
-        line: `guión ${draft.scenes.length} escenas · ${countWords(draft.scenes.map((s) => s.narration).join(' '))} pal · ${durationSec}s · ${draft.summary.slice(0, 80)}`,
+        message: script.fallback ? 'Guión de respaldo listo para revisar' : 'Guión listo',
+        line: script.fallback
+          ? `guión fallback local · ${draft.scenes.length} escenas · OpenRouter no respondió a tiempo`
+          : `guión ${draft.scenes.length} escenas · ${countWords(draft.scenes.map((s) => s.narration).join(' '))} pal · ${durationSec}s · ${draft.summary.slice(0, 80)}`,
       })
       await pb.collection('videos').update(videoId, {
         summary: draft.summary.slice(0, 4000),
@@ -128,7 +143,9 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         draft,
         progress: logger.snapshot(),
       })
-      await ledger(pb, video.user, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
+      if (!script.fallback) {
+        await ledger(pb, video.user, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL })
+      }
 
       if (mode === 'guided') {
         await pauseReview(pb, job.id, videoId, 'script')
@@ -158,6 +175,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
           const found = await findStockCandidates(scene.visualQuery, orientation, {
             limit: STOCK_CHOICES,
             excludeIds: usedIds,
+            signal: jobRunSignal(),
           })
           if (!found.length) throw new Error(`Sin stock para "${scene.visualQuery}"`)
           const picked = found[0]!
@@ -177,6 +195,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
           const extras = await findStockCandidates(scene.visualQuery, orientation, {
             limit: STOCK_CHOICES - 1,
             excludeIds: [...usedIds, stock.id],
+            signal: jobRunSignal(),
           })
           stockOptions = [stock, ...extras]
         }

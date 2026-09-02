@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import type { ProductionProgress } from '@agc/shared'
+import type { ProductionProgress, ProductionQueue } from '@agc/shared'
 import { videoModelShortLabel } from '@agc/shared/client'
 import { RestartClipsButton } from '@/components/RestartClipsButton'
 
@@ -16,6 +16,7 @@ type Payload = {
   progress: ProductionProgress
   stills?: StillSlot[]
   video_model?: string
+  queue?: ProductionQueue
 }
 
 const ACTIVE = new Set([
@@ -37,11 +38,13 @@ export function ProductionConsole({
   status,
   videoModel,
   initialProgress,
+  initialQueue,
 }: {
   videoId: string
   status: string
   videoModel?: string
   initialProgress?: ProductionProgress | null
+  initialQueue?: ProductionQueue | null
 }) {
   const router = useRouter()
   const [payload, setPayload] = useState<Payload>({
@@ -58,6 +61,7 @@ export function ProductionConsole({
       message: 'Procesando',
       lines: [],
     },
+    queue: initialQueue || { pendingAhead: 0, blocking: null },
   })
   const [now, setNow] = useState<number | null>(null)
   const [pulse, setPulse] = useState(0)
@@ -129,15 +133,42 @@ export function ProductionConsole({
   const stuckRemotion = phase === 'render' && remotionHang && staleSec >= 45
   const stills = payload.stills || []
   const showBoard = stills.length > 0 || phase === 'images' || phase === 'ai_clips'
+  const queue = payload.queue
+  const waitingSlot = phase === 'queued' || payload.status === 'queued'
+  const blocking = queue?.blocking
+  const canStopBlocker = Boolean(blocking?.sameAccount && blocking.videoId)
 
   return (
     <section className="mt-8 overflow-hidden border border-line bg-[#0a0a0a]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
-            {phase} · en curso
+            {waitingSlot ? 'en cola · esperando worker' : `${phase} · en curso`}
           </p>
           <p className="mt-1 text-sm">{payload.progress.message}</p>
+          {waitingSlot ? (
+            <div className="mt-3 space-y-3">
+              <p className="max-w-xl text-sm text-muted">
+                {blocking
+                  ? `El worker está ocupado en ${blocking.phase || 'otro proyecto'}${
+                      queue?.pendingAhead ? ` · ${queue.pendingAhead} delante en cola` : ''
+                    }. Este job todavía no empezó el guión.`
+                  : queue && queue.pendingAhead > 0
+                    ? `${queue.pendingAhead} proyecto${queue.pendingAhead === 1 ? '' : 's'} delante en la cola.`
+                    : 'Esperando a que el worker tome este job.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <StopJobButton videoId={videoId} label="Sacar de la cola" />
+                {canStopBlocker ? (
+                  <StopJobButton
+                    videoId={blocking!.videoId}
+                    label="Cortar el que ocupa el worker"
+                    danger
+                  />
+                ) : null}
+              </div>
+            </div>
+          ) : null}
           {stuckRemotion ? (
             <div className="mt-3 space-y-2">
               <p className="max-w-xl text-sm text-primary">
@@ -183,16 +214,22 @@ export function ProductionConsole({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2">
         <p className="font-mono text-[11px] text-muted">
-          {phase === 'images'
-            ? 'Cada still tarda 15–25 s. Las cajas se llenan al llegar. No recargues.'
-            : phase === 'ai_clips'
-              ? `${modelLabel} anima cada still (1–2 min por escena). Los personajes deben moverse, no solo la cámara.`
-              : 'Voz + montaje ffmpeg suele tardar 2–6 min. El log avanza por escena; no recargues.'}
+          {waitingSlot
+            ? 'Hay un solo worker. Detener saca ESTE proyecto de la cola; no corta el que está corriendo salvo que sea tuyo y uses el botón de al lado.'
+            : phase === 'images'
+              ? 'Cada still tarda 15–25 s. Las cajas se llenan al llegar. No recargues.'
+              : phase === 'ai_clips'
+                ? `${modelLabel} anima cada still (1–2 min por escena). Los personajes deben moverse, no solo la cámara.`
+                : phase === 'script'
+                  ? 'El guión suele tardar 10–20 s. Si el log no suma segundos, el modelo no responde.'
+                  : 'Voz + montaje ffmpeg suele tardar 2–6 min. El log avanza por escena; no recargues.'}
         </p>
-        {phase === 'ai_clips' ? <RestartClipsButton videoId={videoId} compact /> : null}
-        {stuckRemotion || (phase === 'render' && staleSec >= 90) ? (
-          <RestartVoiceRenderButton videoId={videoId} />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {phase === 'ai_clips' ? <RestartClipsButton videoId={videoId} compact /> : null}
+          {stuckRemotion || (phase === 'render' && staleSec >= 90) ? (
+            <RestartVoiceRenderButton videoId={videoId} />
+          ) : null}
+        </div>
       </div>
     </section>
   )
@@ -319,7 +356,50 @@ function heartbeat(
   if (phase === 'ai_clips') return `${videoModelLabel || 'video ia'} anima la still…`
   if (phase === 'script') return 'openrouter json…'
   if (phase === 'fetch') return 'readability + jina…'
-  return 'worker tick'
+  if (phase === 'queued') {
+    if (staleSec >= 20) return `en cola · ${staleSec}s · el worker no tomó este job`
+    return 'en cola · esperando slot del worker'
+  }
+  return 'esperando worker…'
+}
+
+function StopJobButton({
+  videoId,
+  label,
+  danger = false,
+}: {
+  videoId: string
+  label: string
+  danger?: boolean
+}) {
+  return (
+    <form
+      action={`/api/videos/${videoId}/stop`}
+      method="post"
+      onSubmit={(event) => {
+        if (
+          !window.confirm(
+            danger
+              ? '¿Cortar el proyecto que ocupa el worker?\n\nEse job suelta el slot. Este y los demás de la cola pueden arrancar.'
+              : '¿Sacar este proyecto de la cola?\n\nNo corta el job que está corriendo. Este queda como fallido.',
+          )
+        ) {
+          event.preventDefault()
+        }
+      }}
+    >
+      <button
+        type="submit"
+        className={
+          danger
+            ? 'bg-primary px-4 py-2 text-sm font-semibold text-white'
+            : 'border border-line px-3 py-1.5 font-mono text-[11px] hover:border-muted'
+        }
+      >
+        {label}
+      </button>
+    </form>
+  )
 }
 
 function RestartVoiceRenderButton({ videoId }: { videoId: string }) {

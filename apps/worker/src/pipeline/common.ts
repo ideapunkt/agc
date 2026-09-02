@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createWriteStream } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
@@ -163,6 +164,7 @@ export async function downloadProtectedFile(
   const url = pb.files.getURL(record, filename, { token })
   const res = await fetch(url, {
     headers: { Origin: origin, Referer: `${origin}/_/` },
+    signal: jobFetchSignal(45_000),
   })
   if (!res.ok) throw new Error(`No se pudo descargar ${filename} (${res.status})`)
   const ext = extname(filename) || '.png'
@@ -172,7 +174,7 @@ export async function downloadProtectedFile(
 }
 
 export async function downloadFile(url: string, dest: string) {
-  const res = await fetch(url)
+  const res = await fetch(url, { signal: jobFetchSignal(60_000) })
   if (!res.ok || !res.body) throw new Error(`No se pudo descargar ${url.slice(0, 120)}`)
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(dest))
   return dest
@@ -329,35 +331,48 @@ type RunGuard = {
   abort: AbortController
 }
 
-let currentRun: RunGuard | null = null
+const jobStore = new AsyncLocalStorage<RunGuard>()
+const runs = new Map<string, RunGuard>()
+
+function activeRun() {
+  return jobStore.getStore() || null
+}
 
 export function startJobRun(jobId: string, videoId: string, runToken: string) {
-  currentRun?.abort.abort()
-  currentRun = {
+  const guard: RunGuard = {
     jobId,
     videoId,
     runToken,
     abort: new AbortController(),
   }
-  return currentRun
+  runs.set(jobId, guard)
+  return guard
+}
+
+export function runWithJob<T>(guard: RunGuard, fn: () => Promise<T>) {
+  return jobStore.run(guard, fn)
 }
 
 export function endJobRun(jobId: string) {
-  if (currentRun?.jobId === jobId) currentRun = null
+  runs.delete(jobId)
 }
 
 export function abortJobRun() {
-  currentRun?.abort.abort()
+  activeRun()?.abort.abort()
+}
+
+export function activeJobIds() {
+  return [...runs.keys()]
 }
 
 export function jobRunSignal() {
-  return currentRun?.abort.signal
+  return activeRun()?.abort.signal
 }
 
 /** Señal para fetch: corta si el humano detuvo el job o si se cumple el timeout. */
 export function jobFetchSignal(timeoutMs = 180_000): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs)
-  const job = currentRun?.abort.signal
+  const job = activeRun()?.abort.signal
   return job ? AbortSignal.any([job, timeout]) : timeout
 }
 
@@ -366,6 +381,21 @@ export function isAbortError(err: unknown) {
   const name = (err as { name?: string }).name || ''
   const message = String((err as { message?: string }).message || '')
   return name === 'AbortError' || message.toLowerCase().includes('aborted')
+}
+
+/** Timeout de red ≠ stop del humano: solo el abort del job corta de verdad. */
+export function rethrowFetchAbort(err: unknown, timeoutLabel: string): never {
+  if (activeRun()?.abort.signal.aborted) throw new Error('Producción detenida')
+  if (isAbortError(err)) throw new Error(timeoutLabel)
+  throw err
+}
+
+export function isJobStoppedError(err: unknown) {
+  const message = String((err as { message?: string } | null)?.message || '')
+  return (
+    message.includes('Producción detenida') ||
+    (isAbortError(err) && Boolean(activeRun()?.abort.signal.aborted))
+  )
 }
 
 export async function jobStillCurrent(
@@ -388,15 +418,117 @@ export async function jobStillCurrent(
 }
 
 async function runStillCurrent(pb: PocketBase) {
-  if (!currentRun) return true
-  return jobStillCurrent(pb, currentRun.jobId, currentRun.runToken)
+  const run = activeRun()
+  if (!run) return true
+  return jobStillCurrent(pb, run.jobId, run.runToken)
 }
 
 export async function abortRunIfStopped(pb: PocketBase) {
-  if (!currentRun) return false
-  const live = await jobStillCurrent(pb, currentRun.jobId, currentRun.runToken)
-  if (live) return false
-  currentRun.abort.abort()
+  let aborted = false
+  for (const run of runs.values()) {
+    const live = await jobStillCurrent(pb, run.jobId, run.runToken)
+    if (live) continue
+    run.abort.abort()
+    aborted = true
+  }
+  return aborted
+}
+
+const PHASE_STALE_MS: Record<string, number> = {
+  queued: 45_000,
+  script: 45_000,
+  fetch: 60_000,
+  assets: 4 * 60_000,
+  photos: 3 * 60_000,
+  copy: 3 * 60_000,
+  layout: 3 * 60_000,
+  images: 10 * 60_000,
+  ai_clips: 18 * 60_000,
+  tts: 10 * 60_000,
+  render: 15 * 60_000,
+}
+
+/** Si un job no escribe progreso, corta el fetch, invalida el token y suelta el slot. */
+export async function abortRunIfStale(pb: PocketBase) {
+  if (runs.size === 0) return false
+  let staleCount = 0
+  for (const run of [...runs.values()]) {
+    if (await abortOneIfStale(pb, run)) staleCount += 1
+  }
+  return staleCount > 0 && staleCount === runs.size
+}
+
+async function abortOneIfStale(pb: PocketBase, run: RunGuard) {
+  let video: { progress?: unknown; status?: unknown; updated?: string }
+  try {
+    video = await pb.collection('videos').getOne(run.videoId)
+  } catch {
+    return false
+  }
+  const progress = (video.progress || null) as ProductionProgress | null
+  const phase = String(progress?.phase || video.status || 'queued')
+  const updated = Date.parse(progress?.updatedAt || video.updated || '')
+  const limit = PHASE_STALE_MS[phase] ?? 10 * 60_000
+  if (!Number.isFinite(updated) || Date.now() - updated < limit) return false
+
+  const staleSec = Math.round((Date.now() - updated) / 1000)
+  console.warn(`watchdog · job ${run.jobId} · ${phase} sin log ${staleSec}s`)
+  run.abort.abort()
+
+  try {
+    const job = await pb.collection('jobs').getOne(run.jobId)
+    const attempts = Number(job.attempts || 0)
+    const payload = {
+      ...((job.payload as Record<string, unknown>) || {}),
+      run_token: crypto.randomUUID(),
+    }
+    const failed = attempts >= 2
+    await pb.collection('jobs').update(run.jobId, {
+      status: failed ? 'failed' : 'pending',
+      payload,
+      error: `watchdog · ${phase} sin progreso ${staleSec}s`,
+      claimed_by: '',
+      run_after: new Date(Date.now() + 8_000).toISOString(),
+    })
+    await pb.collection('videos').update(run.videoId, {
+      status: failed ? 'failed' : 'queued',
+      stage: failed ? 'failed' : 'queued',
+      error: failed ? `Producción colgada en ${phase}` : '',
+      progress: appendProgress(progress, {
+        phase: failed ? 'failed' : 'queued',
+        percent: failed ? 0 : 4,
+        etaSec: failed ? null : 30,
+        message: failed ? 'El worker se colgó y soltó el slot' : 'Reencolado: el worker no avanzaba',
+        line: `watchdog · ${phase} sin log ${staleSec}s · se suelta el slot`,
+      }),
+    })
+  } catch (err) {
+    console.warn('watchdog update falló:', err instanceof Error ? err.message : err)
+  }
   return true
+}
+
+export async function withProgressHeartbeat<T>(
+  log: Logger['log'],
+  patch: LogPatch,
+  work: () => Promise<T>,
+  everyMs = 8_000,
+): Promise<T> {
+  let ticks = 0
+  const id = setInterval(() => {
+    ticks += 1
+    void log(
+      {
+        ...patch,
+        line: `${patch.line || patch.message} · ${ticks * Math.round(everyMs / 1000)}s`,
+      },
+      { soft: true },
+    )
+  }, everyMs)
+  try {
+    return await work()
+  } finally {
+    clearInterval(id)
+  }
 }
 
