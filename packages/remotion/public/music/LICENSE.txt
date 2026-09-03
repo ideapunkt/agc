@@ -1,20 +1,15 @@
-Pistas de Kevin MacLeod (incompetech.com)
+Pistas de dos bibliotecas gratuitas para video.
+
+Kevin MacLeod (incompetech.com)
 Licencia: Creative Commons Attribution 4.0
 https://creativecommons.org/licenses/by/4.0/
 
-La cortinilla de salida debe mostrar:
-«Música: [título] — Kevin MacLeod (incompetech.com)»
+Pixabay Music
+Licencia: Pixabay Content License
+https://pixabay.com/service/license-summary/
+https://pixabay.com/music/
 
-Catálogo local (archivo ← título, duración aprox.):
-- upbeat.mp3 ← Carefree (3 min 25 s)
-- calm.mp3 ← Dreamy Flashback (2 min 7 s)
-- cinematic.mp3 ← Impact Moderato (1 min 16 s)
-- real_estate.mp3 ← Somewhere Sunny (59 s)
-- corporate.mp3 ← Local Forecast (2 min 45 s)
-- playful.mp3 ← Fluffing a Duck (1 min 7 s)
-- hopeful.mp3 ← Bright Wish (41 s)
-- acoustic.mp3 ← Easy Lemon (2 min 6 s)
-- march.mp3 ← Bumbly March (58 s)
-- mystery.mp3 ← Hidden Agenda (2 min 15 s)
+La cortinilla de salida debe mostrar:
+«Música: [título] — [artista]»
 
 Descargar / regenerar: node scripts/ensure-music.mjs

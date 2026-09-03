@@ -13,7 +13,6 @@ apps/worker/tmp/
 apps/worker/work/
 **/*.mp4
 **/*.mp3
-!packages/remotion/public/music/*.mp3
 .DS_Store
 coverage/
 .vercel

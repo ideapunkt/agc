@@ -42,6 +42,14 @@ export {
   parseVideoLookKey,
 } from './looks'
 export type { VideoLook, VideoLookKey } from './looks'
+export {
+  MUSIC_CATALOG,
+  MUSIC_MOODS,
+  DEFAULT_MUSIC_KEY,
+  findMusic,
+  musicPreviewPath,
+} from './music'
+export type { MusicMood, MusicTrack } from './music'
 export { SOCIAL_LAYOUT_CATALOG, SOCIAL_PALETTE_CATALOG } from './social-layouts'
 export {
   VIDEO_MODEL_CATALOG,

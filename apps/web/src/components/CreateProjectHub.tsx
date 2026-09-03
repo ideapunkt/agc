@@ -15,6 +15,7 @@ import { SocialImagePicker } from '@/components/SocialImagePicker'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
 import { BumperLookEditor } from '@/components/BumperLookEditor'
 import { VideoLookEditor } from '@/components/VideoLookEditor'
+import { MusicPicker } from '@/components/MusicPicker'
 
 export type HubOption = { key: string; label: string; note?: string }
 export type HubLogo = { id: string; key: string; label: string }
@@ -206,24 +207,8 @@ function VoiceField({ catalog }: { catalog: HubCatalog }) {
   )
 }
 
-function MusicField({ catalog, defaultKey }: { catalog: HubCatalog; defaultKey?: string }) {
-  return (
-    <label className="block">
-      <span className={labelClass}>Música de fondo</span>
-      <select
-        name="music"
-        defaultValue={defaultKey || catalog.defaultMusic}
-        className={fieldClass}
-      >
-        {catalog.music.map((track) => (
-          <option key={track.key} value={track.key}>
-            {track.label}
-            {track.note ? ` · ${track.note}` : ''}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
+function MusicField({ catalog, defaultKey }: { catalog?: HubCatalog; defaultKey?: string }) {
+  return <MusicPicker defaultKey={defaultKey || catalog?.defaultMusic} />
 }
 
 function BrandFields({

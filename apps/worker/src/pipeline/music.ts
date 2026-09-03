@@ -31,7 +31,7 @@ function ensureCatalog() {
 async function fileReady(path: string) {
   try {
     const info = await stat(path)
-    return info.size > 1_200_000
+    return info.size > 40_000
   } catch {
     return false
   }
@@ -39,7 +39,7 @@ async function fileReady(path: string) {
 
 /**
  * Copia una cama del catálogo local al publicDir de Remotion.
- * Si falta el MP3 (deploy fresco), espera a que se baje desde Incompetech.
+ * Si falta el MP3 (deploy fresco), espera a que se baje el catálogo.
  */
 export async function downloadMusicTrack(opts: {
   musicId?: string | null
