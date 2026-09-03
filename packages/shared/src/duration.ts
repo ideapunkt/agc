@@ -102,9 +102,14 @@ export function scenePlan(opts: {
   durationSec?: string | number | null
   videoModel?: string | null
   bumper?: string | null
+  /** Si viene, manda sobre el clip nativo del modelo (looks de stock). */
+  clipSec?: number
 }): ScenePlan {
   const durationSec = parseDurationSec(opts.durationSec)
-  const clipSec = nativeClipSec(opts.videoModel)
+  const clipSec =
+    opts.clipSec && opts.clipSec > 0
+      ? Math.min(12, Math.max(4, Math.round(opts.clipSec)))
+      : nativeClipSec(opts.videoModel)
   const contentSec = Math.max(clipSec, durationSec - bumperDurationSec(opts.bumper))
   const sceneCount = Math.min(
     MAX_SCRIPT_SCENES,
@@ -131,8 +136,9 @@ export function narrationBudget(
   sec?: string | number | null,
   videoModel?: string | null,
   bumper?: string | null,
+  clipSec?: number,
 ) {
-  return scenePlan({ durationSec: sec, videoModel, bumper })
+  return scenePlan({ durationSec: sec, videoModel, bumper, clipSec })
 }
 
 /** @deprecated usá nativeClipSec / snapClipSec. Se mantiene para callers viejos. */

@@ -15,6 +15,7 @@ const STABLE_PUBLIC = join(tmpdir(), 'agc-remotion-public')
 
 export type RenderScene = {
   videoSrc?: string
+  videoSrcB?: string
   imageSrc?: string
   audioSrc: string
   durationInFrames: number
@@ -31,6 +32,10 @@ export type RenderProps = {
   contactUrl?: string
   contactPhone?: string
   bumper?: string
+  bumperLook?: { bgColor?: string; logoSizePct?: number; contactSizePct?: number }
+  videoLook?: Record<string, unknown>
+  showCaptions?: boolean
+  captionLook?: { font?: string; sizePct?: number; placement?: string }
   musicSrc?: string
   musicVolume?: number
   musicCredit?: string
@@ -103,6 +108,7 @@ export async function renderAgcVideo(opts: {
       opts.props.scenes.map(async (scene) => ({
         ...scene,
         videoSrc: await chromeSafeMp4(opts.publicDir, scene.videoSrc),
+        videoSrcB: await chromeSafeMp4(opts.publicDir, scene.videoSrcB),
       })),
     ),
   }

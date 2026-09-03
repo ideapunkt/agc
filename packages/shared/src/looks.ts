@@ -1,0 +1,221 @@
+import { z } from 'zod'
+
+export const VIDEO_LOOK_KEYS = ['news', 'social', 'cinematic', 'corporate', 'minimal'] as const
+export type VideoLookKey = (typeof VIDEO_LOOK_KEYS)[number]
+
+export const videoLookKeySchema = z.enum(VIDEO_LOOK_KEYS)
+export const DEFAULT_VIDEO_LOOK_KEY: VideoLookKey = 'news'
+
+export type VideoLookTransition = 'cut' | 'dissolve' | 'dip'
+export type VideoLookKenBurns = 'off' | 'subtle' | 'medium'
+export type VideoLookScrim = 'none' | 'soft' | 'heavy'
+export type VideoLookTitleStyle = 'lower-third' | 'headline' | 'whisper' | 'none'
+
+export type VideoLookGrade = {
+  contrast: number
+  saturate: number
+  brightness: number
+  /** -1 frío … +1 cálido */
+  temperature: number
+}
+
+export type VideoLook = {
+  key: VideoLookKey
+  label: string
+  note: string
+  clipSec: number
+  transition: VideoLookTransition
+  transitionSec: number
+  broll: boolean
+  kenBurns: VideoLookKenBurns
+  ducking: number
+  letterbox: boolean
+  vignette: number
+  scrim: VideoLookScrim
+  grade: VideoLookGrade
+  titleStyle: VideoLookTitleStyle
+  sceneTitles: boolean
+  contactStrip: boolean
+  musicCredit: boolean
+  logoOpacity: number
+  accent: string
+  scriptTitleHint: string
+  scriptLabelHint: string
+  scriptVisualHint: string
+}
+
+export const VIDEO_LOOK_CATALOG: VideoLook[] = [
+  {
+    key: 'news',
+    label: 'News',
+    note: 'Lower third, titular y cortes secos. Ritmo de noticiero.',
+    clipSec: 7,
+    transition: 'cut',
+    transitionSec: 0,
+    broll: true,
+    kenBurns: 'subtle',
+    ducking: 0.38,
+    letterbox: false,
+    vignette: 0.28,
+    scrim: 'soft',
+    grade: { contrast: 1.08, saturate: 0.92, brightness: 0.98, temperature: 0.06 },
+    titleStyle: 'lower-third',
+    sceneTitles: true,
+    contactStrip: false,
+    musicCredit: true,
+    logoOpacity: 0.92,
+    accent: '#c45c26',
+    scriptTitleHint: 'titular noticioso, concreto, máximo 8 palabras',
+    scriptLabelHint: 'etiqueta de sección, máximo 5 palabras, tono informativo',
+    scriptVisualHint: 'acción real, gente y lugares, como cobertura de calle',
+  },
+  {
+    key: 'social',
+    label: 'Social',
+    note: 'Ganchos grandes, zoom corto y cortes rápidos para redes.',
+    clipSec: 5,
+    transition: 'dissolve',
+    transitionSec: 0.28,
+    broll: true,
+    kenBurns: 'medium',
+    ducking: 0.32,
+    letterbox: false,
+    vignette: 0.22,
+    scrim: 'heavy',
+    grade: { contrast: 1.12, saturate: 1.08, brightness: 1.02, temperature: 0.12 },
+    titleStyle: 'headline',
+    sceneTitles: true,
+    contactStrip: false,
+    musicCredit: true,
+    logoOpacity: 0.88,
+    accent: '#f0c14b',
+    scriptTitleHint: 'gancho corto para redes, máximo 6 palabras',
+    scriptLabelHint: 'frase punchy, máximo 4 palabras',
+    scriptVisualHint: 'planos cercanos, manos, caras, movimiento claro',
+  },
+  {
+    key: 'cinematic',
+    label: 'Cinematic',
+    note: 'Letterbox, dissolve lento, grade y tomas más largas.',
+    clipSec: 9,
+    transition: 'dissolve',
+    transitionSec: 0.5,
+    broll: true,
+    kenBurns: 'subtle',
+    ducking: 0.42,
+    letterbox: true,
+    vignette: 0.45,
+    scrim: 'soft',
+    grade: { contrast: 1.1, saturate: 0.82, brightness: 0.94, temperature: -0.14 },
+    titleStyle: 'whisper',
+    sceneTitles: true,
+    contactStrip: false,
+    musicCredit: true,
+    logoOpacity: 0.7,
+    accent: '#d4c4a8',
+    scriptTitleHint: 'título atmosférico, no de aviso, máximo 7 palabras',
+    scriptLabelHint: 'rótulo discreto, máximo 5 palabras',
+    scriptVisualHint: 'paisaje, luz, textura, movimiento de cámara implícito',
+  },
+  {
+    key: 'corporate',
+    label: 'Corporate',
+    note: 'Dip a marca, contacto visible y tipografía limpia.',
+    clipSec: 7,
+    transition: 'dip',
+    transitionSec: 0.4,
+    broll: false,
+    kenBurns: 'off',
+    ducking: 0.36,
+    letterbox: false,
+    vignette: 0.18,
+    scrim: 'soft',
+    grade: { contrast: 1.04, saturate: 0.9, brightness: 1, temperature: 0 },
+    titleStyle: 'lower-third',
+    sceneTitles: true,
+    contactStrip: true,
+    musicCredit: true,
+    logoOpacity: 0.95,
+    accent: '#2a4a6e',
+    scriptTitleHint: 'beneficio o servicio, tono formal, máximo 8 palabras',
+    scriptLabelHint: 'rótulo de sección corporativo, máximo 5 palabras',
+    scriptVisualHint: 'oficinas, equipos, producto, handshake, espacio real',
+  },
+  {
+    key: 'minimal',
+    label: 'Minimal',
+    note: 'Casi sin gráficos: grade suave, ducking y cortes secos.',
+    clipSec: 10,
+    transition: 'cut',
+    transitionSec: 0,
+    broll: false,
+    kenBurns: 'off',
+    ducking: 0.5,
+    letterbox: false,
+    vignette: 0.12,
+    scrim: 'soft',
+    grade: { contrast: 1.04, saturate: 0.96, brightness: 1, temperature: 0 },
+    titleStyle: 'none',
+    sceneTitles: false,
+    contactStrip: false,
+    musicCredit: true,
+    logoOpacity: 0.85,
+    accent: '#8a8478',
+    scriptTitleHint: 'titular neutro, máximo 8 palabras',
+    scriptLabelHint: 'etiqueta corta, máximo 5 palabras',
+    scriptVisualHint: 'planos claros y estables, sin efectos',
+  },
+]
+
+export function parseVideoLookKey(raw?: unknown): VideoLookKey {
+  const parsed = videoLookKeySchema.safeParse(String(raw || '').trim())
+  return parsed.success ? parsed.data : DEFAULT_VIDEO_LOOK_KEY
+}
+
+export function findVideoLook(key?: string | null): VideoLook {
+  const parsed = parseVideoLookKey(key)
+  return VIDEO_LOOK_CATALOG.find((look) => look.key === parsed) || VIDEO_LOOK_CATALOG[0]!
+}
+
+export function resolveVideoLook(
+  video: { draft?: unknown; manifest?: unknown; [key: string]: unknown },
+  payload: { videoLook?: unknown },
+  fallback?: unknown,
+): VideoLook {
+  const draft =
+    video.draft && typeof video.draft === 'object'
+      ? (video.draft as { videoLook?: unknown }).videoLook
+      : undefined
+  const manifest =
+    video.manifest && typeof video.manifest === 'object'
+      ? (video.manifest as { videoLook?: unknown }).videoLook
+      : undefined
+  const raw =
+    typeof payload.videoLook === 'object' && payload.videoLook && 'key' in payload.videoLook
+      ? (payload.videoLook as { key?: unknown }).key
+      : payload.videoLook || draft || manifest || fallback
+  return findVideoLook(typeof raw === 'string' ? raw : undefined)
+}
+
+/** Props visuales que viajan al render Remotion (sin hints de guión). */
+export function remotionLookProps(look: VideoLook) {
+  return {
+    key: look.key,
+    transition: look.transition,
+    transitionSec: look.transitionSec,
+    kenBurns: look.kenBurns,
+    ducking: look.ducking,
+    letterbox: look.letterbox,
+    vignette: look.vignette,
+    scrim: look.scrim,
+    grade: look.grade,
+    titleStyle: look.titleStyle,
+    sceneTitles: look.sceneTitles,
+    contactStrip: look.contactStrip,
+    musicCredit: look.musicCredit,
+    logoOpacity: look.logoOpacity,
+    accent: look.accent,
+  }
+}
+
+export type RemotionLookProps = ReturnType<typeof remotionLookProps>

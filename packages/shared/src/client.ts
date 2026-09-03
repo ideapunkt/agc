@@ -30,10 +30,18 @@ export {
   DEFAULT_BUMPER_LOOK,
   bumperInkColor,
   bumperLogoPx,
+  bumperContactPx,
   bumperLookFromFields,
   parseBumperLook,
 } from './branding'
 export type { BumperLook, BumperMode } from './branding'
+export {
+  VIDEO_LOOK_CATALOG,
+  DEFAULT_VIDEO_LOOK_KEY,
+  findVideoLook,
+  parseVideoLookKey,
+} from './looks'
+export type { VideoLook, VideoLookKey } from './looks'
 export { SOCIAL_LAYOUT_CATALOG, SOCIAL_PALETTE_CATALOG } from './social-layouts'
 export {
   VIDEO_MODEL_CATALOG,

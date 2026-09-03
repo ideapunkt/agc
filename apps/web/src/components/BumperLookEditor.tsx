@@ -5,6 +5,7 @@ import {
   BUMPER_COLOR_PRESETS,
   bumperInkColor,
   bumperLogoPx,
+  bumperContactPx,
   canvasSize,
   parseBumperLook,
   type BumperLook,
@@ -41,14 +42,18 @@ export function BumperLookEditor({
   const initial = parseBumperLook(defaultLook)
   const [bgColor, setBgColor] = useState(initial.bgColor)
   const [logoSizePct, setLogoSizePct] = useState(initial.logoSizePct)
-  const [kind, setKind] = useState<'in' | 'out'>(previewKind || 'out')
+  const [contactSizePct, setContactSizePct] = useState(initial.contactSizePct)
+  const [kind, setKind] = useState<'in' | 'out'>(
+    contactUrl || contactPhone ? 'out' : previewKind || 'out',
+  )
 
   const look: BumperLook = useMemo(
-    () => parseBumperLook({ bgColor, logoSizePct }),
-    [bgColor, logoSizePct],
+    () => parseBumperLook({ bgColor, logoSizePct, contactSizePct }),
+    [bgColor, logoSizePct, contactSizePct],
   )
   const canvas = canvasSize(orientation)
   const logoPx = bumperLogoPx(look, orientation)
+  const contactPx = bumperContactPx(look, orientation)
   const vertical = orientation === 'vertical'
   const ink = bumperInkColor(look.bgColor)
   const contact = [displayUrl(contactUrl), contactPhone].filter(Boolean).join('  ·  ')
@@ -89,8 +94,12 @@ export function BumperLookEditor({
               )}
               {kind === 'out' && contact ? (
                 <p
-                  className="m-0 max-w-[22ch] text-[length:calc(3.2*1cqmin)] leading-snug"
-                  style={{ color: ink, opacity: 0.82 }}
+                  className="m-0 max-w-[92%] leading-snug font-semibold"
+                  style={{
+                    color: ink,
+                    opacity: 0.9,
+                    fontSize: `calc(${look.contactSizePct} * 1cqmin)`,
+                  }}
                 >
                   {contact}
                 </p>
@@ -175,6 +184,25 @@ export function BumperLookEditor({
             />
             <span className="mt-1 block text-xs text-muted">
               28–40% suele leerse bien como pack shot. Más de 55% tapa el cuadro.
+            </span>
+          </label>
+
+          <label className="block">
+            <span className={labelClass}>
+              Contacto {look.contactSizePct.toFixed(0)}% · {contactPx} px en {canvas.w}×{canvas.h}
+            </span>
+            <input
+              type="range"
+              name="bumper_contact_pct"
+              min={3}
+              max={12}
+              step={0.5}
+              value={look.contactSizePct}
+              onChange={(event) => setContactSizePct(Number(event.target.value))}
+              className="mt-3 w-full accent-[var(--color-primary)]"
+            />
+            <span className="mt-1 block text-xs text-muted">
+              URL y teléfono en la cortinilla de salida. 6–8% se lee bien a un metro.
             </span>
           </label>
 

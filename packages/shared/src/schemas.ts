@@ -3,6 +3,7 @@ import { MAX_SOCIAL_SLIDES, PROJECT_KINDS, SOCIAL_FORMATS } from './constants'
 import { BUMPER_MODES, bumperLookSchema } from './branding'
 import { MAX_DURATION_SEC, MAX_SCRIPT_SCENES, MIN_DURATION_SEC } from './duration'
 import { captionLookSchema } from './captions'
+import { videoLookKeySchema } from './looks'
 
 export const orientationSchema = z.enum(['horizontal', 'vertical'])
 export const productionModeSchema = z.enum(['auto', 'guided'])
@@ -75,6 +76,7 @@ export const videoDraftSchema = z.object({
   targetDurationSec: z.number().int().min(MIN_DURATION_SEC).max(MAX_DURATION_SEC).optional(),
   captionLook: captionLookSchema.optional(),
   bumperLook: bumperLookSchema.optional(),
+  videoLook: videoLookKeySchema.optional(),
   scenes: z.array(draftSceneSchema).min(1).max(MAX_SCRIPT_SCENES),
 })
 
@@ -197,6 +199,7 @@ export const createStockVideoInput = z.object({
   duration_sec: z.number().int().min(MIN_DURATION_SEC).max(MAX_DURATION_SEC).optional(),
   captionLook: captionLookSchema.optional(),
   bumperLook: bumperLookSchema.optional(),
+  videoLook: videoLookKeySchema.optional(),
 })
 
 export const createAiVideoInput = createStockVideoInput.extend({
@@ -334,6 +337,7 @@ export const videoManifestSchema = z.object({
   musicId: z.string().optional(),
   captionLook: captionLookSchema.optional(),
   bumperLook: bumperLookSchema.optional(),
+  videoLook: videoLookKeySchema.optional(),
   scenes: z.array(sceneManifestSchema),
 })
 

@@ -25,6 +25,7 @@ import { findStockCandidates, type StockCandidate } from './stock'
 import { emptyProgress } from './progress'
 import { parseCaptionLook, type CaptionLook } from './captions'
 import { parseBumperLook } from './branding'
+import { findVideoLook, parseVideoLookKey } from './looks'
 import { realEstateTourDurationSec } from './duration'
 import {
   assertTourCast,
@@ -899,6 +900,44 @@ export async function applyBumperLook(
 
   throw new ReviewError(
     'Las cortinillas se arman antes del render. Reabrí la producción en montaje para aplicar un look nuevo.',
+  )
+}
+
+export async function applyVideoLook(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+  lookRaw: unknown,
+) {
+  const video = await loadOwnedVideo(pb, accountId, videoId)
+  const kind = String(video.kind || 'stock_video')
+  if (kind !== 'stock_video') {
+    throw new ReviewError('El look editorial aplica a videos con stock.')
+  }
+  const look = findVideoLook(typeof lookRaw === 'string' ? lookRaw : parseVideoLookKey(lookRaw))
+  const status = String(video.status || '')
+  if (PROCESSING_STATUSES.has(status)) {
+    throw new ReviewError('Esperá a que termine el montaje para cambiar el look.')
+  }
+
+  const draft =
+    video.draft && typeof video.draft === 'object'
+      ? { ...(video.draft as Record<string, unknown>), videoLook: look.key }
+      : { videoLook: look.key }
+  const job = await loadLatestJob(pb, videoId)
+  const payload: Record<string, unknown> = {
+    ...((job.payload as Record<string, unknown>) || {}),
+    videoLook: look.key,
+  }
+
+  if (status === 'awaiting_review') {
+    await pb.collection('videos').update(video.id, { draft })
+    await pb.collection('jobs').update(job.id, { payload })
+    return { video_id: video.id as string, queued: false as const, videoLook: look.key }
+  }
+
+  throw new ReviewError(
+    'El look se aplica antes del render. Reabrí la producción en montaje para cambiarlo.',
   )
 }
 

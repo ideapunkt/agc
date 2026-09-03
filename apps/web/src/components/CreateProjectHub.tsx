@@ -1,10 +1,20 @@
 'use client'
 
 import { useState } from 'react'
-import { DEFAULT_DURATION_SEC, DURATION_PRESETS, MAX_SOCIAL_SLIDES, scenePlan, type BumperLook } from '@agc/shared/client'
+import {
+  DEFAULT_DURATION_SEC,
+  DEFAULT_VIDEO_LOOK_KEY,
+  DURATION_PRESETS,
+  MAX_SOCIAL_SLIDES,
+  findVideoLook,
+  scenePlan,
+  type BumperLook,
+  type VideoLookKey,
+} from '@agc/shared/client'
 import { SocialImagePicker } from '@/components/SocialImagePicker'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
 import { BumperLookEditor } from '@/components/BumperLookEditor'
+import { VideoLookEditor } from '@/components/VideoLookEditor'
 
 export type HubOption = { key: string; label: string; note?: string }
 export type HubLogo = { id: string; key: string; label: string }
@@ -317,6 +327,10 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
   const [logoKey, setLogoKey] = useState('')
   const [bumper, setBumper] = useState('out')
+  const [durationSec, setDurationSec] = useState(DEFAULT_DURATION_SEC)
+  const [lookKey, setLookKey] = useState<VideoLookKey>(DEFAULT_VIDEO_LOOK_KEY)
+  const look = findVideoLook(lookKey)
+  const plan = scenePlan({ durationSec, bumper, clipSec: look.clipSec })
   return (
     <form action="/api/videos/create" method="post" className="space-y-5">
       <label className="block">
@@ -337,7 +351,11 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
         <OrientationField value={orientation} onChange={setOrientation} />
-        <DurationField />
+        <DurationField
+          value={durationSec}
+          onChange={setDurationSec}
+          hint={`${plan.sceneCount} escenas · clip ${plan.clipSec}s · locución ~${plan.speechSec}s por toma`}
+        />
         <LanguageField />
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} />
@@ -349,6 +367,8 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
           onBumperChange={setBumper}
         />
       </div>
+
+      <VideoLookEditor orientation={orientation} defaultLook={lookKey} onChange={setLookKey} />
 
       {bumper !== 'none' ? (
         <BumperLookEditor

@@ -25,6 +25,46 @@ export async function readSessionToken() {
   return jar.get(COOKIE_NAME)?.value ?? null
 }
 
+/** Mensaje usable en el formulario. PocketBase suele devolver solo "Failed to create record." */
+export function publicAuthError(err: unknown, fallback: string) {
+  const data =
+    err && typeof err === 'object' && 'data' in err
+      ? (err as { data?: { message?: string; data?: Record<string, { message?: string; code?: string }> } }).data
+      : undefined
+  const fields = data?.data || {}
+  if (fields.email?.code === 'validation_not_unique' || /already in use/i.test(fields.email?.message || '')) {
+    return 'Ese email ya tiene cuenta. Entrá con la contraseña o recuperála en el admin de PocketBase.'
+  }
+  if (fields.username?.code === 'validation_not_unique') {
+    return 'Ese nombre de usuario ya existe. Probá con otro email.'
+  }
+  const firstField = Object.values(fields).find((row) => row?.message)?.message
+  if (firstField) return firstField
+  const raw = data?.message || (err instanceof Error ? err.message : '')
+  if (/Failed to authenticate/i.test(raw)) return fallback
+  if (/Failed to create record/i.test(raw)) {
+    return 'No se pudo crear la cuenta. Si ese email ya existe, usá Entrar. Si es nuevo, revisá que la contraseña tenga 8+ caracteres.'
+  }
+  if (raw && !/fetch|ECONN|network/i.test(raw)) return raw
+  if (/fetch|ECONN|network/i.test(String(raw))) {
+    return 'No se pudo hablar con la base. Revisá POCKETBASE_URL.'
+  }
+  return fallback
+}
+
+function usernameFromEmail(email: string) {
+  const local = email
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 16)
+  const suffix = Math.random().toString(36).slice(2, 8)
+  return `${local || 'user'}_${suffix}`
+}
+
+export { usernameFromEmail }
+
 export async function getSessionUser() {
   const token = await readSessionToken()
   if (!token) return null

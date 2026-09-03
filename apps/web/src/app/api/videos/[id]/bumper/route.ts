@@ -16,6 +16,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       bumperLookFromFields({
         bgColor: String(form.get('bumper_bg') || ''),
         logoSizePct: String(form.get('bumper_logo_pct') || ''),
+        contactSizePct: String(form.get('bumper_contact_pct') || ''),
       }),
     )
     return redirect303(req, `/app/videos/${id}?saved=1`)

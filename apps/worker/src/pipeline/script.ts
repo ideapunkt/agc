@@ -1,5 +1,6 @@
 import {
   countWords,
+  findVideoLook,
   findVisualStyle,
   narrationBudget,
   type VisualStyle,
@@ -36,9 +37,12 @@ export async function writeScript(input: {
   durationSec?: number
   videoModel?: string | null
   bumper?: string | null
+  clipSec?: number
+  videoLook?: string | null
 }): Promise<ScriptResult> {
   const visuals = input.visuals || 'stock'
-  const budget = narrationBudget(input.durationSec, input.videoModel, input.bumper)
+  const budget = narrationBudget(input.durationSec, input.videoModel, input.bumper, input.clipSec)
+  const editorial = visuals === 'stock' ? findVideoLook(input.videoLook) : null
   const style = visuals === 'ai' ? findVisualStyle(typeof input.style === 'string' ? input.style : input.style?.key) : null
   const aiBlock =
     visuals === 'ai' && style
@@ -63,11 +67,21 @@ Reglas:
 - Cada escena aporta algo nuevo; no repitas datos ni rellenes.
 - No inventes cifras, precios ni promesas que el pedido no mencione.
 - summary: 4 a 5 frases completas que cuenten la idea entera.
-- title: titular corto para overlay (máx 8 palabras).
-- onScreenTitle: etiqueta corta en ${input.language} (máx 6 palabras).
+- title: titular corto para overlay (máx 8 palabras).${
+    editorial
+      ? ` Look "${editorial.label}": ${editorial.scriptTitleHint}.`
+      : ''
+  }
+- onScreenTitle: etiqueta corta en ${input.language} (máx 6 palabras).${
+    editorial
+      ? ` ${editorial.scriptLabelHint}.`
+      : ''
+  }
 - visualQuery: 3 a 6 palabras en INGLÉS para buscar video stock de acción REAL (personas, lugares, objetos).
   Prohibido en visualQuery: animation, animated, illustration, typography, text, infographic, whiteboard, kinetic, 3d, render, motion graphics, savings chart, UI mockup.
-  Preferí consultas concretas tipo "delivery rider mexico city", "apartment keys hand", "payroll deposit phone".
+  Preferí consultas concretas tipo "delivery rider mexico city", "apartment keys hand", "payroll deposit phone".${
+    editorial ? ` Preferí: ${editorial.scriptVisualHint}.` : ''
+  }
 ${aiBlock}
 Responde SOLO JSON:
 {
@@ -121,6 +135,7 @@ ${input.prompt.slice(0, 6000)}`
         durationSec: input.durationSec,
         videoModel: input.videoModel,
         bumper: input.bumper,
+        clipSec: input.clipSec,
         style: input.style,
       }),
       fallback: true,
@@ -283,6 +298,7 @@ function fillSceneCount(
     language,
     visuals,
     durationSec: budget.durationSec,
+    clipSec: budget.clipSec,
   })
   parsed.scenes = [...parsed.scenes, ...pad.scenes].slice(0, budget.sceneCount)
   return parsed
@@ -295,9 +311,10 @@ function fallbackScript(input: {
   durationSec?: number
   videoModel?: string | null
   bumper?: string | null
+  clipSec?: number
   style?: VisualStyle | string
 }): ScriptResult {
-  const budget = narrationBudget(input.durationSec, input.videoModel, input.bumper)
+  const budget = narrationBudget(input.durationSec, input.videoModel, input.bumper, input.clipSec)
   const visuals = input.visuals || 'stock'
   const topic = input.prompt.replace(/\s+/g, ' ').trim()
   const title = topic.split(/\s+/).slice(0, 8).join(' ') || 'Video'

@@ -170,9 +170,21 @@ const promptVideoSchema = {
         .max(80)
         .optional()
         .describe('Tamaño del logo en % del lado corto (12–80). Default 32.'),
+      contactSizePct: z
+        .number()
+        .min(3)
+        .max(12)
+        .optional()
+        .describe('Tamaño de URL/teléfono en la cortinilla, % del lado corto (3–12). Default 6.'),
     })
     .optional()
-    .describe('Look de las cortinillas: fondo y tamaño de logo.'),
+    .describe('Look de las cortinillas: fondo, logo y tamaño de contacto.'),
+  videoLook: z
+    .enum(['news', 'social', 'cinematic', 'corporate', 'minimal'])
+    .optional()
+    .describe(
+      'Look editorial del montaje stock: news (default), social, cinematic, corporate, minimal. Transiciones, overlays y ritmo.',
+    ),
   mode: z
     .enum(['auto', 'guided'])
     .optional()
@@ -231,6 +243,7 @@ function createAGCServer(tenant: Tenant) {
     logo?: string
     mode?: 'auto' | 'guided'
     duration_sec?: number
+    videoLook?: 'news' | 'social' | 'cinematic' | 'corporate' | 'minimal'
   }) => {
     try {
       const created = await enqueueStockVideo(pb, opts, { ...input, kind: 'stock_video' })

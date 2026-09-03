@@ -23,9 +23,10 @@ export async function downloadStockClip(
   candidate: StockCandidate,
   destDir: string,
   index: number,
+  suffix = '',
 ): Promise<StockClip> {
   await mkdir(destDir, { recursive: true })
-  const filename = `scene-${index}.${candidate.provider}.mp4`
+  const filename = `scene-${index}${suffix}.${candidate.provider}.mp4`
   const path = join(destDir, filename)
   await downloadFile(candidate.downloadUrl, path)
   return { ...candidate, path }

@@ -11,6 +11,7 @@ import {
   parseDurationSec,
   nativeClipSec,
   resolveBumperLook,
+  resolveVideoLook,
 } from '@agc/shared'
 import { writeScript } from './script.js'
 import { downloadStockClip } from './stock.js'
@@ -49,6 +50,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     target_duration_sec?: number
     captionLook?: unknown
     bumperLook?: unknown
+    videoLook?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -81,6 +83,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   }
   const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
   const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)
+  const videoLook = resolveVideoLook(video, payload)
 
     let draft: VideoDraft | AssetsDraft
 
@@ -113,6 +116,8 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
             visuals: 'stock',
             durationSec,
             bumper: brand.bumper,
+            clipSec: videoLook.clipSec,
+            videoLook: videoLook.key,
           }),
       )
       draft = {
@@ -126,6 +131,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         targetDurationSec: durationSec,
         captionLook,
         bumperLook,
+        videoLook: videoLook.key,
         scenes: script.scenes.map((s) => ({
           narration: s.narration,
           visualQuery: s.visualQuery,
@@ -216,7 +222,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       }
     }
 
-    const assetsDraft = assetsDraftSchema.parse({ ...draft, captionLook, bumperLook })
+    const assetsDraft = assetsDraftSchema.parse({ ...draft, captionLook, bumperLook, videoLook: videoLook.key })
     await voiceAndRender({
       pb,
       logger,
@@ -242,7 +248,8 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       prompt,
       captionLook,
       bumperLook,
-      defaultClipSec: nativeClipSec(),
+      videoLook: videoLook.key,
+      defaultClipSec: videoLook.clipSec || nativeClipSec(),
       scenes: assetsDraft.scenes.map((scene) => ({
         narration: scene.narration,
         onScreenTitle: scene.onScreenTitle,
@@ -262,8 +269,30 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
             publicDir,
             index,
           )
+          const alt = videoLook.broll
+            ? scene.stockOptions?.find((row) => row.id !== scene.stock?.id)
+            : undefined
+          let videoSrcB: string | undefined
+          if (alt) {
+            const broll = await downloadStockClip(
+              {
+                provider: alt.provider,
+                id: alt.id,
+                url: alt.url,
+                downloadUrl: alt.downloadUrl,
+                previewUrl: alt.previewUrl || '',
+                author: alt.author,
+                license: alt.license || '',
+              },
+              publicDir,
+              index,
+              'b',
+            )
+            videoSrcB = basename(broll.path)
+          }
           return {
             videoSrc: basename(clip.path),
+            videoSrcB,
             stock: {
               provider: scene.stock.provider,
               id: scene.stock.id,

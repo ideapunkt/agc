@@ -9,6 +9,7 @@ import {
   isKenBurnsVideoModel,
   listBrandLogos,
   listVideoUploads,
+  findVideoLook,
   parseBumperLook,
   parseCaptionLook,
   sceneWantsMotion,
@@ -33,6 +34,7 @@ import { ReopenProduction } from '@/components/ReopenProduction'
 import { VideoProgressPoller } from '@/components/VideoProgressPoller'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
 import { BumperLookEditor } from '@/components/BumperLookEditor'
+import { VideoLookEditor } from '@/components/VideoLookEditor'
 import { ProjectControls } from '@/components/ProjectControls'
 import { loadProductionQueue } from '@/server/queue'
 
@@ -89,6 +91,13 @@ export default async function VideoDetailPage({
     (videoDraft as { bumperLook?: unknown } | undefined)?.bumperLook ||
       (video.manifest as { bumperLook?: unknown } | undefined)?.bumperLook,
   )
+  const videoLook = findVideoLook(
+    String(
+      (videoDraft as { videoLook?: unknown } | undefined)?.videoLook ||
+        (video.manifest as { videoLook?: unknown } | undefined)?.videoLook ||
+        '',
+    ),
+  )
   const bumperMode = String(
     (video.manifest as { bumper?: unknown } | undefined)?.bumper || video.bumper || 'out',
   )
@@ -97,6 +106,7 @@ export default async function VideoDetailPage({
   const canEditCaptions =
     !isPost && (reviewing || video.status === 'ready' || video.status === 'failed')
   const canEditBumper = !isPost && reviewing && bumperMode !== 'none'
+  const canEditLook = kind === 'stock_video' && reviewing
   let socialUploads: { id: string; label: string }[] = []
   if (isPost) {
     try {
@@ -137,6 +147,7 @@ export default async function VideoDetailPage({
         {kind === 'ai_video' && (video.draft as VideoDraft | undefined)?.visualStyle
           ? ` · ${(video.draft as VideoDraft).visualStyle}`
           : ''}
+        {kind === 'stock_video' ? ` · ${videoLook.label}` : ''}
         {(video.draft as VideoDraft | undefined)?.targetDurationSec
           ? ` · ${formatDurationLabel((video.draft as VideoDraft).targetDurationSec!)}`
           : ''}
@@ -301,6 +312,18 @@ export default async function VideoDetailPage({
           ) : null}
         </section>
       )}
+
+      {canEditLook ? (
+        <div className="mt-10">
+          <VideoLookEditor
+            orientation={video.orientation === 'horizontal' ? 'horizontal' : 'vertical'}
+            defaultLook={videoLook.key}
+            action={`/api/videos/${video.id}/look`}
+            showSubmit
+            submitLabel="Guardar look"
+          />
+        </div>
+      ) : null}
 
       {canEditBumper ? (
         <div className="mt-10">

@@ -24,6 +24,8 @@ export const bumperLookSchema = z.object({
   bgColor: z.string().regex(HEX_COLOR).default('#0c0c0c'),
   /** Porcentaje del lado corto del cuadro (12–80). 32 ≈ pack shot actual. */
   logoSizePct: z.number().min(12).max(80).default(32),
+  /** Tamaño de URL/teléfono en % del lado corto (3–12). 6 ≈ el doble del pack shot viejo. */
+  contactSizePct: z.number().min(3).max(12).default(6),
 })
 
 export type BumperLook = z.infer<typeof bumperLookSchema>
@@ -31,6 +33,7 @@ export type BumperLook = z.infer<typeof bumperLookSchema>
 export const DEFAULT_BUMPER_LOOK: BumperLook = {
   bgColor: '#0c0c0c',
   logoSizePct: 32,
+  contactSizePct: 6,
 }
 
 export function normalizeHexColor(raw?: string | null) {
@@ -50,6 +53,7 @@ export function parseBumperLook(raw?: unknown): BumperLook {
       ? {
           bgColor: normalizeHexColor((raw as { bgColor?: string }).bgColor) || undefined,
           logoSizePct: (raw as { logoSizePct?: unknown }).logoSizePct,
+          contactSizePct: (raw as { contactSizePct?: unknown }).contactSizePct,
         }
       : raw
   const parsed = bumperLookSchema.safeParse(source)
@@ -57,23 +61,34 @@ export function parseBumperLook(raw?: unknown): BumperLook {
   return {
     bgColor: parsed.data.bgColor.toLowerCase(),
     logoSizePct: parsed.data.logoSizePct,
+    contactSizePct: parsed.data.contactSizePct,
   }
 }
 
 export function bumperLookFromFields(fields: {
   bgColor?: string
   logoSizePct?: string | number
+  contactSizePct?: string | number
 }): BumperLook {
   const size = typeof fields.logoSizePct === 'number' ? fields.logoSizePct : Number(fields.logoSizePct)
+  const contact =
+    typeof fields.contactSizePct === 'number' ? fields.contactSizePct : Number(fields.contactSizePct)
   return parseBumperLook({
     bgColor: normalizeHexColor(fields.bgColor) || DEFAULT_BUMPER_LOOK.bgColor,
     logoSizePct: Number.isFinite(size) && size > 0 ? size : DEFAULT_BUMPER_LOOK.logoSizePct,
+    contactSizePct:
+      Number.isFinite(contact) && contact > 0 ? contact : DEFAULT_BUMPER_LOOK.contactSizePct,
   })
 }
 
 export function bumperLogoPx(look: BumperLook, orientation: 'horizontal' | 'vertical') {
   const { w, h } = canvasSize(orientation)
   return Math.max(48, Math.round(Math.min(w, h) * (look.logoSizePct / 100)))
+}
+
+export function bumperContactPx(look: BumperLook, orientation: 'horizontal' | 'vertical') {
+  const { w, h } = canvasSize(orientation)
+  return Math.max(18, Math.round(Math.min(w, h) * (look.contactSizePct / 100)))
 }
 
 /** Color lavfi de ffmpeg: 0xRRGGBB */

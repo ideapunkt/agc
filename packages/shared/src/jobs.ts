@@ -24,6 +24,7 @@ import {
 import { DEFAULT_STYLE_KEY, findVisualStyle } from './styles'
 import { DEFAULT_DURATION_SEC, parseDurationSec } from './duration'
 import { parseCaptionLook, type CaptionLook } from './captions'
+import { findVideoLook, parseVideoLookKey, type VideoLookKey } from './looks'
 
 type EnqueueOpts = { userId: string; accountId: string }
 
@@ -61,6 +62,11 @@ function bumperLookFields(input: { bumperLook?: BumperLook }) {
   return { bumperLook: parseBumperLook(input.bumperLook) }
 }
 
+function videoLookFields(input: { videoLook?: VideoLookKey | string }) {
+  if (!input.videoLook) return {}
+  return { videoLook: parseVideoLookKey(input.videoLook) }
+}
+
 function progressSeed(mode: string, orientation: string, language: string, extra: string) {
   const now = new Date().toISOString()
   return {
@@ -90,6 +96,7 @@ export async function enqueueStockVideo(
   const music = findMusic(input.music || DEFAULT_MUSIC_KEY)
   const brand = brandFields(input)
   const durationSec = parseDurationSec(input.duration_sec ?? DEFAULT_DURATION_SEC)
+  const videoLook = findVideoLook(input.videoLook)
 
   const video = await pb.collection('videos').create({
     user: opts.userId,
@@ -112,7 +119,7 @@ export async function enqueueStockVideo(
       mode,
       input.orientation,
       language,
-      `voice=${findVoice(voice)?.key || voice} music=${music.key}${logoKey ? ` logo=${logoKey}` : ''} bumper=${brand.bumper} duration=${durationSec}s`,
+      `voice=${findVoice(voice)?.key || voice} music=${music.key}${logoKey ? ` logo=${logoKey}` : ''} bumper=${brand.bumper} look=${videoLook.key} duration=${durationSec}s`,
     ),
   })
 
@@ -134,6 +141,7 @@ export async function enqueueStockVideo(
       ...brand,
       ...captionFields(input),
       ...bumperLookFields(input),
+      ...videoLookFields({ videoLook: videoLook.key }),
       resume_from: 'start',
     },
     status: 'pending',

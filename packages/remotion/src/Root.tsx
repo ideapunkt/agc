@@ -8,6 +8,13 @@ const preview: NewsVideoProps = {
   title: 'Titular de ejemplo',
   sourceDomain: '',
   orientation: 'horizontal',
+  videoLook: {
+    key: 'news',
+    transition: 'cut',
+    titleStyle: 'lower-third',
+    sceneTitles: true,
+    accent: '#c45c26',
+  },
   scenes: [
     {
       videoSrc: 'https://remotion.media/video.mp4',

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import { generateApiKey, COOKIE_NAME, ensurePersonalAccount } from '@agc/shared'
-import { authService, servicePb } from '@/server/pb'
+import { authService, publicAuthError, servicePb, usernameFromEmail } from '@/server/pb'
 import { FLASH_COOKIE_OPTS, FLASH_KEY, SESSION_COOKIE_OPTS } from '@/server/auth'
 import { redirect303 } from '@/server/http'
 import { env } from '@/server/env'
@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
       !isInviteSignup && (isFirst || email.toLowerCase() === adminEmail)
     await admin.collection('users').create({
       email,
+      username: usernameFromEmail(email),
       password,
       passwordConfirm: password,
       name,
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
     res.cookies.set(FLASH_KEY, key.raw, FLASH_COOKIE_OPTS)
     return res
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'No se pudo crear la cuenta'
+    const message = publicAuthError(err, 'No se pudo crear la cuenta')
     return redirect303(req, `/register?error=${encodeURIComponent(message)}`)
   }
 }

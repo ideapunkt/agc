@@ -1,4 +1,11 @@
-import { countWords, findVisualStyle, formatDurationLabel, narrationBudget, type VideoDraft } from '@agc/shared'
+import {
+  countWords,
+  findVideoLook,
+  findVisualStyle,
+  formatDurationLabel,
+  narrationBudget,
+  type VideoDraft,
+} from '@agc/shared'
 
 export function ScriptReviewForm({
   videoId,
@@ -23,8 +30,9 @@ export function ScriptReviewForm({
   const planningShots = isAi && gate === 'script'
   const style = isAi ? findVisualStyle(draft.visualStyle) : null
   const spokenWords = countWords(draft.scenes.map((scene) => scene.narration).join(' '))
+  const editorial = !isAi ? findVideoLook(draft.videoLook) : null
   const budget = draft.targetDurationSec
-    ? narrationBudget(draft.targetDurationSec, videoModel, bumper)
+    ? narrationBudget(draft.targetDurationSec, videoModel, bumper, editorial?.clipSec)
     : null
 
   return (
@@ -39,6 +47,7 @@ export function ScriptReviewForm({
       <input type="hidden" name="styleLabel" value={draft.styleLabel || style?.label || ''} />
       <input type="hidden" name="motionIntent" value={draft.motionIntent || ''} />
       <input type="hidden" name="targetDurationSec" value={draft.targetDurationSec || ''} />
+      <input type="hidden" name="videoLook" value={draft.videoLook || editorial?.key || ''} />
       <input type="hidden" name="cast_json" value={JSON.stringify(draft.cast || [])} />
 
       <section className="border border-line bg-surface p-6">
@@ -97,6 +106,11 @@ export function ScriptReviewForm({
             defaultValue={draft.title}
             className="mt-2 w-full border border-line bg-bg px-3 py-2 text-lg font-semibold"
           />
+          {editorial ? (
+            <span className="mt-1 block text-xs text-muted">
+              Look {editorial.label}: este titular y los rótulos de escena se ven en el video.
+            </span>
+          ) : null}
         </label>
         <label className="mt-4 block">
           <span className="font-mono text-xs text-muted">Resumen</span>

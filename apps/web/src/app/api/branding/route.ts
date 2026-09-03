@@ -12,6 +12,7 @@ export async function POST(req: Request) {
   const bumperLook = bumperLookFromFields({
     bgColor: String(form.get('bumper_bg') || ''),
     logoSizePct: String(form.get('bumper_logo_pct') || ''),
+    contactSizePct: String(form.get('bumper_contact_pct') || ''),
   })
   const pb = await authService()
   await pb.collection('users').update(user.id, { brand_name: brandName })

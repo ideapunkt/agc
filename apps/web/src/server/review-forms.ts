@@ -1,6 +1,7 @@
 import type PocketBase from 'pocketbase'
 import {
   captionLookFromFields,
+  parseVideoLookKey,
   reviewGateSchema,
   updateVideoDraft,
   type ReviewGate,
@@ -86,6 +87,7 @@ export function sceneDraftFromForm(form: FormData) {
     ...(form.has('targetDurationSec')
       ? { targetDurationSec: Number(form.get('targetDurationSec')) || undefined }
       : {}),
+    ...(text(form, 'videoLook') ? { videoLook: parseVideoLookKey(text(form, 'videoLook')) } : {}),
     ...(form.has('caption_font') || form.has('caption_size_pct') || form.has('caption_placement')
       ? {
           captionLook: captionLookFromFields({

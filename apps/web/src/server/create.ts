@@ -9,9 +9,11 @@ import {
   createUpload,
   parseBumperLook,
   parseCaptionLook,
+  parseVideoLookKey,
   type AccountContext,
   type BumperLook,
   type CaptionLook,
+  type VideoLookKey,
 } from '@agc/shared'
 import { redirect303 } from './http'
 
@@ -90,8 +92,14 @@ export function bumperLookFromBody(body: Record<string, unknown>): BumperLook | 
   }
   const bgColor = str(body, 'bumper_bg')
   const logoSizePct = str(body, 'bumper_logo_pct')
-  if (!bgColor && !logoSizePct) return undefined
-  return bumperLookFromFields({ bgColor, logoSizePct })
+  const contactSizePct = str(body, 'bumper_contact_pct')
+  if (!bgColor && !logoSizePct && !contactSizePct) return undefined
+  return bumperLookFromFields({ bgColor, logoSizePct, contactSizePct })
+}
+
+export function videoLookFromBody(body: Record<string, unknown>): VideoLookKey {
+  if (typeof body.videoLook === 'string') return parseVideoLookKey(body.videoLook)
+  return parseVideoLookKey(str(body, 'video_look'))
 }
 
 /** Crea uploads a partir de los archivos del formulario y devuelve sus ids. */

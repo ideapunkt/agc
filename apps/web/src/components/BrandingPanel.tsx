@@ -68,8 +68,8 @@ export function BrandingPanel({
         <div>
           <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">Cortinillas</p>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Color de fondo y tamaño del logo. Cada proyecto nuevo arranca con este look; lo
-            podés cambiar al crear el video.
+            Color de fondo, tamaño del logo y de la URL. Cada proyecto nuevo arranca con este
+            look; lo podés cambiar al crear el video.
           </p>
           <div className="mt-4">
             <BumperLookEditor

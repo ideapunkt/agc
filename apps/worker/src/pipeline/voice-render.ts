@@ -1,24 +1,29 @@
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import type PocketBase from 'pocketbase'
 import {
   appendProgress,
   estimateVoiceRenderSec,
+  findVideoLook,
   INTRO_SEC,
   nativeClipSec,
   parseCaptionLook,
   parseBumperLook,
+  remotionLookProps,
   type CaptionLook,
   type BumperLook,
   type ProjectKind,
+  type VideoLookKey,
 } from '@agc/shared'
 import { assembleTimeline, fitSpeechToClip, scenePictureDuration } from './assemble.js'
+import { assembleDesignedTimeline } from './assemble-designed.js'
 import { captionsToSrt, synthesizeScene, type Caption } from './tts.js'
 import { downloadMusicTrack } from './music.js'
 import { ledger, uploadRenderOutputs, withRetry, type Logger } from './common.js'
 
 export type SceneMedia = {
   videoSrc?: string
+  videoSrcB?: string
   imageSrc?: string
   stock?: { provider: string; id: string; url: string; author: string; license?: string }
 }
@@ -61,6 +66,7 @@ export async function voiceAndRender(opts: {
   scenes: RenderableScene[]
   captionLook?: CaptionLook
   bumperLook?: BumperLook
+  videoLook?: VideoLookKey | string
   videoModel?: string | null
   defaultClipSec?: number
 }) {
@@ -68,6 +74,8 @@ export async function voiceAndRender(opts: {
   const sceneCount = opts.scenes.length
   if (!sceneCount) throw new Error('No hay escenas para renderizar')
   const defaultClipSec = opts.defaultClipSec || nativeClipSec(opts.videoModel)
+  const designed = opts.kind === 'stock_video'
+  const videoLook = designed ? findVideoLook(opts.videoLook) : null
   const voiceEta = estimateVoiceRenderSec(sceneCount)
   await reset({
     status: 'tts',
@@ -75,14 +83,17 @@ export async function voiceAndRender(opts: {
     percent: 35,
     etaSec: voiceEta,
     message: 'Sintetizando voz',
-    line: `tts start · ${sceneCount} escenas · montaje ffmpeg · consola nueva`,
+    line: `tts start · ${sceneCount} escenas · montaje ${designed ? `remotion ${videoLook?.key}` : 'ffmpeg'} · consola nueva`,
   })
 
   const assembled: {
     videoPath?: string
+    videoPathB?: string
     imagePath?: string
     audioPath: string
     audioSec: number
+    onScreenTitle?: string
+    captions: Caption[]
   }[] = []
   const srtScenes: { captions: Caption[]; offsetSec: number }[] = []
   const manifestScenes: Array<Record<string, unknown>> = []
@@ -144,9 +155,12 @@ export async function voiceAndRender(opts: {
     }
     assembled.push({
       videoPath,
+      videoPathB: media.videoSrcB ? join(opts.publicDir, media.videoSrcB) : undefined,
       imagePath,
       audioPath: fittedPath,
       audioSec: fitted.durationSec,
+      onScreenTitle: scene.onScreenTitle,
+      captions: fitted.captions,
     })
     srtScenes.push({ captions: fitted.captions, offsetSec })
     manifestScenes.push({
@@ -156,6 +170,7 @@ export async function voiceAndRender(opts: {
       onScreenTitle: scene.onScreenTitle || '',
       durationSec: pictureDur,
       ...(media.videoSrc ? { videoPath: media.videoSrc } : {}),
+      ...(media.videoSrcB ? { videoPathB: media.videoSrcB } : {}),
       ...(media.imageSrc ? { imagePath: media.imageSrc } : {}),
       ...(media.stock ? { stock: media.stock } : {}),
     })
@@ -186,41 +201,86 @@ export async function voiceAndRender(opts: {
   const logoPath = opts.logoSrc ? join(opts.publicDir, opts.logoSrc) : undefined
   const musicPath = music ? join(opts.publicDir, music.src) : undefined
 
+  const onAssembleProgress = async (message: string, line: string, percent: number) => {
+    await log(
+      {
+        status: 'render',
+        phase: 'render',
+        percent,
+        message,
+        line,
+      },
+      { soft: true },
+    )
+  }
+
   await log({
     status: 'render',
     phase: 'render',
     percent: 58,
-    etaSec: Math.max(60, Math.round(offsetSec * 2)),
-    message: 'Montando escenas con ffmpeg',
-    line: `ffmpeg · ${opts.orientation} · ${sceneCount} tomas · clip ${defaultClipSec}s`,
+    etaSec: Math.max(60, Math.round(offsetSec * (designed ? 4 : 2))),
+    message: designed ? 'Montando look editorial' : 'Montando escenas con ffmpeg',
+    line: designed
+      ? `remotion · ${videoLook?.key} · ${opts.orientation} · ${sceneCount} tomas · clip ${defaultClipSec}s`
+      : `ffmpeg · ${opts.orientation} · ${sceneCount} tomas · clip ${defaultClipSec}s`,
   })
 
-  const assembledOut = await assembleTimeline({
-    workDir: opts.workDir,
-    orientation: opts.orientation,
-    bumper: opts.bumper,
-    logoPath,
-    musicPath,
-    musicVolume: music?.volume,
-    outputPath,
-    srtPath,
-    scenes: assembled,
-    defaultClipSec,
-    captionLook: parseCaptionLook(opts.captionLook),
-    bumperLook: parseBumperLook(opts.bumperLook),
-    onProgress: async (message, line, percent) => {
-      await log(
-        {
-          status: 'render',
-          phase: 'render',
-          percent,
-          message,
-          line,
+  const assembledOut = designed
+    ? await assembleDesignedTimeline({
+        workDir: opts.workDir,
+        publicDir: opts.publicDir,
+        outputPath,
+        srtPath,
+        orientation: opts.orientation,
+        captionLook: parseCaptionLook(opts.captionLook),
+        props: {
+          title: opts.title,
+          sourceDomain: opts.sourceDomain || '',
+          orientation: opts.orientation,
+          brandName: opts.brandName,
+          logoSrc: opts.logoSrc,
+          contactUrl: opts.contactUrl,
+          contactPhone: opts.contactPhone,
+          bumper: opts.bumper,
+          bumperLook: parseBumperLook(opts.bumperLook),
+          videoLook: videoLook ? remotionLookProps(videoLook) : undefined,
+          showCaptions: true,
+          captionLook: parseCaptionLook(opts.captionLook),
+          musicSrc: music?.src,
+          musicVolume: music?.volume,
+          musicCredit: music?.credit,
+          musicLicense: music?.license,
+          scenes: assembled.map((scene) => ({
+            videoSrc: scene.videoPath ? basename(scene.videoPath) : undefined,
+            videoSrcB: scene.videoPathB ? basename(scene.videoPathB) : undefined,
+            imageSrc: scene.imagePath ? basename(scene.imagePath) : undefined,
+            audioSrc: basename(scene.audioPath),
+            durationInFrames: Math.max(1, Math.round(scene.audioSec * 24)),
+            onScreenTitle: scene.onScreenTitle,
+            captions: scene.captions.map((cue) => ({
+              text: cue.text,
+              startFrame: Math.max(0, Math.round((cue.startMs / 1000) * 24)),
+              endFrame: Math.max(1, Math.round((cue.endMs / 1000) * 24)),
+            })),
+          })),
         },
-        { soft: true },
-      )
-    },
-  })
+        onProgress: onAssembleProgress,
+      })
+    : await assembleTimeline({
+        workDir: opts.workDir,
+        orientation: opts.orientation,
+        bumper: opts.bumper,
+        logoPath,
+        musicPath,
+        musicVolume: music?.volume,
+        outputPath,
+        srtPath,
+        scenes: assembled,
+        defaultClipSec,
+        captionLook: parseCaptionLook(opts.captionLook),
+        bumperLook: parseBumperLook(opts.bumperLook),
+        onProgress: onAssembleProgress,
+      })
 
   await log({
     phase: 'render',
@@ -271,9 +331,10 @@ export async function voiceAndRender(opts: {
         musicCredit: music?.credit || '',
         musicLicense: music?.license || '',
         targetDurationSec: Math.round(assembledOut.durationSec),
-        assemble: 'ffmpeg',
+        assemble: designed ? 'remotion' : 'ffmpeg',
         captionLook: parseCaptionLook(opts.captionLook),
         bumperLook: parseBumperLook(opts.bumperLook),
+        videoLook: videoLook?.key,
         scenes: manifestScenes,
       },
     }),

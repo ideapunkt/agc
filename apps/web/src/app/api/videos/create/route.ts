@@ -10,6 +10,7 @@ import {
   str,
   captionLookFromBody,
   bumperLookFromBody,
+  videoLookFromBody,
 } from '@/server/create'
 
 export async function POST(req: Request) {
@@ -58,6 +59,7 @@ export async function POST(req: Request) {
         duration_sec: parseDurationSec(str(body, 'duration_sec')),
         captionLook: captionLookFromBody(body),
         bumperLook: bumperLookFromBody(body),
+        videoLook: videoLookFromBody(body),
       },
     )
     return createdResponse(req, isJson, created)
