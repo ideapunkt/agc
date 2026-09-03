@@ -53,8 +53,7 @@ export function publicAuthError(err: unknown, fallback: string) {
 }
 
 function usernameFromEmail(email: string) {
-  const local = email
-    .split('@')[0]
+  const local = (email.split('@')[0] || 'user')
     .toLowerCase()
     .replace(/[^a-z0-9_]+/g, '_')
     .replace(/^_+|_+$/g, '')
