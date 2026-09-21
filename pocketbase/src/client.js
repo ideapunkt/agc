@@ -146,9 +146,17 @@ function safeJson(text) {
   }
 }
 
+export function pocketBaseUrlFromEnv() {
+  return (
+    process.env.POCKETBASE_INTERNAL_URL ||
+    process.env.POCKETBASE_URL ||
+    ''
+  ).replace(/\/+$/, '')
+}
+
 export function clientFromEnv() {
   return createClient({
-    url: process.env.POCKETBASE_URL,
+    url: pocketBaseUrlFromEnv(),
     adminEmail: process.env.POCKETBASE_ADMIN_EMAIL,
     adminPassword: process.env.POCKETBASE_ADMIN_PASSWORD,
   })

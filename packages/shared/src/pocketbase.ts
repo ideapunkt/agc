@@ -12,7 +12,15 @@ function attachOrigin(pb: PocketBase) {
   return pb
 }
 
-export function createServiceClient(url = process.env.POCKETBASE_URL ?? 'http://127.0.0.1:8090') {
+export function pocketBaseUrl() {
+  return (
+    process.env.POCKETBASE_INTERNAL_URL ||
+    process.env.POCKETBASE_URL ||
+    'http://127.0.0.1:8090'
+  ).replace(/\/+$/, '')
+}
+
+export function createServiceClient(url = pocketBaseUrl()) {
   const pb = new PocketBase(url)
   pb.autoCancellation(false)
   return attachOrigin(pb)

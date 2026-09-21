@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { clientFromEnv } from './client.js'
+import { clientFromEnv, pocketBaseUrlFromEnv } from './client.js'
 import { ExpectedError } from './errors.js'
 import { createBackup } from './backup.js'
 import { migrate, plan, rollback, MIGRATIONS_DIR } from './runner.js'
@@ -68,6 +68,9 @@ async function main() {
     return
   }
 
+  const url = pocketBaseUrlFromEnv()
+  const email = process.env.POCKETBASE_ADMIN_EMAIL || ''
+  log(`PocketBase ${url || '(sin URL)'} · ${email || '(sin email)'}`)
   const client = clientFromEnv()
   switch (command) {
     case 'migrate':
