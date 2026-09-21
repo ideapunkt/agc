@@ -1,7 +1,8 @@
 name: agc
 
-# Secretos y config: Infisical (Coolify) o .env.local (dev local con npm).
-# No uses environment: ${VAR} ni env_file: — Coolify bloquea esas claves y no se pueden borrar.
+# Coolify/Infisical escriben un .env en el deploy. Hay que montarlo (env_file)
+# o referenciar ${VAR} para que el valor entre al contenedor.
+# migrate/web/worker/mcp mueren sin POCKETBASE_ADMIN_* — de ahí el crash-loop.
 
 services:
   pocketbase:
@@ -11,6 +12,14 @@ services:
       args:
         PB_VERSION: '0.28.4'
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
+    environment:
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
     ports:
       - '8090:8090'
     volumes:
@@ -26,9 +35,17 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.migrate
-    restart: on-failure
+    restart: 'no'
+    exclude_from_hc: true
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
     environment:
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
     depends_on:
       pocketbase:
         condition: service_healthy
@@ -38,8 +55,17 @@ services:
       context: .
       dockerfile: Dockerfile.web
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
     environment:
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
+      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
+      MCP_URL: ${MCP_URL:-http://mcp:3333}
     expose:
       - '3000'
     depends_on:
@@ -53,8 +79,16 @@ services:
       context: .
       dockerfile: Dockerfile.mcp
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
     environment:
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
+      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
     expose:
       - '3333'
     depends_on:
@@ -68,8 +102,16 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
     environment:
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
+      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
     depends_on:
       pocketbase:
         condition: service_healthy
