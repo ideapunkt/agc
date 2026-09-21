@@ -1,24 +1,18 @@
 name: agc
 
-# Coolify solo debe tener credenciales de Infisical. El resto lo inyecta
-# `infisical run` dentro de cada contenedor (scripts/with-infisical.sh).
-# Local: sin Infisical, se usa env_file .env.local.
-
 services:
   pocketbase:
     build:
-      context: .
-      dockerfile: pocketbase/Dockerfile
+      context: ./pocketbase
+      dockerfile: Dockerfile
       args:
-        PB_VERSION: '0.28.4'
+        PB_VERSION: ${POCKETBASE_VERSION:-0.28.4}
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-      - path: .env.local
-        required: false
     ports:
       - '8090:8090'
+    environment:
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD}
     volumes:
       - pocketbase_data:/pb/pb_data
     healthcheck:
@@ -32,23 +26,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.migrate
-    restart: 'no'
-    exclude_from_hc: true
-    env_file:
-      - path: .env
-        required: false
-      - path: .env.local
-        required: false
+    restart: on-failure
     environment:
-      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
-      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
-      INFISICAL_ENV: ${INFISICAL_ENV:-production}
-      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
-      INFISICAL_PATH: ${INFISICAL_PATH:-/}
-      POCKETBASE_INTERNAL_URL: http://pocketbase:8090
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD}
     depends_on:
       pocketbase:
         condition: service_healthy
@@ -64,20 +46,21 @@ services:
       - path: .env.local
         required: false
     environment:
-      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
-      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
-      INFISICAL_ENV: ${INFISICAL_ENV:-production}
-      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
-      INFISICAL_PATH: ${INFISICAL_PATH:-/}
-      POCKETBASE_INTERNAL_URL: http://pocketbase:8090
+      NODE_ENV: ${NODE_ENV:-production}
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD}
+      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
+      MCP_URL: ${MCP_URL:-http://mcp:3333}
+      PORT: '3000'
+      HOSTNAME: 0.0.0.0
     expose:
       - '3000'
     depends_on:
       pocketbase:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   mcp:
     build:
@@ -90,20 +73,19 @@ services:
       - path: .env.local
         required: false
     environment:
-      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
-      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
-      INFISICAL_ENV: ${INFISICAL_ENV:-production}
-      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
-      INFISICAL_PATH: ${INFISICAL_PATH:-/}
-      POCKETBASE_INTERNAL_URL: http://pocketbase:8090
+      NODE_ENV: ${NODE_ENV:-production}
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD}
+      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
+      PORT: '3333'
     expose:
       - '3333'
     depends_on:
       pocketbase:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   worker:
     build:
@@ -116,18 +98,29 @@ services:
       - path: .env.local
         required: false
     environment:
-      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
-      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
-      INFISICAL_ENV: ${INFISICAL_ENV:-production}
-      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
-      INFISICAL_PATH: ${INFISICAL_PATH:-/}
-      POCKETBASE_INTERNAL_URL: http://pocketbase:8090
+      NODE_ENV: ${NODE_ENV:-production}
       POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL}
+      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD}
+      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
+      OPENROUTER_IMAGE_MODEL: ${OPENROUTER_IMAGE_MODEL:-google/gemini-2.5-flash-image}
+      OPENROUTER_VIDEO_MODEL: ${OPENROUTER_VIDEO_MODEL:-bytedance/seedance-2.0-fast}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID}
+      ELEVENLABS_MODEL_ID: ${ELEVENLABS_MODEL_ID:-eleven_multilingual_v2}
+      PEXELS_API_KEY: ${PEXELS_API_KEY}
+      PIXABAY_API_KEY: ${PIXABAY_API_KEY}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      FFMPEG_PATH: ${FFMPEG_PATH:-ffmpeg}
+      FFPROBE_PATH: ${FFPROBE_PATH:-ffprobe}
+      PORT: '3001'
     depends_on:
       pocketbase:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     volumes:
       - worker_tmp:/tmp/agc-work
     # Chromium en Docker se cuelga a mitad de encode si /dev/shm es 64 MB.

@@ -26,7 +26,7 @@ RUN apk add --no-cache ca-certificates wget && \
     adduser -D -H -u 10001 pocketbase
 
 COPY --from=fetch /tmp/pb/pocketbase /usr/local/bin/pocketbase
-COPY pocketbase/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh && \
     mkdir -p /pb/pb_data && chown -R pocketbase:pocketbase /pb
 
