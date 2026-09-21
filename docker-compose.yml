@@ -1,7 +1,7 @@
 name: agc
 
-# Secretos y config de app: Infisical (Coolify) o .env.local (dev).
-# No listarlos en environment: — Coolify los bloquea y no se pueden borrar.
+# Secretos y config: Infisical (Coolify) o .env.local (dev local con npm).
+# No uses environment: ${VAR} ni env_file: — Coolify bloquea esas claves y no se pueden borrar.
 
 services:
   pocketbase:
@@ -13,11 +13,6 @@ services:
     restart: unless-stopped
     ports:
       - '8090:8090'
-    env_file:
-      - path: .env
-        required: false
-      - path: .env.local
-        required: false
     volumes:
       - pocketbase_data:/pb/pb_data
     healthcheck:
@@ -32,11 +27,6 @@ services:
       context: .
       dockerfile: Dockerfile.migrate
     restart: on-failure
-    env_file:
-      - path: .env
-        required: false
-      - path: .env.local
-        required: false
     environment:
       POCKETBASE_URL: http://pocketbase:8090
     depends_on:
@@ -48,11 +38,6 @@ services:
       context: .
       dockerfile: Dockerfile.web
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-      - path: .env.local
-        required: false
     environment:
       POCKETBASE_URL: http://pocketbase:8090
     expose:
@@ -68,11 +53,6 @@ services:
       context: .
       dockerfile: Dockerfile.mcp
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-      - path: .env.local
-        required: false
     environment:
       POCKETBASE_URL: http://pocketbase:8090
     expose:
@@ -88,11 +68,6 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-      - path: .env.local
-        required: false
     environment:
       POCKETBASE_URL: http://pocketbase:8090
     depends_on:
