@@ -17,14 +17,6 @@ services:
         required: false
       - path: .env.local
         required: false
-    environment:
-      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
-      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
-      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
-      INFISICAL_ENV: ${INFISICAL_ENV:-production}
-      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
-      INFISICAL_PATH: ${INFISICAL_PATH:-/}
     ports:
       - '8090:8090'
     volumes:
