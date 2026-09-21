@@ -25,6 +25,7 @@ export type MusicTrack = {
   /** Duración real de la pista (la composición hace loop si el video es más largo). */
   durationSec: number
   previewUrl: string
+  remoteUrl: string
 }
 
 export const MUSIC_MOODS: { key: MusicMood | 'all'; label: string }[] = [
@@ -51,6 +52,77 @@ const PX = {
   sourceUrl: 'https://pixabay.com/music/',
 }
 
+const INCOMPETECH = 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/'
+
+export const MUSIC_REMOTE_URLS: Record<string, string> = {
+  upbeat: INCOMPETECH + encodeURIComponent('Carefree.mp3'),
+  calm: INCOMPETECH + encodeURIComponent('Dreamy Flashback.mp3'),
+  cinematic: INCOMPETECH + encodeURIComponent('Impact Moderato.mp3'),
+  real_estate: INCOMPETECH + encodeURIComponent('Somewhere Sunny.mp3'),
+  corporate: INCOMPETECH + encodeURIComponent('Local Forecast.mp3'),
+  playful: INCOMPETECH + encodeURIComponent('Fluffing a Duck.mp3'),
+  hopeful: INCOMPETECH + encodeURIComponent('Bright Wish.mp3'),
+  acoustic: INCOMPETECH + encodeURIComponent('Easy Lemon.mp3'),
+  march: INCOMPETECH + encodeURIComponent('Bumbly March.mp3'),
+  mystery: INCOMPETECH + encodeURIComponent('Hidden Agenda.mp3'),
+  px_lofi: 'https://cdn.pixabay.com/audio/2023/07/30/audio_e0908e8569.mp3',
+  px_lofi_book: 'https://cdn.pixabay.com/audio/2024/01/15/audio_9914e58808.mp3',
+  px_slow: 'https://cdn.pixabay.com/audio/2024/06/25/audio_7bfb8d2ab0.mp3',
+  px_dreams: 'https://cdn.pixabay.com/audio/2024/11/29/audio_45bbd49c34.mp3',
+  px_night: 'https://cdn.pixabay.com/audio/2023/01/01/audio_816821e627.mp3',
+  px_forest: 'https://cdn.pixabay.com/audio/2024/01/05/audio_df760de79f.mp3',
+  px_eona: 'https://cdn.pixabay.com/audio/2025/05/29/audio_b92a610839.mp3',
+  px_gardens: 'https://cdn.pixabay.com/audio/2025/02/19/audio_3b45f7d855.mp3',
+  px_piano: 'https://cdn.pixabay.com/audio/2024/10/28/audio_6438122991.mp3',
+  px_ethereal: 'https://cdn.pixabay.com/audio/2024/03/08/audio_6dff602fae.mp3',
+  px_corp_soft: 'https://cdn.pixabay.com/audio/2025/09/23/audio_ec4233c461.mp3',
+  px_corporate: 'https://cdn.pixabay.com/audio/2025/12/12/audio_6b1fec2dff.mp3',
+  px_corp_up: 'https://cdn.pixabay.com/audio/2025/09/07/audio_1dcbce3454.mp3',
+  px_corp_nc: 'https://cdn.pixabay.com/audio/2025/12/10/audio_737472d9be.mp3',
+  px_doc: 'https://cdn.pixabay.com/audio/2023/10/03/audio_ff0e1ce26c.mp3',
+  px_tech: 'https://cdn.pixabay.com/audio/2024/09/16/audio_a10608d6cd.mp3',
+  px_eco: 'https://cdn.pixabay.com/audio/2023/04/08/audio_5fd3e66ac3.mp3',
+  px_design: 'https://cdn.pixabay.com/audio/2025/05/20/audio_ec1f11ca43.mp3',
+  px_better: 'https://cdn.pixabay.com/audio/2024/01/16/audio_e2b992254f.mp3',
+  px_upbeat_px: 'https://cdn.pixabay.com/audio/2025/11/08/audio_6dfb853ab5.mp3',
+  px_energy: 'https://cdn.pixabay.com/audio/2025/07/20/audio_d39b1267f3.mp3',
+  px_miracle: 'https://cdn.pixabay.com/audio/2023/01/06/audio_d74b2d0ff4.mp3',
+  px_powerful: 'https://cdn.pixabay.com/audio/2022/10/05/audio_686ddcce85.mp3',
+  px_drop: 'https://cdn.pixabay.com/audio/2022/10/25/audio_3ea72d75c6.mp3',
+  px_afro: 'https://cdn.pixabay.com/audio/2022/04/27/audio_67bcf729cf.mp3',
+  px_amapiano: 'https://cdn.pixabay.com/audio/2023/05/07/audio_a614cb257b.mp3',
+  px_vlog: 'https://cdn.pixabay.com/audio/2023/02/27/audio_5d7788ef2d.mp3',
+  px_vlog_beat: 'https://cdn.pixabay.com/audio/2025/06/04/audio_cdce856ddb.mp3',
+  px_vlog_ad: 'https://cdn.pixabay.com/audio/2024/12/09/audio_5c5be993bd.mp3',
+  px_lifestyle: 'https://cdn.pixabay.com/audio/2023/02/03/audio_534a89f910.mp3',
+  px_travel: 'https://cdn.pixabay.com/audio/2024/04/14/audio_5d6668b1f0.mp3',
+  px_weeknds: 'https://cdn.pixabay.com/audio/2022/10/12/audio_061cead49a.mp3',
+  px_flow: 'https://cdn.pixabay.com/audio/2024/05/24/audio_46382ae035.mp3',
+  px_epic: 'https://cdn.pixabay.com/audio/2025/12/10/audio_cdd263b180.mp3',
+  px_cinema_px: 'https://cdn.pixabay.com/audio/2025/11/10/audio_2b5b4b8f9c.mp3',
+  px_trailer: 'https://cdn.pixabay.com/audio/2021/10/15/audio_2320f2b0bc.mp3',
+  px_drama: 'https://cdn.pixabay.com/audio/2023/01/27/audio_e649bbdf58.mp3',
+  px_mystery_px: 'https://cdn.pixabay.com/audio/2022/12/29/audio_265ab80d58.mp3',
+  px_risk: 'https://cdn.pixabay.com/audio/2023/01/27/audio_3d61eda8c6.mp3',
+  px_longway: 'https://cdn.pixabay.com/audio/2023/09/13/audio_ee2221f74c.mp3',
+  px_cyber: 'https://cdn.pixabay.com/audio/2025/04/21/audio_ed6f0ed574.mp3',
+  px_future: 'https://cdn.pixabay.com/audio/2023/04/17/audio_ae4d57086a.mp3',
+  px_infinity: 'https://cdn.pixabay.com/audio/2022/10/18/audio_31c2730e64.mp3',
+  px_bass: 'https://cdn.pixabay.com/audio/2024/07/30/audio_09a1a55404.mp3',
+  px_garage: 'https://cdn.pixabay.com/audio/2023/08/21/audio_802aa722fc.mp3',
+  px_jungle: 'https://cdn.pixabay.com/audio/2025/05/21/audio_fa20813ea6.mp3',
+  px_break: 'https://cdn.pixabay.com/audio/2023/10/24/audio_9408f7326a.mp3',
+  px_summer: 'https://cdn.pixabay.com/audio/2023/06/06/audio_cbcfcb18e6.mp3',
+  px_nature: 'https://cdn.pixabay.com/audio/2022/10/14/audio_9939f792cb.mp3',
+  px_soul: 'https://cdn.pixabay.com/audio/2023/05/09/audio_3dc71287de.mp3',
+  px_funk: 'https://cdn.pixabay.com/audio/2024/04/12/audio_3118cb3f2a.mp3',
+  px_fashion: 'https://cdn.pixabay.com/audio/2022/12/27/audio_d6b5851a2b.mp3',
+  px_fresh: 'https://cdn.pixabay.com/audio/2025/03/18/audio_5834a77ab9.mp3',
+  px_playful_px: 'https://cdn.pixabay.com/audio/2025/09/30/audio_43a4d0966c.mp3',
+  px_kids: 'https://cdn.pixabay.com/audio/2025/09/08/audio_7e9f339833.mp3',
+  px_news: 'https://cdn.pixabay.com/audio/2025/10/14/audio_7a423da5ba.mp3',
+}
+
 function formatDuration(sec: number) {
   if (!sec) return ''
   const m = Math.floor(sec / 60)
@@ -64,7 +136,11 @@ function noteOf(title: string, artist: string, durationSec: number) {
 }
 
 function track(
-  row: Omit<MusicTrack, 'note' | 'file' | 'previewUrl'> & { file?: string; note?: string },
+  row: Omit<MusicTrack, 'note' | 'file' | 'previewUrl' | 'remoteUrl'> & {
+    file?: string
+    note?: string
+    remoteUrl?: string
+  },
 ): MusicTrack {
   const file = row.file ?? (row.key === 'none' ? '' : `${row.key}.mp3`)
   return {
@@ -72,6 +148,7 @@ function track(
     file,
     note: row.note || noteOf(row.title, row.artist, row.durationSec),
     previewUrl: file ? `/api/music/${row.key}` : '',
+    remoteUrl: row.remoteUrl || MUSIC_REMOTE_URLS[row.key] || '',
   }
 }
 
@@ -173,6 +250,10 @@ export function findMusic(key?: string | null) {
   const fallback = MUSIC_CATALOG.find((m) => m.key === DEFAULT_MUSIC_KEY)!
   if (!key) return fallback
   return MUSIC_CATALOG.find((m) => m.key === key) || fallback
+}
+
+export function musicRemoteUrl(key: string) {
+  return MUSIC_REMOTE_URLS[key] || ''
 }
 
 export function musicPreviewPath(key: string) {

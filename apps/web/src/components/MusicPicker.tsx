@@ -39,54 +39,56 @@ export function MusicPicker({
   }, [mood, query])
 
   useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    const onEnded = () => setPlaying(null)
+    const onError = () => {
+      setPlaying(null)
+      const current = audio.getAttribute('data-key')
+      if (current) setFailed(current)
+    }
+    audio.addEventListener('ended', onEnded)
+    audio.addEventListener('error', onError)
     return () => {
-      audioRef.current?.pause()
-      audioRef.current = null
+      audio.pause()
+      audio.removeEventListener('ended', onEnded)
+      audio.removeEventListener('error', onError)
     }
   }, [])
 
-  function stopPreview() {
-    audioRef.current?.pause()
-    audioRef.current = null
-    setPlaying(null)
-  }
-
   function choose(next: string) {
     setKey(next)
-    if (next === 'none') stopPreview()
+    if (next === 'none') {
+      audioRef.current?.pause()
+      setPlaying(null)
+    }
   }
 
   async function togglePreview(trackKey: string, previewUrl: string) {
-    if (!previewUrl) return
+    const audio = audioRef.current
+    if (!audio || !previewUrl) return
     if (playing === trackKey) {
-      stopPreview()
+      audio.pause()
+      setPlaying(null)
       return
     }
-    stopPreview()
     setFailed(null)
-    const audio = new Audio(previewUrl)
-    audio.preload = 'metadata'
-    audioRef.current = audio
-    audio.addEventListener('ended', () => {
-      if (audioRef.current === audio) setPlaying(null)
-    })
-    audio.addEventListener('error', () => {
-      if (audioRef.current === audio) {
-        setPlaying(null)
-        setFailed(trackKey)
-      }
-    })
+    audio.pause()
+    audio.setAttribute('data-key', trackKey)
+    audio.src = previewUrl
     try {
       await audio.play()
       setPlaying(trackKey)
       setKey(trackKey)
     } catch {
+      setPlaying(null)
       setFailed(trackKey)
     }
   }
 
   return (
     <div className="sm:col-span-2 lg:col-span-3">
+      <audio ref={audioRef} preload="none" className="sr-only" />
       <input type="hidden" name={name} value={key} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <label className="block min-w-0 flex-1">
