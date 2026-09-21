@@ -1,14 +1,14 @@
 name: agc
 
-# Coolify/Infisical escriben un .env en el deploy. Hay que montarlo (env_file)
-# o referenciar ${VAR} para que el valor entre al contenedor.
-# migrate/web/worker/mcp mueren sin POCKETBASE_ADMIN_* — de ahí el crash-loop.
+# Coolify solo debe tener credenciales de Infisical. El resto lo inyecta
+# `infisical run` dentro de cada contenedor (scripts/with-infisical.sh).
+# Local: sin Infisical, se usa env_file .env.local.
 
 services:
   pocketbase:
     build:
-      context: ./pocketbase
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: pocketbase/Dockerfile
       args:
         PB_VERSION: '0.28.4'
     restart: unless-stopped
@@ -18,8 +18,13 @@ services:
       - path: .env.local
         required: false
     environment:
-      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
-      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
+      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
+      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
+      INFISICAL_ENV: ${INFISICAL_ENV:-production}
+      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
+      INFISICAL_PATH: ${INFISICAL_PATH:-/}
     ports:
       - '8090:8090'
     volumes:
@@ -43,10 +48,15 @@ services:
       - path: .env.local
         required: false
     environment:
+      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
+      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
+      INFISICAL_ENV: ${INFISICAL_ENV:-production}
+      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
+      INFISICAL_PATH: ${INFISICAL_PATH:-/}
       POCKETBASE_INTERNAL_URL: http://pocketbase:8090
       POCKETBASE_URL: http://pocketbase:8090
-      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
-      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
     depends_on:
       pocketbase:
         condition: service_healthy
@@ -62,12 +72,15 @@ services:
       - path: .env.local
         required: false
     environment:
+      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
+      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
+      INFISICAL_ENV: ${INFISICAL_ENV:-production}
+      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
+      INFISICAL_PATH: ${INFISICAL_PATH:-/}
       POCKETBASE_INTERNAL_URL: http://pocketbase:8090
       POCKETBASE_URL: http://pocketbase:8090
-      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
-      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
-      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
-      MCP_URL: ${MCP_URL:-http://mcp:3333}
     expose:
       - '3000'
     depends_on:
@@ -85,11 +98,15 @@ services:
       - path: .env.local
         required: false
     environment:
+      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
+      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
+      INFISICAL_ENV: ${INFISICAL_ENV:-production}
+      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
+      INFISICAL_PATH: ${INFISICAL_PATH:-/}
       POCKETBASE_INTERNAL_URL: http://pocketbase:8090
       POCKETBASE_URL: http://pocketbase:8090
-      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
-      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
-      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
     expose:
       - '3333'
     depends_on:
@@ -107,11 +124,15 @@ services:
       - path: .env.local
         required: false
     environment:
+      INFISICAL_TOKEN: ${INFISICAL_TOKEN:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_ID: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_ID:-}
+      INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET: ${INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET:-}
+      INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:-}
+      INFISICAL_ENV: ${INFISICAL_ENV:-production}
+      INFISICAL_API_URL: ${INFISICAL_API_URL:-}
+      INFISICAL_PATH: ${INFISICAL_PATH:-/}
       POCKETBASE_INTERNAL_URL: http://pocketbase:8090
       POCKETBASE_URL: http://pocketbase:8090
-      POCKETBASE_ADMIN_EMAIL: ${POCKETBASE_ADMIN_EMAIL:?}
-      POCKETBASE_ADMIN_PASSWORD: ${POCKETBASE_ADMIN_PASSWORD:?}
-      APP_URL: ${APP_URL:-https://agc.ideapunkt.xyz}
     depends_on:
       pocketbase:
         condition: service_healthy

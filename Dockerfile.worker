@@ -23,9 +23,13 @@ COPY packages/remotion packages/remotion
 COPY apps/worker apps/worker
 COPY scripts scripts
 RUN node scripts/ensure-music.mjs
+COPY scripts/with-infisical.sh /usr/local/bin/with-infisical
+RUN chmod +x /usr/local/bin/with-infisical && npm install -g @infisical/cli
 WORKDIR /app/apps/worker
 ENV NODE_ENV=production
 ENV REMOTION_CHROME_EXECUTABLE=/usr/bin/chromium
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV HOME=/tmp
 EXPOSE 3001
+ENTRYPOINT ["with-infisical"]
 CMD ["node", "--import", "tsx", "src/index.ts"]
