@@ -14,6 +14,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       video_model: String(form.get('video_model') || '') || undefined,
       refresh_motion: form.get('refresh_motion') === '1' || form.get('refresh_motion') === 'on',
       rerun_all_clips: form.get('rerun_all_clips') === '1' || form.get('rerun_all_clips') === 'on',
+      clip_retry: form.get('clip_retry') === '1',
     })
     return redirect303(req, `/app/videos/${id}?reopened=1`)
   } catch (err) {

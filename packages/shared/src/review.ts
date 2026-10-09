@@ -17,6 +17,7 @@ import {
 } from './schemas'
 import {
   DEFAULT_VIDEO_MODEL_KEY,
+  findVideoModel,
   isKenBurnsVideoModel,
   resolveAiVideoModel,
   sceneWantsMotion,
@@ -580,10 +581,14 @@ export async function reopenVideoStage(
   }
 
   const job = await loadLatestJob(pb, videoId)
-  const payloadPatch: Record<string, unknown> = { run_token: crypto.randomUUID() }
+  const clipRetry = target === 'ai_clips' && Boolean(input.clip_retry)
+  const payloadPatch: Record<string, unknown> = {
+    run_token: crypto.randomUUID(),
+    clip_retry: clipRetry,
+  }
   const videoPatch: Record<string, unknown> = {
     error: '',
-    mode: 'guided',
+    ...(clipRetry ? {} : { mode: 'guided' }),
     progress: {
       ...emptyProgress(),
       message: 'Reencolado',
@@ -640,17 +645,23 @@ export async function reopenVideoStage(
         clipUploadId: undefined,
       }))
     }
-    if (
-      target === 'ai_clips' &&
-      draft.scenes.some(
-        (scene) =>
-          sceneWantsMotion(scene, videoPatch.video_model || video.video_model) &&
-          !scene.motionPrompt?.trim(),
-      )
-    ) {
-      target = 'motion'
-    }
     videoPatch.draft = draft
+    if (clipRetry) {
+      const modelKey = String(videoPatch.video_model || video.video_model || '')
+      const modelLabel = findVideoModel(modelKey).label
+      videoPatch.progress = {
+        ...emptyProgress(),
+        phase: 'ai_clips',
+        percent: 36,
+        message: `Reintentando clips con ${modelLabel}`,
+        lines: [
+          {
+            t: new Date().toISOString(),
+            text: `clip_retry · ${modelKey} · guión y stills se conservan`,
+          },
+        ],
+      }
+    }
 
     const writeMotionFirst =
       target === 'motion' &&
@@ -707,8 +718,8 @@ export async function reopenVideoStage(
   }
 
   const resumeFrom = target === 'ai_clips' ? 'ai_clips' : kind === 'social_post' ? 'render' : 'tts'
-  videoPatch.status = 'queued'
-  videoPatch.stage = 'queued'
+  videoPatch.status = resumeFrom === 'ai_clips' ? 'ai_clips' : 'queued'
+  videoPatch.stage = resumeFrom === 'ai_clips' ? 'ai_clips' : 'queued'
   videoPatch.review_gate = ''
   payloadPatch.resume_from = resumeFrom
   await pb.collection('videos').update(video.id, videoPatch)

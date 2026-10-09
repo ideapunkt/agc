@@ -1,8 +1,6 @@
 import { notFound } from 'next/navigation'
 import {
   SOCIAL_SIZES,
-  VIDEO_MODEL_CATALOG,
-  fallbackVideoModel,
   findVoice,
   formatDurationLabel,
   includedTourPhotos,
@@ -36,6 +34,7 @@ import { CaptionLookEditor } from '@/components/CaptionLookEditor'
 import { BumperLookEditor } from '@/components/BumperLookEditor'
 import { VideoLookEditor } from '@/components/VideoLookEditor'
 import { ProjectControls } from '@/components/ProjectControls'
+import { ClipRetryForm } from '@/components/ClipRetryForm'
 import { loadProductionQueue } from '@/server/queue'
 
 export default async function VideoDetailPage({
@@ -446,45 +445,18 @@ function AiStoryboard({
 }) {
   const wanted = draft.scenes.filter((scene) => sceneWantsMotion(scene, videoModel))
   const missing = wanted.filter((scene) => !scene.clipPath && !scene.clipUploadId).length
-  const liveModels = VIDEO_MODEL_CATALOG.filter((model) => model.key !== 'ken_burns')
-  const seedanceAlt = videoModel.startsWith('bytedance/') ? fallbackVideoModel(videoModel) : null
-  const retryModel =
-    seedanceAlt ||
-    (liveModels.some((model) => model.key === videoModel) ? videoModel : liveModels[0]?.key)
 
   return (
     <section className="mt-8 border border-line bg-surface p-6">
       <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">Stills</p>
       <h2 className="mt-2 text-xl font-semibold">Storyboard</h2>
       {missing > 0 && !kenBurns ? (
-        <div className="mt-2 space-y-3">
-          <p className="text-sm text-primary">
-            {missing} de {wanted.length} tomas no tienen clip IA. Seedance suele cortar stills con
-            caras; las imágenes se conservan. Cambiá de modelo y reintentá solo esas tomas.
-          </p>
-          <form action={`/api/videos/${videoId}/reopen`} method="post" className="max-w-md space-y-3">
-            <input type="hidden" name="target" value="ai_clips" />
-            <label className="block">
-              <span className="font-mono text-xs text-muted">Modelo para reintentar</span>
-              <select
-                name="video_model"
-                defaultValue={retryModel}
-                className="mt-1 w-full border border-line bg-bg px-3 py-2 text-sm"
-              >
-                {liveModels.map((model) => (
-                  <option key={model.key} value={model.key}>
-                    {model.label}
-                    {model.note ? ` · ${model.note}` : ''}
-                    {model.key.startsWith('google/veo') ? ' · suele aceptar caras' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="bg-primary px-4 py-2 text-sm font-semibold text-white">
-              Reintentar las {missing} tomas
-            </button>
-          </form>
-        </div>
+        <ClipRetryForm
+          videoId={videoId}
+          missing={missing}
+          wanted={wanted.length}
+          videoModel={videoModel}
+        />
       ) : (
         <p className="mt-2 text-sm text-muted">
           {kenBurns
@@ -513,7 +485,7 @@ function AiStoryboard({
               <figcaption className="px-2 py-2 font-mono text-[11px] text-muted">
                 {index + 1}. {scene.onScreenTitle || 'escena'}
                 {' · '}
-                {live ? 'animada' : paneo ? 'paneo' : 'paneo (sin clip IA)'}
+                {live ? 'animada' : paneo ? 'paneo' : 'sin clip IA'}
               </figcaption>
             </figure>
           )

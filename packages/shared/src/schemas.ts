@@ -252,6 +252,8 @@ export const reopenStageInput = z.object({
   refresh_motion: z.boolean().optional(),
   /** Si false (default), Animar stills solo pide las tomas sin clip guardado. */
   rerun_all_clips: z.boolean().optional(),
+  /** Reintento del storyboard: anima las tomas sin clip y sigue hasta el render. */
+  clip_retry: z.boolean().optional(),
 })
 
 export const createRealEstateInput = z.object({

@@ -63,6 +63,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     bumper?: string
     mode?: 'auto' | 'guided'
     resume_from?: 'start' | 'images' | 'images_continue' | 'motion' | 'ai_clips' | 'tts' | 'captions'
+    clip_retry?: boolean
     run_token?: string
     target_duration_sec?: number
     captionLook?: unknown
@@ -79,7 +80,11 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     payload.image_model || video.image_model || process.env.OPENROUTER_IMAGE_MODEL || DEFAULT_IMAGE_MODEL_KEY,
   )
   const videoModel = String(
-    video.video_model || payload.video_model || process.env.OPENROUTER_VIDEO_MODEL || DEFAULT_VIDEO_MODEL_KEY,
+    (payload.clip_retry && payload.video_model) ||
+      video.video_model ||
+      payload.video_model ||
+      process.env.OPENROUTER_VIDEO_MODEL ||
+      DEFAULT_VIDEO_MODEL_KEY,
   )
   const style = findVisualStyle(
     payload.visual_style || video.visual_style || DEFAULT_STYLE_KEY,
@@ -97,6 +102,9 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     payload.motion === 'presenter' ||
     (video.draft as { motionIntent?: string } | undefined)?.motionIntent === 'presenter'
   if (presenter) return producePresenterVideo(pb, job)
+  if (payload.clip_retry && videoModel !== String(video.video_model || '')) {
+    await pb.collection('videos').update(videoId, { video_model: videoModel })
+  }
 
   const { workDir, publicDir } = await prepareWorkDir(videoId)
   const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)
@@ -204,6 +212,17 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         await pauseReview(pb, job.id, videoId, 'script')
         return { paused: true, gate: 'script' }
       }
+    }
+
+    if (payload.clip_retry && resumeFrom === 'ai_clips') {
+      await log({
+        status: 'ai_clips',
+        phase: 'ai_clips',
+        percent: 36,
+        etaSec: draft.scenes.length * 90,
+        message: `Reintentando clips con ${videoModel}`,
+        line: `clip_retry · ${videoModel} · guión y stills se conservan`,
+      })
     }
 
     if (resumeFrom !== 'tts' && resumeFrom !== 'ai_clips' && resumeFrom !== 'motion') {
@@ -361,7 +380,13 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       line: `clips listos ${clipsReady}/${draft.scenes.length} · upload=${draft.scenes.filter((s) => s.clipUploadId).length}`,
     })
 
-    if (!useKenBurns && resumeFrom !== 'tts' && resumeFrom !== 'ai_clips') {
+    const motionMissing =
+      !useKenBurns &&
+      resumeFrom !== 'tts' &&
+      draft.scenes.some(
+        (scene) => sceneWantsMotion(scene, videoModel) && !scene.motionPrompt?.trim(),
+      )
+    if (!useKenBurns && resumeFrom !== 'tts' && (resumeFrom !== 'ai_clips' || motionMissing)) {
       const animateScenes = draft.scenes
         .map((scene, i) => ({ scene, i }))
         .filter(({ scene }) => sceneWantsMotion(scene, videoModel))
@@ -398,7 +423,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         await pb.collection('videos').update(videoId, { draft })
         await ledger(pb, userId, videoId, 'openrouter', 1, { phase: 'motion' })
       }
-      if (mode === 'guided') {
+      if (mode === 'guided' && resumeFrom !== 'ai_clips') {
         await pauseReview(pb, job.id, videoId, 'motion')
         return { paused: true, gate: 'motion' }
       }
@@ -425,7 +450,15 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         if (scene.clipPath && (await exists(join(publicDir, scene.clipPath)))) continue
         if (scene.clipUploadId) continue
         const imageFile = scene.imagePath
-        if (!imageFile) continue
+        if (!imageFile) {
+          await log({
+            status: 'ai_clips',
+            phase: 'ai_clips',
+            message: `Escena ${i + 1} sin still: no se puede animar`,
+            line: `video ${i + 1}/${draft.scenes.length} SKIP · sin imagen · ${videoModel}`,
+          })
+          continue
+        }
         const imageAbs = join(publicDir, imageFile)
         const dataUrl = await stillDataUrlForVideo(imageAbs, publicDir, orientation)
         await log({
@@ -545,7 +578,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
         line: `locución ${countWords(draft.scenes.map((s) => s.narration).join(' '))} pal · ${draft.scenes.length} tomas`,
       })
     }
-    if (mode === 'guided' && resumeFrom !== 'tts') {
+    if (mode === 'guided' && resumeFrom !== 'tts' && !payload.clip_retry) {
       await pauseReview(pb, job.id, videoId, 'clips')
       return { paused: true, gate: 'clips' }
     }
