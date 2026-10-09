@@ -44,6 +44,7 @@ export type HubCatalog = {
 
 const TABS = [
   { id: 'stock', label: 'Video con stock', note: 'prompt → clips reales' },
+  { id: 'presenter', label: 'Presentador + stock', note: 'avatar hablando · clips reales' },
   { id: 'ai', label: 'Video con IA', note: 'prompt → imágenes generadas' },
   { id: 'real_estate', label: 'Real estate', note: 'vos curás las fotos · recorrido' },
   { id: 'social', label: 'Post para redes', note: 'placa o carrusel' },
@@ -91,6 +92,7 @@ export function CreateProjectHub({ catalog }: { catalog: HubCatalog }) {
 
       <div className="mt-6">
         {tab === 'stock' ? <StockForm catalog={catalog} /> : null}
+        {tab === 'presenter' ? <PresenterForm catalog={catalog} /> : null}
         {tab === 'ai' ? <AiForm catalog={catalog} /> : null}
         {tab === 'real_estate' ? <RealEstateForm catalog={catalog} /> : null}
         {tab === 'social' ? <SocialForm catalog={catalog} /> : null}
@@ -381,13 +383,11 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
   const [durationSec, setDurationSec] = useState(DEFAULT_DURATION_SEC)
   const [videoModel, setVideoModel] = useState(catalog.defaultVideoModel)
-  const [motion, setMotion] = useState<'animate' | 'ken_burns' | 'presenter'>('animate')
-  const [avatarId, setAvatarId] = useState('')
   const [logoKey, setLogoKey] = useState('')
   const [bumper, setBumper] = useState('out')
   const plan = scenePlan({
     durationSec,
-    videoModel: motion === 'ken_burns' ? 'ken_burns' : catalog.defaultVideoModel,
+    videoModel: videoModel === 'ken_burns' ? 'ken_burns' : videoModel,
   })
   return (
     <form action="/api/videos/create-ai" method="post" className="space-y-5">
@@ -402,15 +402,11 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
           className={`${fieldClass} leading-relaxed`}
         />
         <span className="mt-1 block text-xs text-muted">
-          {motion === 'presenter'
-            ? 'Describí a la persona y el escenario abajo. La cara se guarda y se puede reusar en otros lugares, con otra ropa y otro fondo.'
-            : 'El estilo se aplica a todas las stills. El movimiento lo pedís aparte: la IA propone cómo se animan personajes y objetos, y lo podés editar antes de gastar clips.'}
+          El estilo se aplica a todas las stills. El movimiento lo pedís aparte: la IA propone cómo
+          se animan personajes y objetos, y lo podés editar antes de gastar clips.
         </span>
       </label>
 
-      {motion === 'presenter' ? (
-        <input type="hidden" name="visual_style" value={catalog.defaultVisualStyle} />
-      ) : (
       <label className="block">
         <span className={labelClass}>Estilo visual</span>
         <select
@@ -430,7 +426,6 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
           imágenes antes de gastar en animación.
         </span>
       </label>
-      )}
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <ModeField />
@@ -438,11 +433,7 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
         <DurationField
           value={durationSec}
           onChange={setDurationSec}
-          hint={
-            motion === 'presenter'
-              ? `${plan.sceneCount} escenas · presentador + stock · la voz se mide antes del avatar`
-              : `${plan.sceneCount} escenas · clip ${plan.clipSec}s · locución ~${plan.speechSec}s por toma`
-          }
+          hint={`${plan.sceneCount} escenas · clip ${plan.clipSec}s · locución ~${plan.speechSec}s por toma`}
         />
         <LanguageField />
         <VoiceField catalog={catalog} />
@@ -474,10 +465,6 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
       <MotionField
         catalog={catalog}
         videoModel={videoModel}
-        motion={motion}
-        onMotionChange={setMotion}
-        avatarId={avatarId}
-        onAvatarChange={setAvatarId}
         onVideoModelChange={setVideoModel}
       />
 
@@ -496,7 +483,132 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
       <CaptionLookEditor orientation={orientation} />
 
       <button type="submit" className={submitClass}>
-        {motion === 'presenter' ? 'Generar presentador + stock' : 'Generar video con IA'}
+        Generar video con IA
+      </button>
+    </form>
+  )
+}
+
+function PresenterForm({ catalog }: { catalog: HubCatalog }) {
+  const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical')
+  const [durationSec, setDurationSec] = useState(DEFAULT_DURATION_SEC)
+  const [avatarId, setAvatarId] = useState('')
+  const [logoKey, setLogoKey] = useState('')
+  const [bumper, setBumper] = useState('out')
+  const plan = scenePlan({ durationSec, videoModel: catalog.defaultVideoModel })
+  return (
+    <form action="/api/videos/create-ai" method="post" className="space-y-5">
+      <input type="hidden" name="motion" value="presenter" />
+      <input type="hidden" name="video_model" value="heygen/avatar-iv" />
+      <input type="hidden" name="visual_style" value={catalog.defaultVisualStyle} />
+      <label className="block">
+        <span className={labelClass}>Qué querés contar</span>
+        <textarea
+          name="prompt"
+          required
+          minLength={12}
+          rows={4}
+          placeholder="Video para promocionar el servicio de mudanzas locales: rápido, precio fijo y seguro incluido."
+          className={`${fieldClass} leading-relaxed`}
+        />
+        <span className="mt-1 block text-xs text-muted">
+          El presentador abre y cierra. El medio son clips de stock. La voz se genera antes que el
+          avatar.
+        </span>
+      </label>
+      {catalog.avatars.length ? (
+        <label className="block">
+          <span className={labelClass}>Avatar guardado</span>
+          <select
+            name="avatar_id"
+            value={avatarId}
+            onChange={(event) => setAvatarId(event.target.value)}
+            className={fieldClass}
+          >
+            <option value="">Nuevo, a partir de la descripción</option>
+            {catalog.avatars.map((avatar) => (
+              <option key={avatar.id} value={avatar.id}>
+                {avatar.name}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs text-muted">
+            La cara se conserva. Este video la viste en otros lugares, con otra ropa y otro fondo.
+          </span>
+        </label>
+      ) : (
+        <input type="hidden" name="avatar_id" value="" />
+      )}
+      <label className="block">
+        <span className={labelClass}>La persona</span>
+        <textarea
+          name="person"
+          required={!avatarId}
+          rows={3}
+          maxLength={2000}
+          placeholder="Mujer de unos 35 años, piel morena, pelo negro corto, mirada directa. Rasgos concretos, sin estilo de dibujo."
+          className={`${fieldClass} leading-relaxed`}
+        />
+      </label>
+      <label className="block">
+        <span className={labelClass}>Escenario de partida</span>
+        <textarea
+          name="scenario"
+          required
+          rows={3}
+          maxLength={2000}
+          placeholder="Oficina luminosa, camisa azul, fondo de cajas de mudanza y un camión en la calle."
+          className={`${fieldClass} leading-relaxed`}
+        />
+        <span className="mt-1 block text-xs text-muted">
+          El retrato sale de frente y con la boca cerrada. Cada toma del presentador puede cambiar
+          este lugar, la ropa y el fondo.
+        </span>
+      </label>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ModeField />
+        <OrientationField value={orientation} onChange={setOrientation} />
+        <DurationField
+          value={durationSec}
+          onChange={setDurationSec}
+          hint={`${plan.sceneCount} escenas · presentador + stock`}
+        />
+        <LanguageField />
+        <VoiceField catalog={catalog} />
+        <MusicField catalog={catalog} defaultKey="cinematic" />
+        <BrandFields
+          catalog={catalog}
+          logoKey={logoKey}
+          onLogoChange={setLogoKey}
+          bumper={bumper}
+          onBumperChange={setBumper}
+        />
+        <label className="block">
+          <span className={labelClass}>Modelo de imagen</span>
+          <select name="image_model" defaultValue={catalog.defaultImageModel} className={fieldClass}>
+            {catalog.imageModels.map((model) => (
+              <option key={model.key} value={model.key}>
+                {model.label}
+                {model.note ? ` · ${model.note}` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {bumper !== 'none' ? (
+        <BumperLookEditor
+          orientation={orientation}
+          defaultLook={catalog.defaultBumperLook}
+          logoUrl={logoFileUrl(catalog, logoKey)}
+          brandName={catalog.brandName}
+          contactUrl={catalog.defaultContactUrl}
+          contactPhone={catalog.defaultContactPhone}
+          previewKind={bumper === 'in_out' ? 'in' : 'out'}
+        />
+      ) : null}
+      <CaptionLookEditor orientation={orientation} />
+      <button type="submit" className={submitClass}>
+        Generar presentador + stock
       </button>
     </form>
   )
@@ -505,26 +617,19 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
 function MotionField({
   catalog,
   videoModel,
-  motion,
-  onMotionChange,
-  avatarId,
-  onAvatarChange,
   onVideoModelChange,
 }: {
   catalog: HubCatalog
   videoModel: string
-  motion: 'animate' | 'ken_burns' | 'presenter'
-  onMotionChange: (motion: 'animate' | 'ken_burns' | 'presenter') => void
-  avatarId: string
-  onAvatarChange: (id: string) => void
   onVideoModelChange: (key: string) => void
 }) {
+  const motion = videoModel === 'ken_burns' ? 'ken_burns' : 'animate'
   const liveModels = catalog.videoModels.filter((model) => model.key !== 'ken_burns')
 
   return (
     <fieldset className="border border-line p-4">
       <legend className={labelClass}>Movimiento de escena</legend>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label
           className={`flex cursor-pointer flex-col gap-1 border px-3 py-3 text-sm ${
             motion === 'animate' ? 'border-primary bg-primary/10' : 'border-line'
@@ -537,7 +642,6 @@ function MotionField({
               value="animate"
               checked={motion === 'animate'}
               onChange={() => {
-                onMotionChange('animate')
                 if (videoModel === 'ken_burns') onVideoModelChange(catalog.defaultVideoModel)
               }}
             />
@@ -546,25 +650,6 @@ function MotionField({
           <span className="pl-6 text-xs text-muted">
             La IA propone el movimiento de personajes, objetos y entorno. Lo editás en la
             revisión. Gasta clips de video.
-          </span>
-        </label>
-        <label
-          className={`flex cursor-pointer flex-col gap-1 border px-3 py-3 text-sm ${
-            motion === 'presenter' ? 'border-primary bg-primary/10' : 'border-line'
-          }`}
-        >
-          <span className="flex items-center gap-2 font-medium">
-            <input
-              type="radio"
-              name="motion"
-              value="presenter"
-              checked={motion === 'presenter'}
-              onChange={() => onMotionChange('presenter')}
-            />
-            Presentador + stock
-          </span>
-          <span className="pl-6 text-xs text-muted">
-            Unas tomas las habla un avatar y otras son stock. La voz se genera primero.
           </span>
         </label>
         <label
@@ -578,7 +663,7 @@ function MotionField({
               name="motion"
               value="ken_burns"
               checked={motion === 'ken_burns'}
-              onChange={() => onMotionChange('ken_burns')}
+              onChange={() => onVideoModelChange('ken_burns')}
             />
             Solo paneo
           </span>
@@ -604,60 +689,6 @@ function MotionField({
             ))}
           </select>
         </label>
-      ) : motion === 'presenter' ? (
-        <div className="mt-4 space-y-4">
-          <input type="hidden" name="video_model" value="heygen/avatar-iv" />
-          {catalog.avatars.length ? (
-            <label className="block">
-              <span className={labelClass}>Avatar guardado</span>
-              <select
-                name="avatar_id"
-                value={avatarId}
-                onChange={(event) => onAvatarChange(event.target.value)}
-                className={fieldClass}
-              >
-                <option value="">Nuevo, a partir de la descripción</option>
-                {catalog.avatars.map((avatar) => (
-                  <option key={avatar.id} value={avatar.id}>
-                    {avatar.name}
-                  </option>
-                ))}
-              </select>
-              <span className="mt-1 block text-xs text-muted">
-                La cara se conserva. Este video la viste en otros lugares, con otra ropa y otro
-                fondo.
-              </span>
-            </label>
-          ) : (
-            <input type="hidden" name="avatar_id" value="" />
-          )}
-          <label className="block">
-            <span className={labelClass}>La persona</span>
-            <textarea
-              name="person"
-              required={!avatarId}
-              rows={3}
-              maxLength={2000}
-              placeholder="Mujer de unos 35 años, piel morena, pelo negro corto, mirada directa. Rasgos concretos, sin estilo de dibujo."
-              className={`${fieldClass} leading-relaxed`}
-            />
-          </label>
-          <label className="block">
-            <span className={labelClass}>Escenario de partida</span>
-            <textarea
-              name="scenario"
-              required
-              rows={3}
-              maxLength={2000}
-              placeholder="Cocina de un café de especialidad, delantal de lino crudo, luz de mañana, barra de madera al fondo."
-              className={`${fieldClass} leading-relaxed`}
-            />
-            <span className="mt-1 block text-xs text-muted">
-              El retrato sale de frente y con la boca cerrada. Cada toma del presentador puede
-              cambiar este lugar, la ropa y el fondo.
-            </span>
-          </label>
-        </div>
       ) : (
         <input type="hidden" name="video_model" value="ken_burns" />
       )}
