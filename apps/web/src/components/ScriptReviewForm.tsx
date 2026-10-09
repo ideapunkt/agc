@@ -3,6 +3,7 @@ import {
   findVideoLook,
   findVisualStyle,
   formatDurationLabel,
+  IMAGE_MODEL_CATALOG,
   narrationBudget,
   type VideoDraft,
 } from '@agc/shared'
@@ -75,12 +76,45 @@ export function ScriptReviewForm({
         <section className="border border-line bg-surface p-6">
           <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">Presentador</p>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            La cara queda fija. Cada toma de avatar cambia lugar, ropa y fondo. Las otras tomas son
-            stock.
+            Elegí la cara. Después marcá en cada escena si habla el presentador o entra stock, y qué
+            hace en esa toma.
           </p>
           <p className="mt-4 text-sm">{draft.presenter.person}</p>
           <p className="mt-2 text-sm text-muted">{draft.presenter.scenario}</p>
-          {draft.presenter.portraitUrl ? (
+          {planningShots && (draft.presenter.portraitOptions?.length || draft.presenter.portraitUrl) ? (
+            <div className="mt-4 flex flex-wrap gap-3">
+              {(draft.presenter.portraitOptions?.length
+                ? draft.presenter.portraitOptions
+                : [
+                    {
+                      uploadId: draft.presenter.portraitUploadId || 'current',
+                      url: draft.presenter.portraitUrl || '',
+                      model: '',
+                    },
+                  ]
+              ).map((option) => (
+                <label key={option.uploadId} className="block w-36 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="portrait_upload_id"
+                    value={option.uploadId}
+                    defaultChecked={option.uploadId === draft.presenter?.portraitUploadId}
+                  />
+                  {option.url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={option.url}
+                      alt="Variante del presentador"
+                      className="aspect-[9/16] w-36 border border-line object-cover"
+                    />
+                  ) : null}
+                  <span className="mt-1 block font-mono text-[10px] text-muted">
+                    {option.model || 'cara actual'}
+                  </span>
+                </label>
+              ))}
+            </div>
+          ) : draft.presenter.portraitUrl ? (
             <div className="mt-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -88,6 +122,28 @@ export function ScriptReviewForm({
                 alt="Retrato del presentador"
                 className="aspect-[9/16] w-36 border border-line object-cover"
               />
+            </div>
+          ) : null}
+          {planningShots ? (
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <label className="block">
+                <span className="font-mono text-xs text-muted">Otra cara con otro modelo</span>
+                <select name="portrait_model" defaultValue="black-forest-labs/flux.2-pro" className="mt-2 border border-line bg-bg px-3 py-2 text-sm">
+                  {IMAGE_MODEL_CATALOG.map((model) => (
+                    <option key={model.key} value={model.key}>
+                      {model.label}
+                      {model.note ? ` · ${model.note}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="submit"
+                formAction={`/api/videos/${videoId}/portrait`}
+                className="border border-line px-3 py-2 font-mono text-xs hover:border-muted"
+              >
+                Generar otra cara
+              </button>
             </div>
           ) : null}
         </section>
@@ -172,12 +228,22 @@ export function ScriptReviewForm({
         <div className="mt-6 space-y-6">
           {draft.scenes.map((scene, index) => (
             <div key={index} className="border border-line bg-bg p-4">
-              <p className="font-mono text-xs text-accent">
-                Escena {index + 1}
-                {scene.visualSource === 'avatar' ? ' · presentador' : ''}
-                {scene.visualSource === 'stock' ? ' · stock' : ''}
-              </p>
-              <input type="hidden" name={`scene_${index}_visualSource`} value={scene.visualSource || ''} />
+              <p className="font-mono text-xs text-accent">Escena {index + 1}</p>
+              {presenter ? (
+                <label className="mt-3 block max-w-xs">
+                  <span className="font-mono text-xs text-muted">Esta toma</span>
+                  <select
+                    name={`scene_${index}_visualSource`}
+                    defaultValue={scene.visualSource === 'stock' ? 'stock' : 'avatar'}
+                    className="mt-2 w-full border border-line bg-surface px-3 py-2 text-sm"
+                  >
+                    <option value="avatar">Presentador (IA)</option>
+                    <option value="stock">Stock</option>
+                  </select>
+                </label>
+              ) : (
+                <input type="hidden" name={`scene_${index}_visualSource`} value={scene.visualSource || ''} />
+              )}
               <input
                 type="hidden"
                 name={`scene_${index}_imagePath`}
@@ -268,16 +334,28 @@ export function ScriptReviewForm({
                   />
                 </label>
               </div>
-              {scene.visualSource === 'avatar' ? (
-                <label className="mt-3 block">
-                  <span className="font-mono text-xs text-muted">Lugar, ropa y fondo</span>
-                  <textarea
-                    name={`scene_${index}_setting`}
-                    rows={2}
-                    defaultValue={scene.setting || ''}
-                    className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-sm"
-                  />
-                </label>
+              {presenter ? (
+                <>
+                  <label className="mt-3 block">
+                    <span className="font-mono text-xs text-muted">Lugar, ropa y fondo (si es presentador)</span>
+                    <textarea
+                      name={`scene_${index}_setting`}
+                      rows={2}
+                      defaultValue={scene.setting || ''}
+                      className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                  <label className="mt-3 block">
+                    <span className="font-mono text-xs text-muted">Acción de la escena (si es presentador)</span>
+                    <textarea
+                      name={`scene_${index}_action`}
+                      rows={2}
+                      defaultValue={scene.action || ''}
+                      placeholder="Camina hacia la cámara con una caja en las manos."
+                      className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                </>
               ) : (
                 <input type="hidden" name={`scene_${index}_setting`} value={scene.setting || ''} />
               )}

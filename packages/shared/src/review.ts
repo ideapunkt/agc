@@ -193,11 +193,64 @@ export async function updateVideoDraft(
         }
       })
     }
+    if (parsed.motionIntent === 'presenter' && previous.success && previous.data.presenter) {
+      const choice = (draftRaw as { presenter?: { portraitUploadId?: string } })?.presenter?.portraitUploadId
+      const options = previous.data.presenter.portraitOptions || []
+      const picked = choice ? options.find((option) => option.uploadId === choice) : undefined
+      parsed.presenter = {
+        ...previous.data.presenter,
+        ...parsed.presenter,
+        person: previous.data.presenter.person,
+        scenario: previous.data.presenter.scenario,
+        portraitOptions: options,
+        portraitRequest: undefined,
+        ...(picked
+          ? {
+              portraitUploadId: picked.uploadId,
+              portraitUrl: picked.url,
+              portraitPath: undefined,
+              avatarId: picked.avatarId || previous.data.presenter.avatarId,
+            }
+          : {
+              portraitUploadId: previous.data.presenter.portraitUploadId,
+              portraitUrl: previous.data.presenter.portraitUrl,
+              portraitPath: previous.data.presenter.portraitPath,
+              avatarId: previous.data.presenter.avatarId,
+            }),
+      }
+    }
     if (parsed.motionIntent === 'presenter' && (activeGate === 'script' || activeGate === 'scene_images')) {
+      const portraitChanged =
+        previous.success &&
+        (previous.data.presenter?.portraitUploadId || '') !== (parsed.presenter?.portraitUploadId || '')
       parsed.scenes = parsed.scenes.map((scene, i) => {
         const before = previous.success ? previous.data.scenes[i] : undefined
         const settingChanged = (before?.setting || '').trim() !== (scene.setting || '').trim()
-        if (!settingChanged || scene.visualSource !== 'avatar') return scene
+        const actionChanged = (before?.action || '').trim() !== (scene.action || '').trim()
+        const sourceChanged = (before?.visualSource || '') !== (scene.visualSource || '')
+        if (portraitChanged && scene.visualSource === 'avatar') {
+          return {
+            ...scene,
+            imageUploadId: undefined,
+            imageUrl: undefined,
+            imagePath: undefined,
+            clipPath: undefined,
+            clipUrl: undefined,
+            clipUploadId: undefined,
+          }
+        }
+        if (sourceChanged) {
+          return {
+            ...scene,
+            imageUploadId: undefined,
+            imageUrl: undefined,
+            imagePath: undefined,
+            clipPath: undefined,
+            clipUrl: undefined,
+            clipUploadId: undefined,
+          }
+        }
+        if ((!settingChanged && !actionChanged) || scene.visualSource !== 'avatar') return scene
         return {
           ...scene,
           imageUploadId: undefined,
@@ -470,6 +523,27 @@ export async function approveVideoStage(
 }
 
 /** Suelta la still de una escena y reencola el job en gate=scene_images. */
+/** Pide otra cara del presentador y deja el job pausado otra vez en el plan. */
+export async function requestPortraitVariant(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+  model: string,
+) {
+  const video = await loadGateVideo(pb, accountId, videoId, 'script')
+  const draft = videoDraftSchema.parse(video.draft)
+  if (draft.motionIntent !== 'presenter' || !draft.presenter) {
+    throw new ReviewError('Este video no tiene presentador.')
+  }
+  const options = draft.presenter.portraitOptions || []
+  if (options.length >= 6) throw new ReviewError('Ya hay 6 caras. Elegí una.')
+  const key = model.trim()
+  if (!key) throw new ReviewError('Elegí un modelo de imagen.')
+  draft.presenter.portraitRequest = { model: key }
+  await pb.collection('videos').update(video.id, { draft })
+  return requeueWaitingJob(pb, video.id as string, 'portrait')
+}
+
 export async function regenerateSceneImage(
   pb: PocketBase,
   accountId: string,

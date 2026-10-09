@@ -64,7 +64,7 @@ export async function producePresenterVideo(pb: PocketBase, job: JobRow): Promis
     contact_phone?: string
     bumper?: string
     mode?: 'auto' | 'guided'
-    resume_from?: 'start' | 'images' | 'images_continue' | 'tts' | 'captions'
+    resume_from?: 'start' | 'images' | 'images_continue' | 'tts' | 'captions' | 'portrait'
     target_duration_sec?: number
     captionLook?: unknown
     bumperLook?: unknown
@@ -104,6 +104,45 @@ export async function producePresenterVideo(pb: PocketBase, job: JobRow): Promis
     if (resumeFrom === 'images_continue') resumeFrom = 'images'
     const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
     const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)
+
+    if (resumeFrom === 'portrait' && video.draft) {
+      draft = videoDraftSchema.parse(video.draft)
+      const request = draft.presenter?.portraitRequest
+      if (!draft.presenter || !request?.model) throw new Error('No hay pedido de otra cara')
+      const variant = await generatePortraitVariant({
+        pb,
+        log,
+        userId,
+        accountId,
+        videoId,
+        publicDir,
+        imageModel: request.model,
+        orientation,
+        person: draft.presenter.person,
+      })
+      const options = [...(draft.presenter.portraitOptions || []), variant].slice(-6)
+      draft.presenter = {
+        ...draft.presenter,
+        avatarId: variant.avatarId || draft.presenter.avatarId,
+        portraitPath: variant.file,
+        portraitUploadId: variant.uploadId,
+        portraitUrl: variant.uploadId ? `/api/uploads/${variant.uploadId}/file` : '',
+        portraitOptions: options,
+        portraitRequest: undefined,
+      }
+      for (const scene of draft.scenes) {
+        if (scene.visualSource !== 'avatar') continue
+        scene.imagePath = undefined
+        scene.imageUrl = undefined
+        scene.imageUploadId = undefined
+        scene.clipPath = undefined
+        scene.clipUrl = undefined
+        scene.clipUploadId = undefined
+      }
+      await pb.collection('videos').update(videoId, { draft })
+      await pauseReview(pb, job.id, videoId, 'script')
+      return { paused: true, gate: 'script' }
+    }
 
     if (resumeFrom !== 'start' && video.draft) {
       draft = videoDraftSchema.parse(video.draft)
@@ -156,6 +195,16 @@ export async function producePresenterVideo(pb: PocketBase, job: JobRow): Promis
           portraitPath: portrait.file,
           portraitUploadId: portrait.uploadId,
           portraitUrl: portrait.uploadId ? `/api/uploads/${portrait.uploadId}/file` : '',
+          portraitOptions: portrait.uploadId
+            ? [
+                {
+                  uploadId: portrait.uploadId,
+                  url: `/api/uploads/${portrait.uploadId}/file`,
+                  model: imageModel || undefined,
+                  avatarId: portrait.avatarId || undefined,
+                },
+              ]
+            : [],
         },
         scenes: script.scenes.map((scene) => ({
           narration: '',
@@ -164,6 +213,7 @@ export async function producePresenterVideo(pb: PocketBase, job: JobRow): Promis
           imagePrompt: scene.imagePrompt || scene.setting || scenario,
           visualSource: scene.visualSource === 'stock' ? 'stock' : 'avatar',
           setting: scene.setting || scenario,
+          action: scene.action || '',
         })),
       }
       await pb.collection('videos').update(videoId, {
@@ -304,6 +354,58 @@ async function ensurePortrait(opts: {
   }
 }
 
+async function generatePortraitVariant(opts: {
+  pb: PocketBase
+  log: Logger['log']
+  userId: string
+  accountId: string
+  videoId: string
+  publicDir: string
+  imageModel: string
+  orientation: 'horizontal' | 'vertical'
+  person: string
+}) {
+  await opts.log({
+    status: 'images',
+    phase: 'images',
+    percent: 14,
+    message: 'Generando otra cara del presentador',
+    line: `portrait variant · ${opts.imageModel}`,
+  })
+  const generated = await generateImage({
+    model: opts.imageModel || undefined,
+    orientation: opts.orientation,
+    prompt: `Photorealistic portrait photo, one person only, facing the camera, head and shoulders, mouth closed, relaxed expression, even soft light, plain neutral gray background, no text, no logo, no extra people. Person: ${opts.person}`,
+  })
+  if (!generated) throw new Error('No se pudo generar otra cara del presentador')
+  const file = await writePortrait(opts.publicDir, generated.bytes, generated.contentType)
+  const uploadId = await persistSceneImage(opts.pb, {
+    userId: opts.userId,
+    accountId: opts.accountId,
+    videoId: opts.videoId,
+    publicDir: opts.publicDir,
+    file,
+    label: `cara · ${opts.imageModel}`,
+    sortOrder: 0,
+  })
+  await ledger(opts.pb, opts.userId, opts.videoId, 'image_gen', 1, { phase: 'portrait_variant', model: opts.imageModel })
+  const ext = generated.contentType.includes('png') ? '.png' : '.jpg'
+  const created = await opts.pb.collection('avatars').create({
+    user: opts.userId,
+    account: opts.accountId,
+    name: avatarName(opts.person),
+    person: opts.person.slice(0, 2000),
+    file: new File([generated.bytes], `portrait${ext}`, { type: generated.contentType }),
+  })
+  return {
+    file,
+    uploadId: uploadId || '',
+    url: uploadId ? `/api/uploads/${uploadId}/file` : '',
+    model: opts.imageModel,
+    avatarId: String(created.id),
+  }
+}
+
 async function buildLooks(opts: {
   pb: PocketBase
   log: Logger['log']
@@ -378,7 +480,7 @@ async function buildLooks(opts: {
       model: opts.imageModel || undefined,
       orientation: opts.orientation,
       referenceDataUrls: [portraitUrl],
-      prompt: `Use the reference photo as the exact same person. Keep the face, age and identity identical. Change only wardrobe, location and background. The person faces the camera, mouth closed, medium close-up, about to speak. No text, no logos, no extra people. Wardrobe, place and background: ${setting}`,
+      prompt: `Use the reference photo as the exact same person. Keep the face, age and identity identical. Change wardrobe, location, background and the pose that matches the action. The person is in a medium close-up, about to speak, mouth nearly closed. No text, no logos, no extra people. Wardrobe, place and background: ${setting}. Action of this shot: ${(scene.action || 'stands facing the camera, calm, ready to speak').trim()}`,
     })
     if (!dressed) throw new Error(`No se pudo vestir al presentador en la escena ${i + 1}`)
     const ext = dressed.contentType.includes('png') ? '.png' : '.jpg'

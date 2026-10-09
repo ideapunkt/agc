@@ -51,6 +51,7 @@ export function sceneDraftFromForm(form: FormData) {
         ? { visualSource: text(form, `scene_${i}_visualSource`) as 'avatar' | 'stock' }
         : {}),
       ...(form.has(`scene_${i}_setting`) ? { setting: text(form, `scene_${i}_setting`) } : {}),
+      ...(form.has(`scene_${i}_action`) ? { action: text(form, `scene_${i}_action`) } : {}),
       ...(text(form, `scene_${i}_clipPath`) ? { clipPath: text(form, `scene_${i}_clipPath`) } : {}),
       ...(text(form, `scene_${i}_clipUrl`) ? { clipUrl: text(form, `scene_${i}_clipUrl`) } : {}),
       ...(text(form, `scene_${i}_clipUploadId`)
@@ -106,6 +107,9 @@ export function sceneDraftFromForm(form: FormData) {
       : {}),
     cast,
     scenes,
+    ...(text(form, 'portrait_upload_id')
+      ? { presenter: { portraitUploadId: text(form, 'portrait_upload_id') } }
+      : {}),
   }
 }
 

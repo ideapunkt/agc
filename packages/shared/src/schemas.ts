@@ -36,6 +36,8 @@ export const draftSceneSchema = z.object({
   visualSource: z.enum(['avatar', 'stock']).optional(),
   /** Lugar, ropa y fondo de esta toma del presentador. La cara no se redescribe. */
   setting: z.string().max(500).optional(),
+  /** Qué hace la persona en esta toma (gesto, objeto, desplazamiento). */
+  action: z.string().max(400).optional(),
   clipUrl: z.string().optional(),
   clipPath: z.string().optional(),
   /** Upload del mp4 animado, para no volver a pedir Seedance en tomas que ya salieron. */
@@ -85,6 +87,20 @@ export const videoDraftSchema = z.object({
       portraitPath: z.string().optional(),
       portraitUploadId: z.string().optional(),
       portraitUrl: z.string().optional(),
+      /** Caras generadas para elegir una antes de vestir las escenas. */
+      portraitOptions: z
+        .array(
+          z.object({
+            uploadId: z.string(),
+            url: z.string(),
+            model: z.string().optional(),
+            avatarId: z.string().optional(),
+          }),
+        )
+        .max(6)
+        .optional(),
+      /** Pide al worker otra cara y vuelve a pausar en el plan. */
+      portraitRequest: z.object({ model: z.string().min(1) }).optional(),
     })
     .optional(),
   cast: z.array(styleCastMemberSchema).max(8).optional(),

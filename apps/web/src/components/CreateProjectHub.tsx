@@ -512,8 +512,8 @@ function PresenterForm({ catalog }: { catalog: HubCatalog }) {
           className={`${fieldClass} leading-relaxed`}
         />
         <span className="mt-1 block text-xs text-muted">
-          El presentador abre y cierra. El medio son clips de stock. La voz se genera antes que el
-          avatar.
+          El plan propone qué tomas son del presentador y cuáles de stock. En la revisión elegís la
+          cara, cuántas tomas con IA van y en qué orden, con la acción de cada una.
         </span>
       </label>
       {catalog.avatars.length ? (

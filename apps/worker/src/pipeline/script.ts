@@ -15,6 +15,7 @@ export type ScriptScene = {
   imagePrompt?: string
   visualSource?: 'avatar' | 'stock'
   setting?: string
+  action?: string
 }
 
 export type ScriptCastMember = { name: string; look: string }
@@ -486,6 +487,8 @@ Reglas:
 - setting (solo escenas avatar): lugar, ropa y fondo de ESA toma, en INGLÉS, 15 a 35 palabras.
   Cada toma avatar cambia de lugar, ropa o fondo. No describas la cara: la identidad ya está fija.
   Escenario de partida del cliente: ${input.scenario}
+- action (solo escenas avatar): qué HACE en esa toma, en INGLÉS, 10 a 25 palabras
+  (gesto, objeto en la mano, si camina o se queda). Espaciá las tomas avatar: no repitas la misma acción.
 - imagePrompt: igual que setting en avatar; en stock, qué se ve en el clip.
 - NO incluyas narration ni redescribas a la persona.
 - No inventes cifras ni promesas que el pedido no mencione.
@@ -499,7 +502,7 @@ Responde SOLO JSON:
 {
   "title": string,
   "summary": string,
-  "scenes": [{ "visualSource": "avatar" | "stock", "visualQuery": string, "onScreenTitle": string, "imagePrompt": string, "setting": string }]
+  "scenes": [{ "visualSource": "avatar" | "stock", "visualQuery": string, "onScreenTitle": string, "imagePrompt": string, "setting": string, "action": string }]
 }`
   try {
     const parsed = await chatJson<ScriptResult>({ prompt, temperature: 0.4, timeoutMs: 25_000 })
@@ -513,6 +516,7 @@ Responde SOLO JSON:
         imagePrompt: (scene.imagePrompt || scene.setting || input.scenario).trim(),
         visualSource: source,
         setting: (scene.setting || input.scenario).trim(),
+        action: (scene.action || '').trim(),
       }
     })
     while (scenes.length < budget.sceneCount) {
@@ -525,6 +529,7 @@ Responde SOLO JSON:
         imagePrompt: input.scenario,
         visualSource: source,
         setting: input.scenario,
+        action: source === 'avatar' ? 'faces the camera and speaks' : '',
       })
     }
     const sources = scenes.map((scene) => scene.visualSource)
@@ -552,6 +557,7 @@ Responde SOLO JSON:
         imagePrompt: input.scenario,
         visualSource,
         setting: input.scenario,
+        action: visualSource === 'avatar' ? 'faces the camera and speaks, hands visible' : '',
       }
     })
     return {
