@@ -54,6 +54,7 @@ export { SOCIAL_LAYOUT_CATALOG, SOCIAL_PALETTE_CATALOG } from './social-layouts'
 export {
   VIDEO_MODEL_CATALOG,
   DEFAULT_VIDEO_MODEL_KEY,
+  fallbackVideoModel,
   findVideoModel,
   videoModelShortLabel,
 } from './models'

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { fallbackVideoModel, VIDEO_MODEL_CATALOG } from '@agc/shared'
+import { fallbackVideoModel, VIDEO_MODEL_CATALOG } from '@agc/shared/client'
 
 const LIVE_MODELS = VIDEO_MODEL_CATALOG.filter((model) => model.key !== 'ken_burns')
 
