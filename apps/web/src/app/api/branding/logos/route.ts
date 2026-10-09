@@ -40,6 +40,7 @@ export async function POST(req: Request) {
   try {
     for (let index = 0; index < files.length; index++) {
       const file = files[index]
+      if (!file) continue
       if (file.size > 2_097_152) {
         return redirect303(req, '/app?error=El%20logo%20debe%20pesar%20menos%20de%202%20MB')
       }
