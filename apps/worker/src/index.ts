@@ -70,7 +70,10 @@ async function tick() {
       }
       return
     }
-    throw err
+    console.error(
+      '[worker] no pude liberar claims viejos:',
+      err instanceof Error ? err.message : err,
+    )
   }
 
   if (busy > 0) {
