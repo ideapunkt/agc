@@ -799,6 +799,32 @@ function resumeFromForGate(gate: ReviewGate, kind: string, draft?: unknown) {
   return 'tts'
 }
 
+/** Sin SRT no se puede requemar: hay que retomar la producción que sí genera voz y subtítulos. */
+export function resumeWithoutCaptionMaster(video: object) {
+  const row = video as { kind?: unknown; draft?: unknown }
+  const kind = String(row.kind || 'stock_video')
+  const draft =
+    row.draft && typeof row.draft === 'object' ? (row.draft as Record<string, unknown>) : null
+  const scenes = Array.isArray(draft?.scenes) ? draft.scenes : []
+  if (kind === 'ai_video') {
+    if (!scenes.length) return 'start' as const
+    const hasImages = scenes.every((scene) => {
+      if (!scene || typeof scene !== 'object') return false
+      const row = scene as { imageUploadId?: unknown; imagePath?: unknown }
+      return Boolean(row.imageUploadId || row.imagePath)
+    })
+    return hasImages ? ('tts' as const) : ('images' as const)
+  }
+  if (kind === 'real_estate') return draft ? ('tts' as const) : ('start' as const)
+  if (!scenes.length) return 'start' as const
+  const hasStock = scenes.every((scene) => {
+    if (!scene || typeof scene !== 'object') return false
+    const stock = (scene as { stock?: { id?: unknown } }).stock
+    return Boolean(stock?.id)
+  })
+  return hasStock ? ('tts' as const) : ('assets' as const)
+}
+
 export async function applyCaptionLook(
   pb: PocketBase,
   accountId: string,
@@ -829,14 +855,16 @@ export async function applyCaptionLook(
   if (status === 'awaiting_review') {
     await pb.collection('videos').update(video.id, { draft })
     await pb.collection('jobs').update(job.id, { payload })
-    return { video_id: video.id as string, queued: false as const, captionLook: look }
+    return { video_id: video.id as string, queued: false as const, restyle: false as const, captionLook: look }
   }
 
   if (status !== 'ready' && status !== 'failed') {
     throw new ReviewError('Este video no se puede reajustar ahora.')
   }
 
-  payload.resume_from = 'captions'
+  const restyle = Boolean(String(video.srt || ''))
+  const resumeFrom = restyle ? 'captions' : resumeWithoutCaptionMaster(video)
+  payload.resume_from = resumeFrom
   await pb.collection('videos').update(video.id, {
     draft,
     status: 'queued',
@@ -845,11 +873,13 @@ export async function applyCaptionLook(
     error: '',
     progress: {
       ...emptyProgress(),
-      message: 'Requemando subtítulos',
+      message: restyle ? 'Requemando subtítulos' : 'Retomando producción',
       lines: [
         {
           t: new Date().toISOString(),
-          text: `captions · ${look.font} · ${look.sizePct}% · ${look.placement}`,
+          text: restyle
+            ? `captions · ${look.font} · ${look.sizePct}% · ${look.placement}`
+            : `sin srt · ${resumeFrom} · ${look.font} · ${look.sizePct}% · ${look.placement}`,
         },
       ],
     },
@@ -862,7 +892,7 @@ export async function applyCaptionLook(
     attempts: 0,
     claimed_by: '',
   })
-  return { video_id: video.id as string, queued: true as const, captionLook: look }
+  return { video_id: video.id as string, queued: true as const, restyle, captionLook: look }
 }
 
 export async function applyBumperLook(

@@ -50,6 +50,7 @@ export default async function VideoDetailPage({
     restarted?: string
     reopened?: string
     captions?: string
+    resumed?: string
     stopped?: string
   }>
 }) {
@@ -187,9 +188,14 @@ export default async function VideoDetailPage({
           Etapa reabierta. Guión e imágenes se conservan salvo que las edites.
         </p>
       ) : null}
-      {q.captions ? (
+      {q.captions && processing ? (
         <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
           Requemando subtítulos. No se vuelve a generar voz ni clips; el log de abajo se mueve.
+        </p>
+      ) : null}
+      {q.resumed ? (
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
+          Todavía no había SRT. Seguimos con clips y voz usando este estilo de subtítulos.
         </p>
       ) : null}
       {q.stopped ? (
@@ -355,9 +361,11 @@ export default async function VideoDetailPage({
             action={`/api/videos/${video.id}/captions`}
             showSubmit
             submitLabel={
-              video.status === 'ready' || video.status === 'failed'
-                ? 'Aplicar al video (sin rehacer voz)'
-                : 'Guardar estilo'
+              video.status !== 'ready' && video.status !== 'failed'
+                ? 'Guardar estilo'
+                : video.srt
+                  ? 'Aplicar al video (sin rehacer voz)'
+                  : 'Continuar producción con este estilo'
             }
           />
         </div>

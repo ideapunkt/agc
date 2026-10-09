@@ -19,7 +19,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         placement: String(form.get('caption_placement') || ''),
       }),
     )
-    const q = result.queued ? 'captions=1' : 'saved=1'
+    const q = !result.queued ? 'saved=1' : result.restyle ? 'captions=1' : 'resumed=1'
     return redirect303(req, `/app/videos/${id}?${q}`)
   } catch (err) {
     const message = err instanceof ReviewError || err instanceof Error ? err.message : 'Error'

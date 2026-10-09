@@ -18,6 +18,7 @@ import {
   sceneWantsMotion,
   videoDraftSchema,
   resolveBumperLook,
+  resumeWithoutCaptionMaster,
   type ProductionProgress,
   type VideoDraft,
 } from '@agc/shared'
@@ -83,7 +84,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     payload.visual_style || video.visual_style || DEFAULT_STYLE_KEY,
   )
   const mode = (payload.mode || video.mode || 'auto') as 'auto' | 'guided'
-  const resumeFrom = payload.resume_from || 'start'
+  let resumeFrom = payload.resume_from || 'start'
   const runToken = String(payload.run_token || '')
   const durationSec = parseDurationSec(
     payload.target_duration_sec ?? (video.draft as VideoDraft | undefined)?.targetDurationSec,
@@ -109,6 +110,9 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
       })
     ) {
       return { paused: false }
+    }
+    if (resumeFrom === 'captions') {
+      resumeFrom = resumeWithoutCaptionMaster(video) as typeof resumeFrom
     }
     const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
     const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)

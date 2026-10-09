@@ -3,6 +3,7 @@ import type PocketBase from 'pocketbase'
 import {
   assetsDraftSchema,
   countWords,
+  resumeWithoutCaptionMaster,
   findStockCandidates,
   STOCK_CHOICES,
   type AssetsDraft,
@@ -60,7 +61,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const logoKey = String(payload.logo_key || video.logo_key || '').trim().toLowerCase()
   const musicId = String(payload.music_id || video.music_id || '')
   const mode = (payload.mode || video.mode || 'auto') as 'auto' | 'guided'
-  const resumeFrom = payload.resume_from || 'start'
+  let resumeFrom = payload.resume_from || 'start'
   const durationSec = parseDurationSec(
     payload.target_duration_sec ?? (video.draft as VideoDraft | undefined)?.targetDurationSec,
   )
@@ -80,6 +81,9 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     })
   ) {
     return { paused: false }
+  }
+  if (resumeFrom === 'captions') {
+    resumeFrom = resumeWithoutCaptionMaster(video) as typeof resumeFrom
   }
   const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
   const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)

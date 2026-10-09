@@ -58,6 +58,9 @@ export async function restyleCaptionsIfRequested(opts: {
   const slug = String(opts.video.slug || opts.videoId)
   const orientation =
     opts.video.orientation === 'horizontal' ? 'horizontal' : 'vertical'
+  const srtName = String(opts.video.srt || '')
+  if (!srtName) return false
+
   const look = resolveCaptionLook(opts.video, opts.payload)
   const { workDir } = await prepareWorkDir(opts.videoId)
 
@@ -70,8 +73,6 @@ export async function restyleCaptionsIfRequested(opts: {
     line: `captions restyle · ${look.font} · ${look.sizePct}% · ${look.placement}`,
   })
 
-  const srtName = String(opts.video.srt || '')
-  if (!srtName) throw new Error('No hay SRT para reajustar subtítulos.')
   await downloadProtectedFile(opts.pb, opts.video, srtName, workDir, 'captions')
 
   const localCandidates = ['clean.mp4', 'with-logo.mp4', 'with-music.mp4', 'concat.mp4']

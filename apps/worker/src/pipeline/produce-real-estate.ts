@@ -17,6 +17,7 @@ import {
   type RealEstateDraft,
   type UploadRow,
   resolveBumperLook,
+  resumeWithoutCaptionMaster,
 } from '@agc/shared'
 import { chatJson, visionJson } from './openrouter.js'
 import {
@@ -63,7 +64,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
   const logoKey = String(payload.logo_key || video.logo_key || '').trim().toLowerCase()
   const musicId = String(payload.music_id || video.music_id || 'real_estate')
   const mode = (payload.mode || video.mode || 'guided') as 'auto' | 'guided'
-  const resumeFrom = payload.resume_from || 'start'
+  let resumeFrom = payload.resume_from || 'start'
   const property = (payload.property || video.property || {}) as PropertyInput
   const bumper = String(payload.bumper || video.bumper || 'out')
   const voiceKeys: string[] = property.copyVoices?.length
@@ -85,6 +86,9 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     })
   ) {
     return { paused: false }
+  }
+  if (resumeFrom === 'captions') {
+    resumeFrom = resumeWithoutCaptionMaster(video) as typeof resumeFrom
   }
   const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
   const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)
