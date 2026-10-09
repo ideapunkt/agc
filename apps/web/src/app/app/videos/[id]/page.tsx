@@ -456,6 +456,7 @@ function AiStoryboard({
           missing={missing}
           wanted={wanted.length}
           videoModel={videoModel}
+          presenter={draft.motionIntent === 'presenter'}
         />
       ) : (
         <p className="mt-2 text-sm text-muted">

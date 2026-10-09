@@ -10,11 +10,13 @@ export function ClipRetryForm({
   missing,
   wanted,
   videoModel,
+  presenter = false,
 }: {
   videoId: string
   missing: number
   wanted: number
   videoModel: string
+  presenter?: boolean
 }) {
   const seedanceAlt = videoModel.startsWith('bytedance/') ? fallbackVideoModel(videoModel) : null
   const initial =
@@ -24,6 +26,24 @@ export function ClipRetryForm({
   const [modelKey, setModelKey] = useState(initial)
   const chosen = LIVE_MODELS.find((model) => model.key === modelKey) || LIVE_MODELS[0]
   const seedance = Boolean(chosen?.key.startsWith('bytedance/'))
+
+  if (presenter) {
+    return (
+      <div className="mt-2 space-y-3">
+        <p className="text-sm text-primary">
+          {missing} de {wanted} tomas no tienen clip. Las fotos del presentador se conservan. El
+          reintento vuelve a generar la voz y el lip-sync, sin cambiar de modelo.
+        </p>
+        <form action={`/api/videos/${videoId}/reopen`} method="post">
+          <input type="hidden" name="target" value="ai_clips" />
+          <input type="hidden" name="clip_retry" value="1" />
+          <button type="submit" className="bg-primary px-4 py-2 text-sm font-semibold text-white">
+            Reintentar el avatar
+          </button>
+        </form>
+      </div>
+    )
+  }
 
   return (
     <div className="mt-2 space-y-3">

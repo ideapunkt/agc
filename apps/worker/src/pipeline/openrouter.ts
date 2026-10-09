@@ -401,28 +401,19 @@ export async function generateTalkingAvatar(opts: {
   const key = process.env.OPENROUTER_API_KEY
   if (!key) return { ok: false, error: 'Falta OPENROUTER_API_KEY' }
   const aspect_ratio = opts.orientation === 'vertical' ? '9:16' : '16:9'
-  const duration = Math.min(30, Math.max(2, Math.ceil(opts.durationSec)))
+  // Avatar IV no acepta frame_images/first_frame. La foto y el audio van como referencias.
   const body: Record<string, unknown> = {
     model: 'heygen/avatar-iv',
     prompt: opts.prompt,
     aspect_ratio,
     resolution: '720p',
-    duration,
     generate_audio: false,
-    frame_images: [
-      {
-        type: 'image_url',
-        image_url: { url: opts.imageDataUrl },
-        frame_type: 'first_frame',
-      },
-    ],
     input_references: [
       { type: 'image_url', image_url: { url: opts.imageDataUrl } },
       { type: 'audio_url', audio_url: { url: opts.audioDataUrl } },
     ],
     provider: {
       heygen: {
-        audio_url: opts.audioDataUrl,
         expressiveness: 'medium',
         motion_prompt: 'subtle head movement, natural blinks, speaking to camera',
       },

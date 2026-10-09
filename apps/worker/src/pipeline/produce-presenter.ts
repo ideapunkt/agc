@@ -185,23 +185,21 @@ export async function producePresenterVideo(pb: PocketBase, job: JobRow): Promis
 
     if (!draft.presenter) throw new Error('Falta el presentador en el borrador')
 
-    if (resumeFrom !== 'tts') {
-      await buildLooks({
-        pb,
-        log,
-        draft,
-        userId,
-        accountId,
-        videoId,
-        publicDir,
-        imageModel,
-        orientation,
-      })
-      await pb.collection('videos').update(videoId, { draft })
-      if (mode === 'guided') {
-        await pauseReview(pb, job.id, videoId, 'scene_images')
-        return { paused: true, gate: 'scene_images' }
-      }
+    await buildLooks({
+      pb,
+      log,
+      draft,
+      userId,
+      accountId,
+      videoId,
+      publicDir,
+      imageModel,
+      orientation,
+    })
+    await pb.collection('videos').update(videoId, { draft })
+    if (mode === 'guided' && resumeFrom !== 'tts') {
+      await pauseReview(pb, job.id, videoId, 'scene_images')
+      return { paused: true, gate: 'scene_images' }
     }
 
     await speakAndRender({
@@ -471,6 +469,18 @@ async function speakAndRender(opts: {
     await ledger(opts.pb, opts.userId, opts.videoId, 'elevenlabs', tts.characters, { scene: i })
     prebuilt.push(tts)
     if (scene.visualSource !== 'avatar') continue
+    if (scene.clipUploadId && !(scene.clipPath && (await exists(join(opts.publicDir, scene.clipPath))))) {
+      const restored = await restoreSceneClip(opts.pb, scene.clipUploadId, opts.publicDir, `scene-${i}-avatar`)
+      if (restored) scene.clipPath = restored
+    }
+    if (scene.clipPath && (await exists(join(opts.publicDir, scene.clipPath)))) {
+      await opts.log({
+        phase: 'ai_clips',
+        message: `Avatar de la escena ${i + 1} ya estaba listo`,
+        line: `heygen ${i + 1} · clip conservado`,
+      })
+      continue
+    }
     const paddedPath = join(opts.publicDir, `scene-${i}-avatar-audio.mp3`)
     const paddedSec = tts.durationSec + SPEECH_TAIL_SEC
     await padAudio(tts.audioPath, paddedPath, SPEECH_TAIL_SEC, paddedSec)

@@ -607,7 +607,8 @@ export async function reopenVideoStage(
       throw new ReviewError('No hay escenas para revisar.')
     }
     if ((target === 'motion' || target === 'ai_clips') && draft.motionIntent === 'presenter') {
-      throw new ReviewError('Este video es presentador y stock. Reabrí Imágenes o Voz.')
+      if (target === 'ai_clips' && input.clip_retry) target = 'tts'
+      else throw new ReviewError('Este video es presentador y stock. Reabrí Imágenes o Voz.')
     }
     if ((target === 'motion' || target === 'ai_clips') && !hasStills(draft)) {
       throw new ReviewError('Todavía no hay stills. Reabrí Guión o Imágenes primero.')
@@ -646,7 +647,7 @@ export async function reopenVideoStage(
       }))
     }
     videoPatch.draft = draft
-    if (clipRetry) {
+    if (clipRetry && target === 'ai_clips') {
       const modelKey = String(videoPatch.video_model || video.video_model || '')
       const modelLabel = findVideoModel(modelKey).label
       videoPatch.progress = {
@@ -718,8 +719,23 @@ export async function reopenVideoStage(
   }
 
   const resumeFrom = target === 'ai_clips' ? 'ai_clips' : kind === 'social_post' ? 'render' : 'tts'
-  videoPatch.status = resumeFrom === 'ai_clips' ? 'ai_clips' : 'queued'
-  videoPatch.stage = resumeFrom === 'ai_clips' ? 'ai_clips' : 'queued'
+  const presenterVoice = resumeFrom === 'tts' && kind === 'ai_video' && isPresenterDraft(video.draft)
+  videoPatch.status = resumeFrom === 'ai_clips' ? 'ai_clips' : presenterVoice ? 'tts' : 'queued'
+  videoPatch.stage = resumeFrom === 'ai_clips' ? 'ai_clips' : presenterVoice ? 'tts' : 'queued'
+  if (presenterVoice) {
+    videoPatch.progress = {
+      ...emptyProgress(),
+      phase: 'tts',
+      percent: 40,
+      message: 'Reintentando la voz y el avatar',
+      lines: [
+        {
+          t: new Date().toISOString(),
+          text: 'presenter · voz y avatar · fotos y stock se conservan',
+        },
+      ],
+    }
+  }
   videoPatch.review_gate = ''
   payloadPatch.resume_from = resumeFrom
   await pb.collection('videos').update(video.id, videoPatch)
