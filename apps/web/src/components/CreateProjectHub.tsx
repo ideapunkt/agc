@@ -286,19 +286,50 @@ function LogoField({
   return (
     <label className="block">
       <span className={labelClass}>Logo de este proyecto</span>
-      <select
-        name="logo"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={fieldClass}
-      >
-        <option value="">Sin logo</option>
-        {catalog.logos.map((logo) => (
-          <option key={logo.id} value={logo.key}>
-            {logo.key} — {logo.label}
-          </option>
-        ))}
-      </select>
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <label
+          className={`flex cursor-pointer items-center justify-center border px-2 py-3 text-center text-xs ${
+            value === '' ? 'border-primary text-primary' : 'border-line text-muted'
+          }`}
+        >
+          <input
+            type="radio"
+            name="logo"
+            value=""
+            checked={value === ''}
+            onChange={() => onChange('')}
+            className="sr-only"
+          />
+          Sin logo
+        </label>
+        {catalog.logos.map((logo) => {
+          const active = value === logo.id
+          return (
+            <label
+              key={logo.id}
+              className={`cursor-pointer border p-2 ${active ? 'border-primary' : 'border-line'}`}
+            >
+              <input
+                type="radio"
+                name="logo"
+                value={logo.id}
+                checked={active}
+                onChange={() => onChange(logo.id)}
+                className="sr-only"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/branding/logos/${logo.id}/file`}
+                alt=""
+                className="mx-auto h-14 w-full object-contain"
+              />
+              <span className="mt-1 block truncate text-center font-mono text-[10px] text-muted">
+                {logo.label || logo.key}
+              </span>
+            </label>
+          )
+        })}
+      </div>
       {catalog.logos.length === 0 ? (
         <span className="mt-1 block text-xs text-muted">Subí logos en el catálogo de arriba.</span>
       ) : null}
@@ -307,7 +338,7 @@ function LogoField({
 }
 
 function logoFileUrl(catalog: HubCatalog, logoKey: string) {
-  const logo = catalog.logos.find((item) => item.key === logoKey)
+  const logo = catalog.logos.find((item) => item.id === logoKey || item.key === logoKey)
   return logo ? `/api/branding/logos/${logo.id}/file` : undefined
 }
 

@@ -118,14 +118,16 @@ export default async function VideoDetailPage({
       socialUploads = []
     }
   }
-  let bumperLogoUrl = ''
+  let bumperLogos: { id: string; key: string; label: string }[] = []
   if (canEditBumper) {
     try {
-      const logos = await listBrandLogos(pb, account.accountId)
-      const match = logos.find((logo) => logo.key === String(video.logo_key || ''))
-      if (match) bumperLogoUrl = `/api/branding/logos/${match.id}/file`
+      bumperLogos = (await listBrandLogos(pb, account.accountId)).map((logo) => ({
+        id: logo.id,
+        key: logo.key,
+        label: logo.label,
+      }))
     } catch {
-      bumperLogoUrl = ''
+      bumperLogos = []
     }
   }
 
@@ -336,7 +338,8 @@ export default async function VideoDetailPage({
           <BumperLookEditor
             orientation={video.orientation === 'horizontal' ? 'horizontal' : 'vertical'}
             defaultLook={bumperLook}
-            logoUrl={bumperLogoUrl || undefined}
+            logos={bumperLogos}
+            logoKey={String(video.logo_key || '')}
             contactUrl={String(
               (video.manifest as { contactUrl?: unknown } | undefined)?.contactUrl || '',
             )}

@@ -17,6 +17,8 @@ export function BumperLookEditor({
   orientation,
   defaultLook,
   logoUrl,
+  logos,
+  logoKey = '',
   brandName = 'agc',
   contactUrl,
   contactPhone,
@@ -29,6 +31,8 @@ export function BumperLookEditor({
   orientation: 'horizontal' | 'vertical'
   defaultLook?: BumperLook | null
   logoUrl?: string
+  logos?: { id: string; key: string; label: string }[]
+  logoKey?: string
   brandName?: string
   contactUrl?: string
   contactPhone?: string
@@ -46,6 +50,9 @@ export function BumperLookEditor({
   const [kind, setKind] = useState<'in' | 'out'>(
     contactUrl || contactPhone ? 'out' : previewKind || 'out',
   )
+  const [selectedLogo, setSelectedLogo] = useState(logoKey)
+  const picked = logos?.find((logo) => logo.id === selectedLogo || logo.key === selectedLogo)
+  const previewLogo = picked ? `/api/branding/logos/${picked.id}/file` : logoUrl
 
   const look: BumperLook = useMemo(
     () => parseBumperLook({ bgColor, logoSizePct, contactSizePct }),
@@ -68,10 +75,10 @@ export function BumperLookEditor({
             style={{ containerType: 'size', background: look.bgColor }}
           >
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-[3cqmin] px-[8%] text-center">
-              {logoUrl ? (
+              {previewLogo ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={logoUrl}
+                  src={previewLogo}
                   alt=""
                   className="max-w-full object-contain"
                   style={{
@@ -129,6 +136,56 @@ export function BumperLookEditor({
         </div>
 
         <div className="space-y-5">
+          {logos && logos.length > 0 ? (
+            <fieldset>
+              <legend className={labelClass}>Logo</legend>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <label
+                  className={`flex cursor-pointer items-center justify-center border px-2 py-3 text-center text-xs ${
+                    selectedLogo === '' ? 'border-primary text-primary' : 'border-line text-muted'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="logo"
+                    value=""
+                    checked={selectedLogo === ''}
+                    onChange={() => setSelectedLogo('')}
+                    className="sr-only"
+                  />
+                  Sin logo
+                </label>
+                {logos.map((logo) => {
+                  const active = selectedLogo === logo.id || selectedLogo === logo.key
+                  return (
+                    <label
+                      key={logo.id}
+                      className={`cursor-pointer border p-2 ${active ? 'border-primary' : 'border-line'}`}
+                    >
+                      <input
+                        type="radio"
+                        name="logo"
+                        value={logo.id}
+                        checked={active}
+                        onChange={() => setSelectedLogo(logo.id)}
+                        className="sr-only"
+                      />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/branding/logos/${logo.id}/file`}
+                        alt=""
+                        className="mx-auto h-12 w-full object-contain"
+                      />
+                      <span className="mt-1 block truncate text-center font-mono text-[10px] text-muted">
+                        {logo.label || logo.key}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
+          ) : null}
+
           <fieldset>
             <legend className={labelClass}>Color de fondo</legend>
             <div className="mt-2 flex flex-wrap gap-2">

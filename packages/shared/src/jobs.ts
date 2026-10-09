@@ -11,7 +11,7 @@ import {
   type CreateSocialPostInput,
   type CreateStockVideoInput,
 } from './schemas'
-import { getBrandLogo } from './logos'
+import { getBrandLogo, getBrandLogoById } from './logos'
 import { findVoice, resolveVoiceId } from './voices'
 import { findMusic, DEFAULT_MUSIC_KEY } from './music'
 import { findBumper, normalizeContactPhone, normalizeContactUrl, parseBumperLook, type BumperLook } from './branding'
@@ -35,7 +35,8 @@ async function resolveLogo(
   includeLogo?: boolean,
 ) {
   if (logo) {
-    const found = await getBrandLogo(pb, accountId, logo)
+    const found =
+      (await getBrandLogo(pb, accountId, logo)) || (await getBrandLogoById(pb, accountId, logo))
     if (!found) throw new Error(`No existe el logo "${logo}" en tu catálogo.`)
     return found.key
   }

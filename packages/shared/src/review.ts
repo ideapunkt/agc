@@ -26,6 +26,7 @@ import { findStockCandidates, type StockCandidate } from './stock'
 import { emptyProgress } from './progress'
 import { parseCaptionLook, type CaptionLook } from './captions'
 import { parseBumperLook } from './branding'
+import { getBrandLogo, getBrandLogoById } from './logos'
 import { findVideoLook, parseVideoLookKey } from './looks'
 import { realEstateTourDurationSec } from './duration'
 import {
@@ -1042,6 +1043,7 @@ export async function applyBumperLook(
   accountId: string,
   videoId: string,
   lookRaw: unknown,
+  logoRaw?: string,
 ) {
   const video = await loadOwnedVideo(pb, accountId, videoId)
   const kind = String(video.kind || 'stock_video')
@@ -1049,6 +1051,18 @@ export async function applyBumperLook(
     throw new ReviewError('Los posts no llevan cortinillas de video.')
   }
   const look = parseBumperLook(lookRaw)
+  let logoKey: string | undefined
+  if (logoRaw !== undefined) {
+    const raw = logoRaw.trim()
+    if (!raw) {
+      logoKey = ''
+    } else {
+      const found =
+        (await getBrandLogo(pb, accountId, raw)) || (await getBrandLogoById(pb, accountId, raw))
+      if (!found) throw new ReviewError(`No existe el logo "${raw}" en tu catálogo.`)
+      logoKey = found.key
+    }
+  }
   const status = String(video.status || '')
   if (PROCESSING_STATUSES.has(status)) {
     throw new ReviewError('Esperá a que termine el montaje para cambiar las cortinillas.')
@@ -1063,9 +1077,13 @@ export async function applyBumperLook(
     ...((job.payload as Record<string, unknown>) || {}),
     bumperLook: look,
   }
+  if (logoKey !== undefined) payload.logo_key = logoKey
 
   if (status === 'awaiting_review') {
-    await pb.collection('videos').update(video.id, { draft })
+    await pb.collection('videos').update(video.id, {
+      draft,
+      ...(logoKey !== undefined ? { logo_key: logoKey } : {}),
+    })
     await pb.collection('jobs').update(job.id, { payload })
     return { video_id: video.id as string, queued: false as const, bumperLook: look }
   }

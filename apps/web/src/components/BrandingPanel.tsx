@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { BumperLookEditor } from '@/components/BumperLookEditor'
 import { parseBumperLook, type BumperLook } from '@agc/shared/client'
 
@@ -19,7 +20,8 @@ export function BrandingPanel({
   bumperLook?: BumperLook | null
 }) {
   const look = parseBumperLook(bumperLook)
-  const previewLogo = logos[0]
+  const [previewId, setPreviewId] = useState(logos[0]?.id || '')
+  const previewLogo = logos.find((logo) => logo.id === previewId) || logos[0]
   return (
     <section className="mt-10 border border-line bg-surface p-6">
       <h2 className="text-xl font-semibold">Marca</h2>
@@ -97,6 +99,17 @@ export function BrandingPanel({
       <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {logos.map((logo) => (
           <li key={logo.id} className="border border-line bg-bg p-4">
+            <button
+              type="button"
+              onClick={() => setPreviewId(logo.id)}
+              className={`mb-3 w-full border px-2 py-1 font-mono text-[10px] ${
+                previewLogo?.id === logo.id
+                  ? 'border-primary text-primary'
+                  : 'border-line text-muted hover:border-muted'
+              }`}
+            >
+              {previewLogo?.id === logo.id ? 'En la cortinilla' : 'Ver en la cortinilla'}
+            </button>
             <div className="flex h-24 items-center justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -137,12 +150,13 @@ export function BrandingPanel({
           <input name="label" placeholder="Logo principal" className="mt-2 w-full border border-line bg-surface px-3 py-2" />
         </label>
         <label className="block">
-          <span className="font-mono text-xs text-muted">PNG transparente</span>
+          <span className="font-mono text-xs text-muted">PNG transparente (varios a la vez)</span>
           <input
             name="file"
             type="file"
             required
             accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            multiple
             className="mt-2 block w-full text-sm"
           />
         </label>

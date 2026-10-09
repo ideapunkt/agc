@@ -8,11 +8,11 @@ export type BrandLogo = {
 }
 
 export async function listBrandLogos(pb: PocketBase, accountId: string): Promise<BrandLogo[]> {
-  const page = await pb.collection('brand_logos').getList(1, 50, {
+  const rows = await pb.collection('brand_logos').getFullList({
     filter: `account = "${accountId}"`,
-    sort: 'key',
+    sort: '-created',
   })
-  return page.items.map((row) => ({
+  return rows.map((row) => ({
     id: row.id,
     key: String(row.key),
     label: String(row.label || row.key),
@@ -37,6 +37,28 @@ export async function getBrandLogo(
       label: String(row.label || row.key),
       file: String(row.file || ''),
       record: row,
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function getBrandLogoById(
+  pb: PocketBase,
+  accountId: string,
+  id: string,
+): Promise<BrandLogo | null> {
+  const normalized = id.trim()
+  if (!normalized) return null
+  try {
+    const row = await pb
+      .collection('brand_logos')
+      .getFirstListItem(`account = "${accountId}" && id = "${normalized}"`)
+    return {
+      id: row.id,
+      key: String(row.key),
+      label: String(row.label || row.key),
+      file: String(row.file || ''),
     }
   } catch {
     return null
