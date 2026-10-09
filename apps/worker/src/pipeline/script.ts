@@ -13,6 +13,8 @@ export type ScriptScene = {
   visualQuery: string
   onScreenTitle?: string
   imagePrompt?: string
+  visualSource?: 'avatar' | 'stock'
+  setting?: string
 }
 
 export type ScriptCastMember = { name: string; look: string }
@@ -451,6 +453,115 @@ export function sanitizeVisualQuery(query: string) {
     /\b(animation|animated|illustration|typography|infographic|whiteboard|kinetic|motion\s*graphics?|3d|render|mockup|ui|text overlay|savings chart)\b/gi
   const cleaned = query.replace(banned, ' ').replace(/[^\w\s,-]/g, ' ').replace(/\s+/g, ' ').trim()
   return cleaned || 'people working city street'
+}
+
+function presenterSlot(index: number, count: number): 'avatar' | 'stock' {
+  if (index === 0 || index === count - 1) return 'avatar'
+  if (count >= 6 && index === Math.floor(count / 2)) return 'avatar'
+  return 'stock'
+}
+
+/**
+ * Plan mixto: el presentador abre y cierra; el medio es stock.
+ * `setting` es solo lugar, ropa y fondo. La cara viene del retrato guardado.
+ */
+export async function writePresenterShotList(input: {
+  prompt: string
+  language: string
+  person: string
+  scenario: string
+  durationSec?: number
+  bumper?: string | null
+}): Promise<ScriptResult> {
+  const budget = narrationBudget(input.durationSec, 'bytedance/seedance-2.0-fast', input.bumper)
+  const prompt = `Eres director de un video con UN presentador y tomas de stock. Armá el PLAN. Todavía NO hay locución.
+
+Reglas:
+- Idioma de title, summary y onScreenTitle: ${input.language}
+- EXACTAMENTE ${budget.sceneCount} escenas.
+- La primera y la última son "avatar" (el presentador habla a cámara).
+- El resto es "stock", salvo que el arco necesite una toma más del presentador en el medio.
+- Al menos una escena es stock si hay 3 o más.
+- visualQuery: 3 a 6 palabras en INGLÉS para video stock de acción real. En escenas avatar, una query corta del lugar.
+- setting (solo escenas avatar): lugar, ropa y fondo de ESA toma, en INGLÉS, 15 a 35 palabras.
+  Cada toma avatar cambia de lugar, ropa o fondo. No describas la cara: la identidad ya está fija.
+  Escenario de partida del cliente: ${input.scenario}
+- imagePrompt: igual que setting en avatar; en stock, qué se ve en el clip.
+- NO incluyas narration ni redescribas a la persona.
+- No inventes cifras ni promesas que el pedido no mencione.
+
+Persona (solo contexto, no la repitas en setting): ${input.person || 'avatar ya guardado'}
+
+Pedido:
+${input.prompt.slice(0, 5000)}
+
+Responde SOLO JSON:
+{
+  "title": string,
+  "summary": string,
+  "scenes": [{ "visualSource": "avatar" | "stock", "visualQuery": string, "onScreenTitle": string, "imagePrompt": string, "setting": string }]
+}`
+  try {
+    const parsed = await chatJson<ScriptResult>({ prompt, temperature: 0.4, timeoutMs: 25_000 })
+    const scenes = (parsed.scenes || []).slice(0, budget.sceneCount).map((scene, i, arr) => {
+      const count = Math.max(arr.length, budget.sceneCount)
+      const source = scene.visualSource === 'avatar' || scene.visualSource === 'stock' ? scene.visualSource : presenterSlot(i, count)
+      return {
+        narration: '',
+        visualQuery: sanitizeVisualQuery(scene.visualQuery || scene.imagePrompt || 'city street'),
+        onScreenTitle: scene.onScreenTitle || '',
+        imagePrompt: (scene.imagePrompt || scene.setting || input.scenario).trim(),
+        visualSource: source,
+        setting: (scene.setting || input.scenario).trim(),
+      }
+    })
+    while (scenes.length < budget.sceneCount) {
+      const i = scenes.length
+      const source = presenterSlot(i, budget.sceneCount)
+      scenes.push({
+        narration: '',
+        visualQuery: source === 'avatar' ? 'presenter speaking' : 'people working city',
+        onScreenTitle: '',
+        imagePrompt: input.scenario,
+        visualSource: source,
+        setting: input.scenario,
+      })
+    }
+    const sources = scenes.map((scene) => scene.visualSource)
+    sources[0] = 'avatar'
+    sources[sources.length - 1] = 'avatar'
+    if (sources.length >= 3 && !sources.includes('stock')) sources[1] = 'stock'
+    scenes.forEach((scene, i) => {
+      scene.visualSource = sources[i]!
+    })
+    return {
+      title: parsed.title || 'Presentador',
+      summary: parsed.summary || input.prompt.slice(0, 280),
+      scenes,
+      cast: [],
+    }
+  } catch (err) {
+    if (isJobStoppedError(err)) throw err
+    console.warn('plan presentador falló · fallback:', err instanceof Error ? err.message : err)
+    const scenes: ScriptScene[] = Array.from({ length: budget.sceneCount }, (_, i) => {
+      const visualSource = presenterSlot(i, budget.sceneCount)
+      return {
+        narration: '',
+        visualQuery: visualSource === 'avatar' ? 'presenter close up' : 'city street detail',
+        onScreenTitle: '',
+        imagePrompt: input.scenario,
+        visualSource,
+        setting: input.scenario,
+      }
+    })
+    return {
+      title: 'Presentador',
+      summary: input.prompt.slice(0, 280),
+      scenes,
+      cast: [],
+      fallback: true,
+    }
+  }
 }
 
 function trimScenes(scenes: ScriptScene[], maxWords: number): ScriptScene[] {

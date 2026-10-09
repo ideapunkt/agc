@@ -12,6 +12,7 @@ import {
   STYLE_CATALOG,
   VIDEO_MODEL_CATALOG,
   VOICE_CATALOG,
+  listAccountAvatars,
   listAccountMembers,
   listBrandLogos,
   listPendingInvites,
@@ -128,6 +129,7 @@ export default async function AppPage({
       label: preset.label,
       note: preset.note,
     })),
+    avatars: await loadAvatars(pb, account.accountId),
     brandName: String(profile.brand_name || 'agc'),
     defaultBumperLook: parseBumperLook(profile.bumper_look),
   }
@@ -271,4 +273,13 @@ export default async function AppPage({
       </section>
     </main>
   )
+}
+
+async function loadAvatars(pb: Awaited<ReturnType<typeof authService>>, accountId: string) {
+  try {
+    const rows = await listAccountAvatars(pb, accountId)
+    return rows.map((row) => ({ id: row.id, name: row.name, person: row.person }))
+  } catch {
+    return []
+  }
 }

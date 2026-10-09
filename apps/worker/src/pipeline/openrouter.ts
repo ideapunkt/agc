@@ -146,18 +146,27 @@ export async function generateImage(opts: {
   prompt: string
   model?: string
   orientation?: 'horizontal' | 'vertical'
+  /** Retrato de identidad. La cara se conserva; el prompt cambia ropa, lugar y fondo. */
+  referenceDataUrls?: string[]
 }): Promise<GeneratedImage | null> {
   const model = opts.model || process.env.OPENROUTER_IMAGE_MODEL || 'google/gemini-2.5-flash-image'
   const extra = opts.orientation
     ? { image_config: { aspect_ratio: opts.orientation === 'horizontal' ? '16:9' : '9:16' } }
     : {}
+  const refs = (opts.referenceDataUrls || []).filter(Boolean)
+  const content: ChatMessage['content'] = refs.length
+    ? [
+        { type: 'text', text: opts.prompt },
+        ...refs.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
+      ]
+    : opts.prompt
   let body: Awaited<ReturnType<typeof callOpenRouter>>
   try {
     body = await callOpenRouter({
       model,
       modalities: ['image', 'text'],
       ...extra,
-      messages: [{ role: 'user', content: opts.prompt }] satisfies ChatMessage[],
+      messages: [{ role: 'user', content }] satisfies ChatMessage[],
     })
   } catch (err) {
     console.warn(`image_gen ${model} falló:`, err instanceof Error ? err.message : err)
@@ -376,6 +385,106 @@ export async function generateVideo(opts: {
   }
   console.warn('video_gen timeout')
   return { ok: false, error: 'Timeout esperando el clip (6 min)' }
+}
+
+/**
+ * HeyGen Avatar IV: la foto habla el audio que le pasamos (ElevenLabs).
+ * La duración del clip sigue a esa pista.
+ */
+export async function generateTalkingAvatar(opts: {
+  imageDataUrl: string
+  audioDataUrl: string
+  prompt: string
+  orientation: 'horizontal' | 'vertical'
+  durationSec: number
+}): Promise<VideoGenResult> {
+  const key = process.env.OPENROUTER_API_KEY
+  if (!key) return { ok: false, error: 'Falta OPENROUTER_API_KEY' }
+  const aspect_ratio = opts.orientation === 'vertical' ? '9:16' : '16:9'
+  const duration = Math.min(30, Math.max(2, Math.ceil(opts.durationSec)))
+  const body: Record<string, unknown> = {
+    model: 'heygen/avatar-iv',
+    prompt: opts.prompt,
+    aspect_ratio,
+    resolution: '720p',
+    duration,
+    generate_audio: false,
+    frame_images: [
+      {
+        type: 'image_url',
+        image_url: { url: opts.imageDataUrl },
+        frame_type: 'first_frame',
+      },
+    ],
+    input_references: [
+      { type: 'image_url', image_url: { url: opts.imageDataUrl } },
+      { type: 'audio_url', audio_url: { url: opts.audioDataUrl } },
+    ],
+    provider: {
+      heygen: {
+        audio_url: opts.audioDataUrl,
+        expressiveness: 'medium',
+        motion_prompt: 'subtle head movement, natural blinks, speaking to camera',
+      },
+    },
+  }
+  let submit: Response
+  try {
+    submit = await fetch('https://openrouter.ai/api/v1/videos', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(body),
+      signal: jobFetchSignal(120_000),
+    })
+  } catch (err) {
+    if (jobRunSignal()?.aborted) throw new Error('Producción detenida')
+    const error = err instanceof Error ? err.message : String(err)
+    return { ok: false, error }
+  }
+  if (!submit.ok) {
+    const detail = (await submit.text()).slice(0, 280)
+    return { ok: false, error: `OpenRouter ${submit.status}: ${detail}` }
+  }
+  const submitted = (await submit.json()) as { id?: string; polling_url?: string }
+  const pollPath = submitted.polling_url || (submitted.id ? `/api/v1/videos/${submitted.id}` : '')
+  if (!pollPath) return { ok: false, error: 'OpenRouter no devolvió polling_url' }
+  const pollUrl = pollPath.startsWith('http')
+    ? pollPath
+    : `https://openrouter.ai${pollPath.startsWith('/') ? '' : '/'}${pollPath}`
+  const timeoutMs = 8 * 60_000
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    if (jobRunSignal()?.aborted) throw new Error('Producción detenida')
+    await new Promise((r) => setTimeout(r, 4_000))
+    let res: Response
+    try {
+      res = await fetch(pollUrl, { headers: headers(), signal: jobFetchSignal(30_000) })
+    } catch {
+      continue
+    }
+    if (!res.ok) continue
+    const job = (await res.json()) as OpenRouterVideoJob
+    const status = String(job.status || '').toLowerCase()
+    if (status === 'failed' || status === 'error' || status === 'cancelled' || status === 'expired') {
+      const detail = typeof job.error === 'string' ? job.error : job.error?.message || status
+      return { ok: false, error: String(detail) }
+    }
+    if (status === 'completed' || status === 'succeeded' || status === 'ready' || status === 'success') {
+      const url = videoUrlFromJob(job)
+      if (!url) return { ok: false, error: 'Avatar listo sin URL de video' }
+      const videoRes = await fetch(url, {
+        headers: url.includes('openrouter.ai') ? headers() : undefined,
+        signal: jobFetchSignal(120_000),
+      })
+      if (!videoRes.ok) return { ok: false, error: `Download del avatar ${videoRes.status}` }
+      return {
+        ok: true,
+        bytes: Buffer.from(await videoRes.arrayBuffer()),
+        contentType: videoRes.headers.get('content-type') || 'video/mp4',
+      }
+    }
+  }
+  return { ok: false, error: 'Timeout esperando el avatar (8 min)' }
 }
 
 export type VideoGenErrorKind = 'sensitive_image' | 'rate_limit' | 'transient' | 'other'

@@ -32,6 +32,10 @@ export const draftSceneSchema = z.object({
   motionPrompt: z.string().optional(),
   /** Por escena: animar con IA o solo paneo. Default = motionIntent del draft. */
   motionMode: z.enum(['animate', 'ken_burns']).optional(),
+  /** Presentador: la toma es el avatar hablando, o un clip de stock. */
+  visualSource: z.enum(['avatar', 'stock']).optional(),
+  /** Lugar, ropa y fondo de esta toma del presentador. La cara no se redescribe. */
+  setting: z.string().max(500).optional(),
   clipUrl: z.string().optional(),
   clipPath: z.string().optional(),
   /** Upload del mp4 animado, para no volver a pedir Seedance en tomas que ya salieron. */
@@ -70,8 +74,19 @@ export const videoDraftSchema = z.object({
   musicId: z.string().optional(),
   visualStyle: z.string().optional(),
   styleLabel: z.string().optional(),
-  /** Proyecto: animar stills con IA, o solo paneo Ken Burns. */
-  motionIntent: z.enum(['animate', 'ken_burns']).optional(),
+  /** Proyecto: clips IA, solo paneo, o presentador + stock. */
+  motionIntent: z.enum(['animate', 'ken_burns', 'presenter']).optional(),
+  /** Cara reutilizable y escenario de este video. */
+  presenter: z
+    .object({
+      person: z.string().max(2000).default(''),
+      scenario: z.string().max(2000).default(''),
+      avatarId: z.string().optional(),
+      portraitPath: z.string().optional(),
+      portraitUploadId: z.string().optional(),
+      portraitUrl: z.string().optional(),
+    })
+    .optional(),
   cast: z.array(styleCastMemberSchema).max(8).optional(),
   targetDurationSec: z.number().int().min(MIN_DURATION_SEC).max(MAX_DURATION_SEC).optional(),
   captionLook: captionLookSchema.optional(),
@@ -207,8 +222,14 @@ export const createAiVideoInput = createStockVideoInput.extend({
   image_model: z.string().trim().min(3).max(120).optional(),
   video_model: z.string().trim().min(3).max(120).optional(),
   visual_style: z.string().trim().min(2).max(40).optional(),
-  /** animate = clips IA (Seedance/Veo/Sora). ken_burns = solo paneo, sin API de video. */
-  motion: z.enum(['animate', 'ken_burns']).optional(),
+  /** animate = clips IA. ken_burns = solo paneo. presenter = avatar hablando + stock. */
+  motion: z.enum(['animate', 'ken_burns', 'presenter']).optional(),
+  /** Descripción de la persona. Obligatoria si motion=presenter y no hay avatar_id. */
+  person: z.string().trim().max(2000).optional(),
+  /** Lugar, ropa y fondo de partida para vestir al avatar en este video. */
+  scenario: z.string().trim().max(2000).optional(),
+  /** Avatar ya guardado. La cara se reusa; el escenario de este video la viste de nuevo. */
+  avatar_id: z.string().trim().min(10).max(40).optional(),
 })
 
 export const reopenTargetSchema = z.enum([

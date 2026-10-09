@@ -34,7 +34,9 @@ export async function POST(req: Request) {
   const image_model = str(body, 'image_model') || DEFAULT_IMAGE_MODEL_KEY
   const video_model = str(body, 'video_model') || DEFAULT_VIDEO_MODEL_KEY
   const visual_style = str(body, 'visual_style') || DEFAULT_STYLE_KEY
-  const motion = str(body, 'motion') === 'ken_burns' ? 'ken_burns' : 'animate'
+  const motionRaw = str(body, 'motion')
+  const motion =
+    motionRaw === 'ken_burns' ? 'ken_burns' : motionRaw === 'presenter' ? 'presenter' : 'animate'
   const contact_url = str(body, 'contact_url')
   const contact_phone = str(body, 'contact_phone')
   const bumper = str(body, 'bumper', 'out')
@@ -68,6 +70,9 @@ export async function POST(req: Request) {
         video_model,
         visual_style,
         motion,
+        person: str(body, 'person') || undefined,
+        scenario: str(body, 'scenario') || undefined,
+        avatar_id: str(body, 'avatar_id') || undefined,
         contact_url: contact_url || undefined,
         contact_phone: contact_phone || undefined,
         bumper: bumper === 'none' || bumper === 'in_out' ? bumper : 'out',

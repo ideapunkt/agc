@@ -223,11 +223,27 @@ const aiVideoSchema = {
       'Candado de look para todas las stills. list_visual_styles. Default: cinematic. clay | hyperreal | flat | cinematic | isometric | paper.',
     ),
   motion: z
-    .enum(['animate', 'ken_burns'])
+    .enum(['animate', 'ken_burns', 'presenter'])
     .optional()
     .describe(
-      'animate (default): la IA sugiere movimiento de personajes/objetos/entorno y Seedance anima cada still. ken_burns: solo paneo, sin API de video.',
+      'animate (default): Seedance anima cada still. ken_burns: solo paneo. presenter: avatar hablando (HeyGen) mezclado con stock. Con presenter hace falta scenario y person, salvo que pases avatar_id.',
     ),
+  person: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe('Descripción de la persona del avatar. Obligatoria en presenter si no hay avatar_id.'),
+  scenario: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe('Lugar, ropa y fondo de partida. Obligatorio si motion=presenter.'),
+  avatar_id: z
+    .string()
+    .min(10)
+    .max(40)
+    .optional()
+    .describe('Avatar ya guardado. Reusa la cara y la viste con el scenario de este video.'),
 }
 
 function createAGCServer(tenant: Tenant) {

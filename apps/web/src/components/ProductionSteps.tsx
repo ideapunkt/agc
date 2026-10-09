@@ -24,6 +24,11 @@ const STEPS_BY_KIND: Record<string, Step[]> = {
     { id: 'images', label: 'Imágenes', statuses: ['images'] },
     { id: 'render', label: 'Render de placas', statuses: ['render'] },
   ],
+  presenter: [
+    { id: 'script', label: 'Plan de tomas', statuses: ['queued', 'script'], gate: 'script' },
+    { id: 'images', label: 'Presentador y stock', statuses: ['images'], gate: 'scene_images' },
+    { id: 'render', label: 'Voz y avatar', statuses: ['tts', 'ai_clips', 'render'] },
+  ],
 }
 
 export function ProductionSteps({
@@ -31,13 +36,16 @@ export function ProductionSteps({
   mode,
   reviewGate,
   kind = 'stock_video',
+  presenter = false,
 }: {
   current: string
   mode?: string
   reviewGate?: string
   kind?: string
+  presenter?: boolean
 }) {
-  const steps = STEPS_BY_KIND[kind] || STEPS_BY_KIND.stock_video!
+  const steps =
+    (presenter ? STEPS_BY_KIND.presenter : STEPS_BY_KIND[kind]) || STEPS_BY_KIND.stock_video!
   const idx = stepIndex(steps, current, reviewGate)
 
   return (

@@ -83,6 +83,8 @@ export const VIDEO_MODEL_CATALOG: OpenRouterModelOption[] = [
 
 export const DEFAULT_IMAGE_MODEL_KEY = IMAGE_MODEL_CATALOG[0]!.key
 export const DEFAULT_VIDEO_MODEL_KEY = 'bytedance/seedance-2.0-fast'
+/** Lip-sync de una foto con un audio nuestro. No entra al catálogo de clips. */
+export const AVATAR_VIDEO_MODEL = 'heygen/avatar-iv'
 
 export function findImageModel(key?: string | null) {
   if (!key) return IMAGE_MODEL_CATALOG.find((m) => m.key === DEFAULT_IMAGE_MODEL_KEY)!
@@ -113,15 +115,17 @@ export function videoModelShortLabel(key?: string | null) {
   if (k.startsWith('google/veo')) return 'veo'
   if (k.startsWith('bytedance/seedance')) return 'seedance'
   if (k.startsWith('openai/sora')) return 'sora'
+  if (k.startsWith('heygen/')) return 'avatar'
   if (k === 'ken_burns') return 'paneo'
   if (!k) return 'video ia'
   return k.split('/')[1] || k
 }
 
 export function resolveAiVideoModel(opts: {
-  motion?: 'animate' | 'ken_burns' | null
+  motion?: 'animate' | 'ken_burns' | 'presenter' | null
   video_model?: string | null
 }) {
+  if (opts.motion === 'presenter') return AVATAR_VIDEO_MODEL
   if (opts.motion === 'ken_burns') return 'ken_burns'
   if (opts.motion === 'animate') {
     const key = (opts.video_model || DEFAULT_VIDEO_MODEL_KEY).trim()

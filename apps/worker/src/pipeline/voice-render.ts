@@ -34,6 +34,13 @@ export type RenderableScene = {
   visualQuery?: string
   /** Descarga o genera el asset visual justo antes del TTS de esa escena. */
   resolveMedia: (index: number) => Promise<SceneMedia>
+  /** Audio ya medido. Si viene, no se vuelve a llamar a ElevenLabs. */
+  prebuiltAudio?: {
+    audioPath: string
+    durationSec: number
+    characters: number
+    captions: { text: string; startMs: number; endMs: number }[]
+  }
 }
 
 /**
@@ -120,13 +127,17 @@ export async function voiceAndRender(opts: {
       message: `Voz escena ${i + 1}/${sceneCount}`,
       line: `elevenlabs scene ${i + 1}/${sceneCount} · ${scene.narration.slice(0, 70)}`,
     })
-    const tts = await synthesizeScene({
-      text: scene.narration,
-      destDir: opts.publicDir,
-      index: i,
-      voiceId: opts.voice || undefined,
-    })
-    await ledger(opts.pb, opts.userId, opts.videoId, 'elevenlabs', tts.characters, { scene: i })
+    const tts =
+      scene.prebuiltAudio ||
+      (await synthesizeScene({
+        text: scene.narration,
+        destDir: opts.publicDir,
+        index: i,
+        voiceId: opts.voice || undefined,
+      }))
+    if (!scene.prebuiltAudio) {
+      await ledger(opts.pb, opts.userId, opts.videoId, 'elevenlabs', tts.characters, { scene: i })
+    }
     await log({
       phase: 'tts',
       percent: 40 + Math.round(((i + 1) / sceneCount) * 16),

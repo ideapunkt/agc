@@ -182,6 +182,15 @@ export async function enqueueAiVideo(
   const music = findMusic(input.music || DEFAULT_MUSIC_KEY)
   const imageModel = findImageModel(input.image_model || DEFAULT_IMAGE_MODEL_KEY).key
   const motion = input.motion || (isKenBurnsVideoModel(input.video_model) ? 'ken_burns' : 'animate')
+  const person = (input.person || '').trim()
+  const scenario = (input.scenario || '').trim()
+  const avatarId = (input.avatar_id || '').trim()
+  if (motion === 'presenter') {
+    if (scenario.length < 8) throw new Error('Describí el escenario: lugar, ropa y fondo.')
+    if (!avatarId && person.length < 8) {
+      throw new Error('Describí a la persona o elegí un avatar guardado.')
+    }
+  }
   const videoModel = resolveAiVideoModel({ motion, video_model: input.video_model })
   const style = findVisualStyle(input.visual_style || DEFAULT_STYLE_KEY)
   const brand = brandFields(input)
@@ -231,6 +240,9 @@ export async function enqueueAiVideo(
       video_model: videoModel,
       visual_style: style.key,
       motion,
+      ...(motion === 'presenter'
+        ? { person, scenario, ...(avatarId ? { avatar_id: avatarId } : {}) }
+        : {}),
       mode,
       target_duration_sec: durationSec,
       ...brand,

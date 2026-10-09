@@ -28,6 +28,7 @@ export function ScriptReviewForm({
   const reviewingImages = gate === 'scene_images'
   const reviewingNarration = gate === 'clips'
   const planningShots = isAi && gate === 'script'
+  const presenter = draft.motionIntent === 'presenter'
   const style = isAi ? findVisualStyle(draft.visualStyle) : null
   const spokenWords = countWords(draft.scenes.map((scene) => scene.narration).join(' '))
   const editorial = !isAi ? findVideoLook(draft.videoLook) : null
@@ -69,6 +70,28 @@ export function ScriptReviewForm({
           </span>
         </label>
       </section>
+
+      {presenter && draft.presenter ? (
+        <section className="border border-line bg-surface p-6">
+          <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">Presentador</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            La cara queda fija. Cada toma de avatar cambia lugar, ropa y fondo. Las otras tomas son
+            stock.
+          </p>
+          <p className="mt-4 text-sm">{draft.presenter.person}</p>
+          <p className="mt-2 text-sm text-muted">{draft.presenter.scenario}</p>
+          {draft.presenter.portraitUrl ? (
+            <div className="mt-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={draft.presenter.portraitUrl}
+                alt="Retrato del presentador"
+                className="aspect-[9/16] w-36 border border-line object-cover"
+              />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {style ? (
         <section className="border border-line bg-surface p-6">
@@ -149,7 +172,12 @@ export function ScriptReviewForm({
         <div className="mt-6 space-y-6">
           {draft.scenes.map((scene, index) => (
             <div key={index} className="border border-line bg-bg p-4">
-              <p className="font-mono text-xs text-accent">Escena {index + 1}</p>
+              <p className="font-mono text-xs text-accent">
+                Escena {index + 1}
+                {scene.visualSource === 'avatar' ? ' · presentador' : ''}
+                {scene.visualSource === 'stock' ? ' · stock' : ''}
+              </p>
+              <input type="hidden" name={`scene_${index}_visualSource`} value={scene.visualSource || ''} />
               <input
                 type="hidden"
                 name={`scene_${index}_imagePath`}
@@ -240,7 +268,20 @@ export function ScriptReviewForm({
                   />
                 </label>
               </div>
-              {isAi ? (
+              {scene.visualSource === 'avatar' ? (
+                <label className="mt-3 block">
+                  <span className="font-mono text-xs text-muted">Lugar, ropa y fondo</span>
+                  <textarea
+                    name={`scene_${index}_setting`}
+                    rows={2}
+                    defaultValue={scene.setting || ''}
+                    className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-sm"
+                  />
+                </label>
+              ) : (
+                <input type="hidden" name={`scene_${index}_setting`} value={scene.setting || ''} />
+              )}
+              {isAi && scene.visualSource !== 'avatar' ? (
                 <label className="mt-3 block">
                   <span className="font-mono text-xs text-muted">imagePrompt (imagen IA, EN)</span>
                   <textarea
@@ -265,10 +306,14 @@ export function ScriptReviewForm({
           formAction={`/api/videos/${videoId}/approve?gate=${gate}`}
           className="bg-primary px-5 py-3 text-sm font-semibold text-white"
         >
-          {reviewingImages
+          {presenter && reviewingImages
+            ? 'Aprobar y generar voz'
+            : reviewingImages
             ? 'Aprobar stills y definir movimiento'
             : reviewingNarration
               ? 'Aprobar locución y sintetizar voz'
+              : presenter && planningShots
+                ? 'Aprobar plan y vestir al presentador'
               : planningShots
                 ? 'Aprobar plan y generar stills'
                 : isAi

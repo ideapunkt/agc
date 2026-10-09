@@ -161,6 +161,7 @@ export default async function VideoDetailPage({
         reviewGate={gate || undefined}
         mode={String(video.mode || 'auto')}
         kind={kind}
+        presenter={(video.draft as VideoDraft | undefined)?.motionIntent === 'presenter'}
       />
 
       {q.saved ? (
@@ -399,6 +400,7 @@ export default async function VideoDetailPage({
           kind={kind}
           videoModel={String(video.video_model || '')}
           currentGate={gate || undefined}
+          presenter={aiDraft?.motionIntent === 'presenter'}
         />
       ) : null}
     </main>

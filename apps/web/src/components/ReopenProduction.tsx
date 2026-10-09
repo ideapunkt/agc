@@ -110,14 +110,18 @@ export function ReopenProduction({
   kind,
   videoModel,
   currentGate,
+  presenter = false,
 }: {
   videoId: string
   kind: string
   videoModel?: string
   currentGate?: string
+  presenter?: boolean
 }) {
-  const steps = STEPS_BY_KIND[kind] || STEPS_BY_KIND.stock_video!
-  const showModel = kind === 'ai_video'
+  const steps = (STEPS_BY_KIND[kind] || STEPS_BY_KIND.stock_video!).filter(
+    (step) => !presenter || (step.target !== 'motion' && step.target !== 'ai_clips'),
+  )
+  const showModel = kind === 'ai_video' && !presenter
 
   return (
     <section className="mt-8 border border-line bg-surface p-6">

@@ -38,6 +38,7 @@ import {
   type ProduceResult,
 } from './common.js'
 import { voiceAndRender } from './voice-render.js'
+import { producePresenterVideo } from './produce-presenter.js'
 import { scenePictureDuration } from './assemble.js'
 import { resolveCaptionLook, restyleCaptionsIfRequested } from './restyle-captions.js'
 
@@ -56,7 +57,7 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
     image_model?: string
     video_model?: string
     visual_style?: string
-    motion?: 'animate' | 'ken_burns'
+    motion?: 'animate' | 'ken_burns' | 'presenter'
     contact_url?: string
     contact_phone?: string
     bumper?: string
@@ -92,6 +93,10 @@ export async function produceAiVideo(pb: PocketBase, job: JobRow): Promise<Produ
   const userId = String(video.user)
   const accountId = String(video.account || video.user)
   const useKenBurns = isKenBurnsVideoModel(videoModel)
+  const presenter =
+    payload.motion === 'presenter' ||
+    (video.draft as { motionIntent?: string } | undefined)?.motionIntent === 'presenter'
+  if (presenter) return producePresenterVideo(pb, job)
 
   const { workDir, publicDir } = await prepareWorkDir(videoId)
   const logger = createLogger(pb, videoId, (video.progress || null) as ProductionProgress | null)

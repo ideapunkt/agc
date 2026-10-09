@@ -192,6 +192,22 @@ export async function updateVideoDraft(
         }
       })
     }
+    if (parsed.motionIntent === 'presenter' && (activeGate === 'script' || activeGate === 'scene_images')) {
+      parsed.scenes = parsed.scenes.map((scene, i) => {
+        const before = previous.success ? previous.data.scenes[i] : undefined
+        const settingChanged = (before?.setting || '').trim() !== (scene.setting || '').trim()
+        if (!settingChanged || scene.visualSource !== 'avatar') return scene
+        return {
+          ...scene,
+          imageUploadId: undefined,
+          imageUrl: undefined,
+          imagePath: undefined,
+          clipPath: undefined,
+          clipUrl: undefined,
+          clipUploadId: undefined,
+        }
+      })
+    }
     if (activeGate === 'motion') {
       parsed.scenes = parsed.scenes.map((scene, i) => {
         const before = previous.success ? previous.data.scenes[i] : undefined
@@ -426,7 +442,9 @@ export async function approveVideoStage(
   let videoModelPatch: string | undefined
   if (gate === 'scene_images') {
     const draft = videoDraftSchema.parse(video.draft)
-    if (draft.scenes.some((scene) => !scene.imageUploadId)) resumeFrom = 'images_continue'
+    if (draft.motionIntent === 'presenter') {
+      resumeFrom = 'tts'
+    } else if (draft.scenes.some((scene) => !scene.imageUploadId)) resumeFrom = 'images_continue'
     else if (!draft.scenes.some((scene) => sceneWantsMotion(scene, video.video_model))) {
       resumeFrom = 'ai_clips'
     }
@@ -512,6 +530,10 @@ export function reopenTargetsForKind(kind: string): ReopenTarget[] {
   return TARGETS_BY_KIND[kind] || TARGETS_BY_KIND.stock_video!
 }
 
+function isPresenterDraft(draft?: unknown) {
+  return Boolean(draft && typeof draft === 'object' && (draft as { motionIntent?: string }).motionIntent === 'presenter')
+}
+
 function hasStills(draft: VideoDraft) {
   return draft.scenes.some((scene) => scene.imageUploadId || scene.imageUrl || scene.imagePath)
 }
@@ -578,6 +600,9 @@ export async function reopenVideoStage(
     const draft = videoDraftSchema.parse(video.draft)
     if (target === 'scene_images' && !draft.scenes.length) {
       throw new ReviewError('No hay escenas para revisar.')
+    }
+    if ((target === 'motion' || target === 'ai_clips') && draft.motionIntent === 'presenter') {
+      throw new ReviewError('Este video es presentador y stock. Reabrí Imágenes o Voz.')
     }
     if ((target === 'motion' || target === 'ai_clips') && !hasStills(draft)) {
       throw new ReviewError('Todavía no hay stills. Reabrí Guión o Imágenes primero.')
@@ -791,6 +816,7 @@ function resumeFromForGate(gate: ReviewGate, kind: string, draft?: unknown) {
   if (gate === 'copy') return 'tts'
   if (gate === 'layout') return 'render'
   if (gate === 'scene_images') {
+    if (kind === 'ai_video' && isPresenterDraft(draft)) return 'tts'
     if (kind === 'ai_video') return 'motion'
     return 'tts'
   }
@@ -808,6 +834,21 @@ export function resumeWithoutCaptionMaster(video: object) {
   const scenes = Array.isArray(draft?.scenes) ? draft.scenes : []
   if (kind === 'ai_video') {
     if (!scenes.length) return 'start' as const
+    if (draft?.motionIntent === 'presenter') {
+      const ready = scenes.every((scene) => {
+        if (!scene || typeof scene !== 'object') return false
+        const row = scene as {
+          visualSource?: unknown
+          clipUploadId?: unknown
+          clipPath?: unknown
+          imageUploadId?: unknown
+          imagePath?: unknown
+        }
+        if (row.visualSource === 'stock') return Boolean(row.clipUploadId || row.clipPath)
+        return Boolean(row.imageUploadId || row.imagePath)
+      })
+      return ready ? ('tts' as const) : ('images' as const)
+    }
     const hasImages = scenes.every((scene) => {
       if (!scene || typeof scene !== 'object') return false
       const row = scene as { imageUploadId?: unknown; imagePath?: unknown }
