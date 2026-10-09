@@ -48,6 +48,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     bumper?: string
     mode?: 'auto' | 'guided'
     resume_from?: 'start' | 'assets' | 'tts' | 'captions'
+    assemble?: 'remotion' | 'ffmpeg'
     target_duration_sec?: number
     captionLook?: unknown
     bumperLook?: unknown
@@ -252,6 +253,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       prompt,
       captionLook,
       bumperLook,
+      assemble: payload.assemble === 'ffmpeg' ? 'ffmpeg' : 'remotion',
       videoLook: videoLook.key,
       defaultClipSec: videoLook.clipSec || nativeClipSec(),
       scenes: assetsDraft.scenes.map((scene) => ({

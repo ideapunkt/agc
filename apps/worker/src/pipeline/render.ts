@@ -12,6 +12,21 @@ const exec = promisify(execFile)
 const VIDEO_FPS = 24
 const BUNDLE_DIR = join(tmpdir(), 'agc-remotion-webpack')
 const STABLE_PUBLIC = join(tmpdir(), 'agc-remotion-public')
+const OFFTHREAD_CACHE_BYTES = 128 * 1024 * 1024
+
+function chromeExecutable() {
+  return process.env.REMOTION_CHROME_EXECUTABLE
+    ? { browserExecutable: process.env.REMOTION_CHROME_EXECUTABLE }
+    : {}
+}
+
+const compositorLimits = {
+  offthreadVideoThreads: 1,
+  offthreadVideoCacheSizeInBytes: OFFTHREAD_CACHE_BYTES,
+  chromiumOptions: {
+    enableMultiProcessOnLinux: false,
+  },
+} as const
 
 export type RenderScene = {
   videoSrc?: string
@@ -125,15 +140,26 @@ export async function renderAgcVideo(opts: {
     serveUrl,
     id: compositionId,
     inputProps: props,
+    timeoutInMilliseconds: 3 * 60 * 1000,
+    ...compositorLimits,
+    ...chromeExecutable(),
   })
   let lastEmit = 0
   let lastProgressAt = Date.now()
+  let lastFrameMark = ''
   const { cancel, cancelSignal } = makeCancelSignal()
+  let cancelledByWatchdog = false
   const watchdog = setInterval(() => {
-    if (Date.now() - lastProgressAt < 120_000) return
-    console.error('render sin frames nuevos · abort 120s')
+    if (Date.now() - lastProgressAt < 90_000) return
+    if (cancelledByWatchdog) return
+    console.error('render sin frames nuevos · abort 90s')
+    cancelledByWatchdog = true
     cancel()
-  }, 15_000)
+    setTimeout(() => {
+      console.error('render no soltó el proceso · el worker sale')
+      process.exit(1)
+    }, 12_000).unref()
+  }, 10_000)
   try {
     await renderMedia({
       composition,
@@ -146,16 +172,19 @@ export async function renderAgcVideo(opts: {
         Math.round((composition.durationInFrames / VIDEO_FPS) * 8000) + 8 * 60 * 1000,
       ),
       concurrency: 1,
+      disallowParallelEncoding: true,
+      ...compositorLimits,
       x264Preset: 'ultrafast',
       crf: 26,
       jpegQuality: 55,
       audioBitrate: '128k',
       cancelSignal,
-      chromiumOptions: {
-        enableMultiProcessOnLinux: false,
-      },
       onProgress: (p) => {
-        lastProgressAt = Date.now()
+        const mark = `${p.renderedFrames}:${p.encodedFrames}:${p.stitchStage}`
+        if (mark !== lastFrameMark) {
+          lastFrameMark = mark
+          lastProgressAt = Date.now()
+        }
         const now = Date.now()
         if (now - lastEmit < 2500 && p.progress < 0.99) return
         lastEmit = now
@@ -172,6 +201,11 @@ export async function renderAgcVideo(opts: {
         ? { browserExecutable: process.env.REMOTION_CHROME_EXECUTABLE }
         : {}),
     })
+  } catch (err) {
+    if (cancelledByWatchdog) {
+      throw new Error('El render no avanzó en 90 segundos y se cortó.')
+    }
+    throw err
   } finally {
     clearInterval(watchdog)
   }

@@ -357,6 +357,10 @@ export function runWithJob<T>(guard: RunGuard, fn: () => Promise<T>) {
   return jobStore.run(guard, fn)
 }
 
+export function activeRuns() {
+  return [...runs.values()]
+}
+
 export function endJobRun(jobId: string) {
   runs.delete(jobId)
 }
@@ -449,7 +453,7 @@ const PHASE_STALE_MS: Record<string, number> = {
   images: 10 * 60_000,
   ai_clips: 18 * 60_000,
   tts: 10 * 60_000,
-  render: 15 * 60_000,
+  render: 3 * 60_000,
 }
 
 /** Si un job no escribe progreso, corta el fetch, invalida el token y suelta el slot. */
@@ -482,11 +486,14 @@ async function abortOneIfStale(pb: PocketBase, run: RunGuard) {
   try {
     const job = await pb.collection('jobs').getOne(run.jobId)
     const attempts = Number(job.attempts || 0)
+    const alreadyFfmpeg =
+      ((job.payload as { assemble?: string } | undefined)?.assemble || '') === 'ffmpeg'
     const payload = {
       ...((job.payload as Record<string, unknown>) || {}),
       run_token: crypto.randomUUID(),
+      ...(phase === 'render' ? { assemble: 'ffmpeg', resume_from: 'tts' } : {}),
     }
-    const failed = attempts >= 2
+    const failed = phase === 'render' && !alreadyFfmpeg ? false : attempts >= 2
     await pb.collection('jobs').update(run.jobId, {
       status: failed ? 'failed' : 'pending',
       payload,

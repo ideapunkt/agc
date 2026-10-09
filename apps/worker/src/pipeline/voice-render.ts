@@ -69,12 +69,13 @@ export async function voiceAndRender(opts: {
   videoLook?: VideoLookKey | string
   videoModel?: string | null
   defaultClipSec?: number
+  assemble?: 'remotion' | 'ffmpeg'
 }) {
   const { log, reset } = opts.logger
   const sceneCount = opts.scenes.length
   if (!sceneCount) throw new Error('No hay escenas para renderizar')
   const defaultClipSec = opts.defaultClipSec || nativeClipSec(opts.videoModel)
-  const designed = opts.kind === 'stock_video'
+  const designed = opts.kind === 'stock_video' && opts.assemble !== 'ffmpeg'
   const videoLook = designed ? findVideoLook(opts.videoLook) : null
   const voiceEta = estimateVoiceRenderSec(sceneCount)
   await reset({
@@ -225,6 +226,23 @@ export async function voiceAndRender(opts: {
       : `ffmpeg · ${opts.orientation} · ${sceneCount} tomas · clip ${defaultClipSec}s`,
   })
 
+  const ffmpegAssemble = () =>
+    assembleTimeline({
+      workDir: opts.workDir,
+      orientation: opts.orientation,
+      bumper: opts.bumper,
+      logoPath,
+      musicPath,
+      musicVolume: music?.volume,
+      outputPath,
+      srtPath,
+      scenes: assembled,
+      defaultClipSec,
+      captionLook: parseCaptionLook(opts.captionLook),
+      bumperLook: parseBumperLook(opts.bumperLook),
+      onProgress: onAssembleProgress,
+    })
+
   const assembledOut = designed
     ? await assembleDesignedTimeline({
         workDir: opts.workDir,
@@ -265,22 +283,18 @@ export async function voiceAndRender(opts: {
           })),
         },
         onProgress: onAssembleProgress,
+      }).catch(async (err) => {
+        const message = err instanceof Error ? err.message : String(err)
+        await log({
+          status: 'render',
+          phase: 'render',
+          percent: 58,
+          message: 'Remotion se cortó. Montando con ffmpeg',
+          line: `remotion abort · ${message.slice(0, 160)} · ffmpeg`,
+        })
+        return ffmpegAssemble()
       })
-    : await assembleTimeline({
-        workDir: opts.workDir,
-        orientation: opts.orientation,
-        bumper: opts.bumper,
-        logoPath,
-        musicPath,
-        musicVolume: music?.volume,
-        outputPath,
-        srtPath,
-        scenes: assembled,
-        defaultClipSec,
-        captionLook: parseCaptionLook(opts.captionLook),
-        bumperLook: parseBumperLook(opts.bumperLook),
-        onProgress: onAssembleProgress,
-      })
+    : await ffmpegAssemble()
 
   await log({
     phase: 'render',

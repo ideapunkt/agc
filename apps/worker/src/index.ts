@@ -9,6 +9,7 @@ import {
   abortRunIfStale,
   abortRunIfStopped,
   activeJobIds,
+  activeRuns,
   endJobRun,
   isJobStoppedError,
   jobStillCurrent,
@@ -131,11 +132,13 @@ async function tick() {
       console.log(`job ${job.id} abandonado · el humano cortó la corrida`)
       return
     }
-    const message = formatJobError(err)
+    const message = briefJobError(formatJobError(err))
     console.error(`job ${job.id} falló:`, message)
     const attempts = Number(job.attempts || 0)
+    const killed = isRenderProcessKilled(message)
+    const giveUp = killed ? attempts >= 4 : attempts >= 2
     await pb.collection('jobs').update(job.id, {
-      status: attempts >= 2 ? 'failed' : 'pending',
+      status: giveUp ? 'failed' : 'pending',
       error: message.slice(0, 3900),
       run_after: new Date(Date.now() + 15_000).toISOString(),
     })
@@ -148,13 +151,13 @@ async function tick() {
         return
       }
       await pb.collection('videos').update(job.video as string, {
-        status: attempts >= 2 ? 'failed' : 'queued',
+        status: giveUp ? 'failed' : 'queued',
         error: message.slice(0, 1900),
         progress: appendProgress(prevProgress, {
-          phase: attempts >= 2 ? 'failed' : 'queued',
-          percent: attempts >= 2 ? 0 : 4,
-          etaSec: attempts >= 2 ? null : 30,
-          message: attempts >= 2 ? 'Error en producción' : 'Reintentando',
+          phase: giveUp ? 'failed' : 'queued',
+          percent: giveUp ? 0 : 4,
+          etaSec: giveUp ? null : 30,
+          message: giveUp ? 'Error en producción' : 'Reintentando',
           line: `error ${message.slice(0, 180)}`,
         }),
       })
@@ -194,9 +197,68 @@ server.listen(PORT, '0.0.0.0', () => {
 })
 
 process.on('SIGTERM', () => {
+  if (stopping) return
   stopping = true
-  setTimeout(() => process.exit(0), 20_000).unref()
+  console.warn('[worker] SIGTERM · reencolo el job en curso')
+  void releaseJobsForShutdown().finally(() => {
+    process.exit(0)
+  })
 })
+
+async function releaseJobsForShutdown() {
+  const pending = activeRuns().map(async (run) => {
+    run.abort.abort()
+    try {
+      const job = await pb.collection('jobs').getOne(run.jobId)
+      if (String(job.status) !== 'claimed') return
+      let rendering = false
+      if (run.videoId) {
+        try {
+          const video = await pb.collection('videos').getOne(run.videoId)
+          rendering = String((video.progress as { phase?: string } | null)?.phase || '') === 'render'
+        } catch {
+          rendering = false
+        }
+      }
+      await pb.collection('jobs').update(run.jobId, {
+        status: 'pending',
+        claimed_by: '',
+        error: '',
+        payload: {
+          ...((job.payload as Record<string, unknown>) || {}),
+          run_token: crypto.randomUUID(),
+          ...(rendering ? { assemble: 'ffmpeg', resume_from: 'tts' } : {}),
+        },
+        run_after: new Date().toISOString(),
+      })
+      if (run.videoId) {
+        await pb.collection('videos').update(run.videoId, {
+          status: 'queued',
+          stage: 'queued',
+          error: '',
+        })
+      }
+    } catch (err) {
+      console.error('[worker] no pude reencolar al apagar:', err instanceof Error ? err.message : err)
+    }
+  })
+  await Promise.race([
+    Promise.all(pending),
+    new Promise((resolve) => setTimeout(resolve, 15_000)),
+  ])
+}
+
+function isRenderProcessKilled(message: string) {
+  return (
+    /Compositor (?:exited|quit) with signal SIG(TERM|KILL)/.test(message) ||
+    /renderMedia\(\) got cancelled/.test(message)
+  )
+}
+
+function briefJobError(message: string) {
+  const cut = message.split(' at ')[0]?.trim() || message
+  return cut.slice(0, 500)
+}
 
 function firstPhase(type: string) {
   if (type === 'produce_real_estate') return 'photos'
