@@ -392,16 +392,19 @@ export async function generateVideo(opts: {
  * La duración del clip sigue a esa pista.
  */
 export async function generateTalkingAvatar(opts: {
-  imageDataUrl: string
-  audioDataUrl: string
+  imageUrl: string
+  audioUrl: string
   prompt: string
   orientation: 'horizontal' | 'vertical'
   durationSec: number
 }): Promise<VideoGenResult> {
   const key = process.env.OPENROUTER_API_KEY
   if (!key) return { ok: false, error: 'Falta OPENROUTER_API_KEY' }
+  if (!opts.imageUrl.startsWith('https://') || !opts.audioUrl.startsWith('https://')) {
+    return { ok: false, error: 'HeyGen solo acepta URLs https para la foto y el audio' }
+  }
   const aspect_ratio = opts.orientation === 'vertical' ? '9:16' : '16:9'
-  // Avatar IV no acepta frame_images/first_frame. La foto y el audio van como referencias.
+  // Avatar IV no acepta frame_images/first_frame ni data URLs. Foto y audio van por HTTPS.
   const body: Record<string, unknown> = {
     model: 'heygen/avatar-iv',
     prompt: opts.prompt,
@@ -409,8 +412,8 @@ export async function generateTalkingAvatar(opts: {
     resolution: '720p',
     generate_audio: false,
     input_references: [
-      { type: 'image_url', image_url: { url: opts.imageDataUrl } },
-      { type: 'audio_url', audio_url: { url: opts.audioDataUrl } },
+      { type: 'image_url', image_url: { url: opts.imageUrl } },
+      { type: 'audio_url', audio_url: { url: opts.audioUrl } },
     ],
     provider: {
       heygen: {

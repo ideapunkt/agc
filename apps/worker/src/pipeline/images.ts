@@ -14,6 +14,8 @@ const MIME_BY_EXT: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
 }
 
 export type SceneImage = {
@@ -191,6 +193,24 @@ export async function stillDataUrlForVideo(
           : 'image/jpeg'
     return `data:${mime};base64,${bytes.toString('base64')}`
   }
+}
+
+export async function persistSceneAudio(
+  pb: PocketBase,
+  opts: {
+    userId: string
+    accountId: string
+    videoId: string
+    publicDir: string
+    file: string
+    label: string
+    sortOrder: number
+  },
+): Promise<string | null> {
+  const ext = extname(opts.file).toLowerCase()
+  const mime = ext === '.wav' ? 'audio/wav' : ext === '.mp3' ? 'audio/mpeg' : ''
+  if (!mime) return null
+  return persistUploadFile(pb, { ...opts, mime, fileName: opts.file })
 }
 
 export async function persistSceneClip(

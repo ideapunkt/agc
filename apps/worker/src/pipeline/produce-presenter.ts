@@ -10,6 +10,7 @@ import {
   nativeClipSec,
   parseDurationSec,
   SPEECH_TAIL_SEC,
+  providerFileUrl,
   videoDraftSchema,
   resolveBumperLook,
   resumeWithoutCaptionMaster,
@@ -30,7 +31,7 @@ import {
   type ProduceResult,
 } from './common.js'
 import { generateImage, generateTalkingAvatar } from './openrouter.js'
-import { persistSceneClip, persistSceneImage, restoreSceneClip, restoreSceneImage } from './images.js'
+import { persistSceneAudio, persistSceneClip, persistSceneImage, restoreSceneClip, restoreSceneImage } from './images.js'
 import { writeNarration, writePresenterShotList } from './script.js'
 import { pickStock } from './stock.js'
 import { synthesizeScene, type TtsResult } from './tts.js'
@@ -481,16 +482,42 @@ async function speakAndRender(opts: {
       })
       continue
     }
-    const paddedPath = join(opts.publicDir, `scene-${i}-avatar-audio.mp3`)
+    const paddedName = `scene-${i}-avatar-audio.mp3`
+    const paddedPath = join(opts.publicDir, paddedName)
     const paddedSec = tts.durationSec + SPEECH_TAIL_SEC
     await padAudio(tts.audioPath, paddedPath, SPEECH_TAIL_SEC, paddedSec)
-    const imagePath = scene.imagePath ? join(opts.publicDir, scene.imagePath) : ''
-    if (!imagePath || !(await exists(imagePath))) {
+    const imageFile = scene.imagePath || ''
+    const imagePath = imageFile ? join(opts.publicDir, imageFile) : ''
+    if (!imageFile || !(await exists(imagePath))) {
       throw new Error(`La escena ${i + 1} no tiene foto del presentador`)
     }
+    if (!scene.imageUploadId) {
+      const imageUploadId = await persistSceneImage(opts.pb, {
+        userId: opts.userId,
+        accountId: opts.accountId,
+        videoId: opts.videoId,
+        publicDir: opts.publicDir,
+        file: imageFile,
+        label: scene.onScreenTitle || `presentador ${i + 1}`,
+        sortOrder: i + 1,
+      })
+      if (imageUploadId) scene.imageUploadId = imageUploadId
+    }
+    const audioUploadId = await persistSceneAudio(opts.pb, {
+      userId: opts.userId,
+      accountId: opts.accountId,
+      videoId: opts.videoId,
+      publicDir: opts.publicDir,
+      file: paddedName,
+      label: `audio avatar ${i + 1}`,
+      sortOrder: 300 + i,
+    })
+    if (!scene.imageUploadId || !audioUploadId) {
+      throw new Error(`No se pudo publicar la foto o el audio de la escena ${i + 1}`)
+    }
     const clip = await generateTalkingAvatar({
-      imageDataUrl: dataUrl(await readFile(imagePath), mimeOf(imagePath)),
-      audioDataUrl: dataUrl(await readFile(paddedPath), 'audio/mpeg'),
+      imageUrl: providerFileUrl(scene.imageUploadId),
+      audioUrl: providerFileUrl(audioUploadId),
       prompt: `The person speaks to camera. ${scene.setting || ''}`.trim(),
       orientation: opts.orientation,
       durationSec: paddedSec,
