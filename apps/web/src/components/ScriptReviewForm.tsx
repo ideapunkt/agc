@@ -76,12 +76,29 @@ export function ScriptReviewForm({
         <section className="border border-line bg-surface p-6">
           <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">Presentador</p>
           <p className="mt-2 max-w-2xl text-sm text-muted">
-            Elegí la cara. Después marcá en cada escena si habla el presentador o entra stock, y qué
-            hace en esa toma.
+            Editá quién es y el escenario, elegí una cara o pedí otra. En cada escena marcá si habla
+            el presentador o entra stock, y corregí el prompt de esa imagen.
           </p>
-          <p className="mt-4 text-sm">{draft.presenter.person}</p>
-          <p className="mt-2 text-sm text-muted">{draft.presenter.scenario}</p>
-          {planningShots && (draft.presenter.portraitOptions?.length || draft.presenter.portraitUrl) ? (
+          <label className="mt-4 block">
+            <span className="font-mono text-xs text-muted">Personaje (prompt de la cara)</span>
+            <textarea
+              name="presenter_person"
+              rows={3}
+              defaultValue={draft.presenter.person}
+              className="mt-2 w-full border border-line bg-bg px-3 py-2 text-sm leading-relaxed"
+            />
+          </label>
+          <label className="mt-4 block">
+            <span className="font-mono text-xs text-muted">Escenario de partida</span>
+            <textarea
+              name="presenter_scenario"
+              rows={2}
+              defaultValue={draft.presenter.scenario}
+              className="mt-2 w-full border border-line bg-bg px-3 py-2 text-sm leading-relaxed"
+            />
+          </label>
+          {(planningShots || reviewingImages) &&
+          (draft.presenter.portraitOptions?.length || draft.presenter.portraitUrl) ? (
             <div className="mt-4 flex flex-wrap gap-3">
               {(draft.presenter.portraitOptions?.length
                 ? draft.presenter.portraitOptions
@@ -124,7 +141,7 @@ export function ScriptReviewForm({
               />
             </div>
           ) : null}
-          {planningShots ? (
+          {planningShots || reviewingImages ? (
             <div className="mt-4 flex flex-wrap items-end gap-3">
               <label className="block">
                 <span className="font-mono text-xs text-muted">Otra cara con otro modelo</span>
@@ -365,6 +382,18 @@ export function ScriptReviewForm({
                   <textarea
                     name={`scene_${index}_imagePrompt`}
                     rows={2}
+                    defaultValue={scene.imagePrompt || ''}
+                    className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-sm"
+                  />
+                </label>
+              ) : presenter && scene.visualSource !== 'stock' ? (
+                <label className="mt-3 block">
+                  <span className="font-mono text-xs text-muted">
+                    Prompt extra de esta imagen (EN). Se suma a lugar, ropa y acción. Después, Regenerar still.
+                  </span>
+                  <textarea
+                    name={`scene_${index}_imagePrompt`}
+                    rows={3}
                     defaultValue={scene.imagePrompt || ''}
                     className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-sm"
                   />

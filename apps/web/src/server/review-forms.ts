@@ -107,8 +107,16 @@ export function sceneDraftFromForm(form: FormData) {
       : {}),
     cast,
     scenes,
-    ...(text(form, 'portrait_upload_id')
-      ? { presenter: { portraitUploadId: text(form, 'portrait_upload_id') } }
+    ...(text(form, 'portrait_upload_id') || form.has('presenter_person') || form.has('presenter_scenario')
+      ? {
+          presenter: {
+            ...(text(form, 'portrait_upload_id')
+              ? { portraitUploadId: text(form, 'portrait_upload_id') }
+              : {}),
+            ...(form.has('presenter_person') ? { person: text(form, 'presenter_person') } : {}),
+            ...(form.has('presenter_scenario') ? { scenario: text(form, 'presenter_scenario') } : {}),
+          },
+        }
       : {}),
   }
 }

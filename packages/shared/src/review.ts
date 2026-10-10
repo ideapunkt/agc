@@ -201,8 +201,8 @@ export async function updateVideoDraft(
       parsed.presenter = {
         ...previous.data.presenter,
         ...parsed.presenter,
-        person: previous.data.presenter.person,
-        scenario: previous.data.presenter.scenario,
+        person: parsed.presenter?.person?.trim() || previous.data.presenter.person,
+        scenario: parsed.presenter?.scenario?.trim() || previous.data.presenter.scenario,
         portraitOptions: options,
         portraitRequest: undefined,
         ...(picked
@@ -531,7 +531,13 @@ export async function requestPortraitVariant(
   videoId: string,
   model: string,
 ) {
-  const video = await loadGateVideo(pb, accountId, videoId, 'script')
+  const video = await loadOwnedVideo(pb, accountId, videoId)
+  if (
+    video.status !== 'awaiting_review' ||
+    (video.review_gate !== 'script' && video.review_gate !== 'scene_images')
+  ) {
+    throw new ReviewError('La cara solo se puede cambiar en el plan o en las imágenes.')
+  }
   const draft = videoDraftSchema.parse(video.draft)
   if (draft.motionIntent !== 'presenter' || !draft.presenter) {
     throw new ReviewError('Este video no tiene presentador.')

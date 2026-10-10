@@ -12,8 +12,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   try {
     const pb = await authService()
-    if (formHasDraft(form, 'script')) {
-      await saveDraftFromForm(pb, account.accountId, id, form, 'script')
+    const gate = form.get('gate') === 'scene_images' ? 'scene_images' : 'script'
+    if (formHasDraft(form, gate)) {
+      await saveDraftFromForm(pb, account.accountId, id, form, gate)
     }
     await requestPortraitVariant(pb, account.accountId, id, model)
     return redirect303(req, `/app/videos/${id}?approved=1`)

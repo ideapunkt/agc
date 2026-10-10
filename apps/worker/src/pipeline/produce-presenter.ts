@@ -120,6 +120,9 @@ export async function producePresenterVideo(pb: PocketBase, job: JobRow): Promis
         orientation,
         person: draft.presenter.person,
       })
+      const redress = draft.scenes.some(
+        (scene) => scene.visualSource !== 'stock' && (scene.imageUploadId || scene.imageUrl || scene.imagePath),
+      )
       const options = [...(draft.presenter.portraitOptions || []), variant].slice(-6)
       draft.presenter = {
         ...draft.presenter,
@@ -140,6 +143,22 @@ export async function producePresenterVideo(pb: PocketBase, job: JobRow): Promis
         scene.clipUploadId = undefined
       }
       await pb.collection('videos').update(videoId, { draft })
+      if (redress) {
+        await buildLooks({
+          pb,
+          log,
+          draft,
+          userId,
+          accountId,
+          videoId,
+          publicDir,
+          imageModel,
+          orientation,
+        })
+        await pb.collection('videos').update(videoId, { draft })
+        await pauseReview(pb, job.id, videoId, 'scene_images')
+        return { paused: true, gate: 'scene_images' }
+      }
       await pauseReview(pb, job.id, videoId, 'script')
       return { paused: true, gate: 'script' }
     }
@@ -480,7 +499,16 @@ async function buildLooks(opts: {
       model: opts.imageModel || undefined,
       orientation: opts.orientation,
       referenceDataUrls: [portraitUrl],
-      prompt: `Use the reference photo as the exact same person. Keep the face, age and identity identical. Change wardrobe, location, background and the pose that matches the action. The person is in a medium close-up, about to speak, mouth nearly closed. No text, no logos, no extra people. Wardrobe, place and background: ${setting}. Action of this shot: ${(scene.action || 'stands facing the camera, calm, ready to speak').trim()}`,
+      prompt: [
+        'Use the reference photo as the exact same person. Keep the face, age and identity identical. Change wardrobe, location, background and the pose that matches the action. The person is in a medium close-up, about to speak, mouth nearly closed. No text, no logos, no extra people.',
+        `Wardrobe, place and background: ${setting}.`,
+        `Action of this shot: ${(scene.action || 'stands facing the camera, calm, ready to speak').trim()}.`,
+        scene.imagePrompt?.trim() && scene.imagePrompt.trim() !== setting
+          ? `Extra direction from the editor: ${scene.imagePrompt.trim()}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
     })
     if (!dressed) throw new Error(`No se pudo vestir al presentador en la escena ${i + 1}`)
     const ext = dressed.contentType.includes('png') ? '.png' : '.jpg'
