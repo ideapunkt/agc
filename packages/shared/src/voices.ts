@@ -6,7 +6,7 @@ export type CatalogVoice = {
   aliases: string[]
 }
 
-/** Voces de ElevenLabs del producto. `voice` acepta la clave, un alias (a–f) o el voice_id. */
+/** Voces de ElevenLabs del producto. `voice` acepta la clave, un alias (a–l) o el voice_id. */
 export const VOICE_CATALOG: CatalogVoice[] = [
   { key: 'jose', aliases: ['a'], voiceId: 'y2ijeTfmnXjzheHO6zeN', label: 'Jose', note: 'México, locutor' },
   { key: 'janninn', aliases: ['b'], voiceId: 'wzREoze9oLr4unDbCve9', label: 'Janninn Sepúlveda', note: 'mujer, narración' },
@@ -14,6 +14,12 @@ export const VOICE_CATALOG: CatalogVoice[] = [
   { key: 'arthur', aliases: ['d'], voiceId: '6BEk9bRlUBhlAoIbhBYK', label: 'Arthur', note: 'joven, narración' },
   { key: 'esme', aliases: ['e'], voiceId: 'dZtUsFRKkioPsu9syJF6', label: 'Esme', note: 'noticias' },
   { key: 'fernanda', aliases: ['f'], voiceId: 'NyQ87MpRGbszyh7rZLXM', label: 'Fernanda', note: 'México, mujer' },
+  { key: 'otto', aliases: ['g'], voiceId: 'FTNCalFNG5bRnkkaP5Ug', label: 'Otto', note: 'alemán, hombre, estudio' },
+  { key: 'leon', aliases: ['h'], voiceId: 're2r5d74PqDzicySNW0I', label: 'Leon Stern', note: 'alemán, hombre, grave' },
+  { key: 'marcus', aliases: ['i'], voiceId: 'aDYxt2YzboRX5QmntZNE', label: 'Marcus', note: 'alemán, hombre, periodista' },
+  { key: 'leonie', aliases: ['j'], voiceId: 'uvysWDLbKpA4XvpD3GI6', label: 'Leonie', note: 'alemán, mujer, estudio' },
+  { key: 'emilia', aliases: ['k'], voiceId: 'Dt2jDzhoZC0pZw5bmy2S', label: 'Emilia', note: 'alemán, mujer, narración' },
+  { key: 'franziska', aliases: ['l'], voiceId: 'NX39CipaoYitJ3sMwH5I', label: 'Franziska', note: 'alemán, mujer, noticias' },
 ]
 
 export const DEFAULT_VOICE_KEY = VOICE_CATALOG[0]!.key

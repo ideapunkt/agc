@@ -137,7 +137,7 @@ const promptVideoSchema = {
     .min(1)
     .max(64)
     .optional()
-    .describe('Clave del catálogo (jose, janninn, enrique, arthur, esme, fernanda) o voice_id. list_voices. Default: jose.'),
+    .describe('Clave del catálogo (jose, janninn, enrique, arthur, esme, fernanda, otto, leon, marcus, leonie, emilia, franziska) o voice_id. list_voices. Default: jose.'),
   music: z
     .string()
     .max(40)
