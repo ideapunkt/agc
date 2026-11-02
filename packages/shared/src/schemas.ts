@@ -4,6 +4,7 @@ import { BUMPER_MODES, bumperLookSchema } from './branding'
 import { MAX_DURATION_SEC, MAX_SCRIPT_SCENES, MIN_DURATION_SEC } from './duration'
 import { captionLookSchema } from './captions'
 import { videoLookKeySchema } from './looks'
+import { isVisualModeImplemented, sceneTypeSchema, visualModeSchema } from './templates'
 
 export const orientationSchema = z.enum(['horizontal', 'vertical'])
 export const productionModeSchema = z.enum(['auto', 'guided'])
@@ -21,6 +22,10 @@ export const reviewGateSchema = z.enum([
 
 export const draftSceneSchema = z.object({
   narration: z.string().default(''),
+  /** Escena gráfica del modo `motion`: tipo, etiqueta y datos propios del tipo. */
+  type: sceneTypeSchema.optional(),
+  label: z.string().max(80).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
   visualQuery: z.string().min(1),
   onScreenTitle: z.string().optional().default(''),
   imagePrompt: z.string().optional(),
@@ -231,9 +236,12 @@ export const createStockVideoInput = z.object({
   captionLook: captionLookSchema.optional(),
   bumperLook: bumperLookSchema.optional(),
   videoLook: videoLookKeySchema.optional(),
+  visualMode: visualModeSchema
+    .refine(isVisualModeImplemented, { message: 'Ese modo visual todavía no está disponible' })
+    .optional(),
 })
 
-export const createAiVideoInput = createStockVideoInput.extend({
+export const createAiVideoInput = createStockVideoInput.omit({ visualMode: true }).extend({
   kind: z.literal('ai_video').default('ai_video'),
   image_model: z.string().trim().min(3).max(120).optional(),
   video_model: z.string().trim().min(3).max(120).optional(),

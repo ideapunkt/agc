@@ -6,7 +6,7 @@ export type VideoLookKey = (typeof VIDEO_LOOK_KEYS)[number]
 export const videoLookKeySchema = z.enum(VIDEO_LOOK_KEYS)
 export const DEFAULT_VIDEO_LOOK_KEY: VideoLookKey = 'news'
 
-export type VideoLookTransition = 'cut' | 'dissolve' | 'dip'
+export type VideoLookTransition = 'cut' | 'dissolve' | 'dip' | 'slide' | 'wipe' | 'zoom'
 export type VideoLookKenBurns = 'off' | 'subtle' | 'medium'
 export type VideoLookScrim = 'none' | 'soft' | 'heavy'
 export type VideoLookTitleStyle = 'lower-third' | 'headline' | 'whisper' | 'none'
@@ -17,6 +17,14 @@ export type VideoLookGrade = {
   brightness: number
   /** -1 frío … +1 cálido */
   temperature: number
+}
+
+/** Fondo y tinta de las escenas gráficas (sin metraje): cada look tiene el suyo. */
+export type VideoLookSurface = {
+  tone: 'dark' | 'light'
+  bg: string
+  ink: string
+  style: 'glow' | 'grid' | 'flat'
 }
 
 export type VideoLook = {
@@ -39,6 +47,7 @@ export type VideoLook = {
   musicCredit: boolean
   logoOpacity: number
   accent: string
+  surface: VideoLookSurface
   scriptTitleHint: string
   scriptLabelHint: string
   scriptVisualHint: string
@@ -48,10 +57,10 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
   {
     key: 'news',
     label: 'News',
-    note: 'Lower third, titular y cortes secos. Ritmo de noticiero.',
+    note: 'Lower third, titular y wipes rápidos. Ritmo de noticiero.',
     clipSec: 7,
-    transition: 'cut',
-    transitionSec: 0,
+    transition: 'wipe',
+    transitionSec: 0.22,
     broll: true,
     kenBurns: 'subtle',
     ducking: 0.38,
@@ -65,6 +74,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.92,
     accent: '#c45c26',
+    surface: { tone: 'dark', bg: '#0d0d10', ink: '#f4f0e8', style: 'glow' },
     scriptTitleHint: 'titular noticioso, concreto, máximo 8 palabras',
     scriptLabelHint: 'etiqueta de sección, máximo 5 palabras, tono informativo',
     scriptVisualHint: 'acción real, gente y lugares, como cobertura de calle',
@@ -72,10 +82,10 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
   {
     key: 'social',
     label: 'Social',
-    note: 'Ganchos grandes, zoom corto y cortes rápidos para redes.',
+    note: 'Ganchos grandes, zoom corto y slides rápidos para redes.',
     clipSec: 5,
-    transition: 'dissolve',
-    transitionSec: 0.28,
+    transition: 'slide',
+    transitionSec: 0.3,
     broll: true,
     kenBurns: 'medium',
     ducking: 0.32,
@@ -89,6 +99,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.88,
     accent: '#f0c14b',
+    surface: { tone: 'dark', bg: '#0a0a14', ink: '#ffffff', style: 'glow' },
     scriptTitleHint: 'gancho corto para redes, máximo 6 palabras',
     scriptLabelHint: 'frase punchy, máximo 4 palabras',
     scriptVisualHint: 'planos cercanos, manos, caras, movimiento claro',
@@ -113,6 +124,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.7,
     accent: '#d4c4a8',
+    surface: { tone: 'dark', bg: '#0b0908', ink: '#efe6d6', style: 'flat' },
     scriptTitleHint: 'título atmosférico, no de aviso, máximo 7 palabras',
     scriptLabelHint: 'rótulo discreto, máximo 5 palabras',
     scriptVisualHint: 'paisaje, luz, textura, movimiento de cámara implícito',
@@ -137,6 +149,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.95,
     accent: '#2a4a6e',
+    surface: { tone: 'light', bg: '#f3f5f8', ink: '#14202e', style: 'grid' },
     scriptTitleHint: 'beneficio o servicio, tono formal, máximo 8 palabras',
     scriptLabelHint: 'rótulo de sección corporativo, máximo 5 palabras',
     scriptVisualHint: 'oficinas, equipos, producto, handshake, espacio real',
@@ -161,6 +174,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.85,
     accent: '#8a8478',
+    surface: { tone: 'light', bg: '#f1efea', ink: '#1b1a18', style: 'flat' },
     scriptTitleHint: 'titular neutro, máximo 8 palabras',
     scriptLabelHint: 'etiqueta corta, máximo 5 palabras',
     scriptVisualHint: 'planos claros y estables, sin efectos',
@@ -215,6 +229,7 @@ export function remotionLookProps(look: VideoLook) {
     musicCredit: look.musicCredit,
     logoOpacity: look.logoOpacity,
     accent: look.accent,
+    surface: look.surface,
   }
 }
 

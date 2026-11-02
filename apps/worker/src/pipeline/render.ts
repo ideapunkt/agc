@@ -29,6 +29,9 @@ const compositorLimits = {
 } as const
 
 export type RenderScene = {
+  type?: string
+  label?: string
+  data?: Record<string, unknown>
   videoSrc?: string
   videoSrcB?: string
   imageSrc?: string

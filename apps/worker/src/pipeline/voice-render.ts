@@ -10,16 +10,18 @@ import {
   parseCaptionLook,
   parseBumperLook,
   remotionLookProps,
+  usesRemotionAssembly,
   type CaptionLook,
   type BumperLook,
   type ProjectKind,
   type VideoLookKey,
+  type VisualMode,
 } from '@agc/shared'
 import { assembleTimeline, fitSpeechToClip, scenePictureDuration } from './assemble.js'
 import { assembleDesignedTimeline } from './assemble-designed.js'
 import { captionsToSrt, synthesizeScene, type Caption } from './tts.js'
 import { downloadMusicTrack } from './music.js'
-import { ledger, uploadRenderOutputs, withRetry, type Logger } from './common.js'
+import { isJobStoppedError, ledger, uploadRenderOutputs, withRetry, type Logger } from './common.js'
 
 export type SceneMedia = {
   videoSrc?: string
@@ -30,6 +32,8 @@ export type SceneMedia = {
 
 export type RenderableScene = {
   narration: string
+  /** Escena gráfica (modo `motion`): sin clip, la duración la fija la voz. */
+  motion?: { type: string; label?: string; data?: Record<string, unknown> }
   onScreenTitle?: string
   visualQuery?: string
   /** Descarga o genera el asset visual justo antes del TTS de esa escena. */
@@ -47,6 +51,33 @@ export type RenderableScene = {
  * Voz por escena y montaje ffmpeg: el clip fija la duración; la locución se
  * encaja (silencio o atempo). Concat → subtítulos. Sin Chrome/Remotion.
  */
+const REMOTION_ATTEMPTS = 2
+
+/** Remotion se intenta dos veces antes de rendirse; un corte del job nunca se reintenta. */
+async function withRemotionRetry<T>(
+  run: () => Promise<T>,
+  log: Logger['log'],
+): Promise<T> {
+  const started = Date.now()
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const result = await run()
+      console.log(`render remotion ok · intento ${attempt} · ${Math.round((Date.now() - started) / 1000)}s`)
+      return result
+    } catch (err) {
+      if (isJobStoppedError(err) || attempt >= REMOTION_ATTEMPTS) throw err
+      const message = err instanceof Error ? err.message : String(err)
+      await log({
+        status: 'render',
+        phase: 'render',
+        percent: 55,
+        message: 'Remotion falló. Reintentando el render',
+        line: `remotion intento ${attempt} falló · ${message.slice(0, 160)} · reintento`,
+      })
+    }
+  }
+}
+
 export async function voiceAndRender(opts: {
   pb: PocketBase
   logger: Logger
@@ -74,6 +105,7 @@ export async function voiceAndRender(opts: {
   captionLook?: CaptionLook
   bumperLook?: BumperLook
   videoLook?: VideoLookKey | string
+  visualMode?: VisualMode
   videoModel?: string | null
   defaultClipSec?: number
   assemble?: 'remotion' | 'ffmpeg'
@@ -82,7 +114,9 @@ export async function voiceAndRender(opts: {
   const sceneCount = opts.scenes.length
   if (!sceneCount) throw new Error('No hay escenas para renderizar')
   const defaultClipSec = opts.defaultClipSec || nativeClipSec(opts.videoModel)
-  const designed = opts.kind === 'stock_video' && opts.assemble !== 'ffmpeg'
+  // Sin metraje no hay nada que montar con ffmpeg: el modo `motion` siempre usa Remotion.
+  const motionOnly = opts.visualMode === 'motion'
+  const designed = usesRemotionAssembly(opts) && (opts.assemble !== 'ffmpeg' || motionOnly)
   const videoLook = designed ? findVideoLook(opts.videoLook) : null
   const voiceEta = estimateVoiceRenderSec(sceneCount)
   await reset({
@@ -101,6 +135,7 @@ export async function voiceAndRender(opts: {
     audioPath: string
     audioSec: number
     onScreenTitle?: string
+    motion?: RenderableScene['motion']
     captions: Caption[]
   }[] = []
   const srtScenes: { captions: Caption[]; offsetSec: number }[] = []
@@ -147,10 +182,12 @@ export async function voiceAndRender(opts: {
 
     const videoPath = media.videoSrc ? join(opts.publicDir, media.videoSrc) : undefined
     const imagePath = media.imageSrc ? join(opts.publicDir, media.imageSrc) : undefined
-    const pictureDur = await scenePictureDuration({
-      videoPath,
-      defaultClipSec,
-    })
+    const pictureDur = scene.motion
+      ? Math.max(3, Math.round((tts.durationSec + 0.6) * 10) / 10)
+      : await scenePictureDuration({
+          videoPath,
+          defaultClipSec,
+        })
     const fittedPath = join(opts.publicDir, `scene-${i}-fit.m4a`)
     const fitted = await fitSpeechToClip({
       input: tts.audioPath,
@@ -172,6 +209,7 @@ export async function voiceAndRender(opts: {
       audioPath: fittedPath,
       audioSec: fitted.durationSec,
       onScreenTitle: scene.onScreenTitle,
+      motion: scene.motion,
       captions: fitted.captions,
     })
     srtScenes.push({ captions: fitted.captions, offsetSec })
@@ -180,6 +218,7 @@ export async function voiceAndRender(opts: {
       narration: scene.narration,
       visualQuery: scene.visualQuery || '',
       onScreenTitle: scene.onScreenTitle || '',
+      ...(scene.motion ? { type: scene.motion.type, label: scene.motion.label || '', data: scene.motion.data || {} } : {}),
       durationSec: pictureDur,
       ...(media.videoSrc ? { videoPath: media.videoSrc } : {}),
       ...(media.videoSrcB ? { videoPathB: media.videoSrcB } : {}),
@@ -255,7 +294,7 @@ export async function voiceAndRender(opts: {
     })
 
   const assembledOut = designed
-    ? await assembleDesignedTimeline({
+    ? await withRemotionRetry(() => assembleDesignedTimeline({
         workDir: opts.workDir,
         publicDir: opts.publicDir,
         outputPath,
@@ -280,6 +319,9 @@ export async function voiceAndRender(opts: {
           musicCredit: music?.credit,
           musicLicense: music?.license,
           scenes: assembled.map((scene) => ({
+            ...(scene.motion
+              ? { type: scene.motion.type, label: scene.motion.label, data: scene.motion.data }
+              : {}),
             videoSrc: scene.videoPath ? basename(scene.videoPath) : undefined,
             videoSrcB: scene.videoPathB ? basename(scene.videoPathB) : undefined,
             imageSrc: scene.imagePath ? basename(scene.imagePath) : undefined,
@@ -294,7 +336,8 @@ export async function voiceAndRender(opts: {
           })),
         },
         onProgress: onAssembleProgress,
-      }).catch(async (err) => {
+      }), log).catch(async (err) => {
+        if (motionOnly) throw err
         const message = err instanceof Error ? err.message : String(err)
         await log({
           status: 'render',
@@ -360,6 +403,7 @@ export async function voiceAndRender(opts: {
         captionLook: parseCaptionLook(opts.captionLook),
         bumperLook: parseBumperLook(opts.bumperLook),
         videoLook: videoLook?.key,
+        visualMode: designed ? opts.visualMode : undefined,
         scenes: manifestScenes,
       },
     }),

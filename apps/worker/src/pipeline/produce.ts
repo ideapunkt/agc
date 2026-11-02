@@ -12,9 +12,11 @@ import {
   parseDurationSec,
   nativeClipSec,
   resolveBumperLook,
+  parseVisualMode,
   resolveVideoLook,
 } from '@agc/shared'
 import { writeScript } from './script.js'
+import { writeMotionScript } from './script-motion.js'
 import { downloadStockClip } from './stock.js'
 import {
   createLogger,
@@ -53,6 +55,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     captionLook?: unknown
     bumperLook?: unknown
     videoLook?: unknown
+    visualMode?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -89,6 +92,8 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const brand = mergeProjectBrand(await resolveBrand(pb, video, logoKey, publicDir), payload)
   const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)
   const videoLook = resolveVideoLook(video, payload)
+  const visualMode = parseVisualMode(payload.visualMode)
+  const motionMode = visualMode === 'motion'
 
     let draft: VideoDraft | AssetsDraft
 
@@ -114,8 +119,33 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
           message: 'Esperando el JSON del guión',
           line: 'openrouter · guión',
         },
-        () =>
-          writeScript({
+        async () => {
+          if (motionMode) {
+            const result = await writeMotionScript({
+              prompt,
+              language,
+              durationSec,
+              bumper: brand.bumper,
+              clipSec: videoLook.clipSec,
+              videoLook: videoLook.key,
+            })
+            return {
+              title: result.title,
+              summary: result.summary,
+              fallback: result.fallback,
+              scenes: result.scenes.map(
+                (s): VideoDraft['scenes'][number] => ({
+                  narration: s.narration,
+                  visualQuery: s.label || s.type,
+                  onScreenTitle: s.label,
+                  type: s.type,
+                  label: s.label,
+                  data: s.data,
+                }),
+              ),
+            }
+          }
+          const result = await writeScript({
             prompt,
             language,
             visuals: 'stock',
@@ -123,7 +153,20 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
             bumper: brand.bumper,
             clipSec: videoLook.clipSec,
             videoLook: videoLook.key,
-          }),
+          })
+          return {
+            title: result.title,
+            summary: result.summary,
+            fallback: result.fallback,
+            scenes: result.scenes.map(
+              (s): VideoDraft['scenes'][number] => ({
+                narration: s.narration,
+                visualQuery: s.visualQuery,
+                onScreenTitle: s.onScreenTitle || '',
+              }),
+            ),
+          }
+        },
       )
       draft = {
         title: script.title,
@@ -137,11 +180,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         captionLook,
         bumperLook,
         videoLook: videoLook.key,
-        scenes: script.scenes.map((s) => ({
-          narration: s.narration,
-          visualQuery: s.visualQuery,
-          onScreenTitle: s.onScreenTitle || '',
-        })),
+        scenes: script.scenes,
       }
       await log({
         phase: 'script',
@@ -168,7 +207,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       }
     }
 
-    if (resumeFrom !== 'tts') {
+    if (resumeFrom !== 'tts' && !motionMode) {
       await log({
         status: 'assets',
         phase: 'assets',
@@ -255,12 +294,26 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       bumperLook,
       assemble: payload.assemble === 'ffmpeg' ? 'ffmpeg' : 'remotion',
       videoLook: videoLook.key,
+      visualMode,
       defaultClipSec: videoLook.clipSec || nativeClipSec(),
       scenes: assetsDraft.scenes.map((scene) => ({
         narration: scene.narration,
         onScreenTitle: scene.onScreenTitle,
         visualQuery: scene.visualQuery,
+        ...(motionMode && scene.type
+          ? {
+              motion: {
+                type: scene.type,
+                label: scene.label,
+                data:
+                  scene.type === 'cta'
+                    ? { url: brand.contactUrl, phone: brand.contactPhone, ...scene.data }
+                    : scene.data,
+              },
+            }
+          : {}),
         resolveMedia: async (index) => {
+          if (motionMode) return {}
           if (!scene.stock) throw new Error(`Escena ${index + 1} sin stock`)
           const clip = await downloadStockClip(
             {

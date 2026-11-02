@@ -10,6 +10,8 @@ import {
   SOCIAL_FORMATS,
   SOCIAL_SIZES,
   STYLE_CATALOG,
+  VISUAL_MODE_CATALOG,
+  IMPLEMENTED_VISUAL_MODES,
   VIDEO_MODEL_CATALOG,
   approveVideoStage,
   assertAccountCanProduce,
@@ -198,6 +200,17 @@ const promptVideoSchema = {
     .describe('Duración objetivo en segundos (20–240, máx 4 min). Default: 45.'),
 }
 
+/** Solo el video de stock elige tipo de video; el de IA no lo recibe. */
+const stockVideoSchema = {
+  ...promptVideoSchema,
+  visualMode: z
+    .enum(['motion_stock', 'motion'])
+    .optional()
+    .describe(
+      'Tipo de video: motion_stock (default, Remotion + clips de stock) o motion (100 % Remotion: todo por código, sin stock; solo mode=auto). list_visual_modes.',
+    ),
+}
+
 const aiVideoSchema = {
   ...promptVideoSchema,
   image_model: z
@@ -260,6 +273,7 @@ function createAGCServer(tenant: Tenant) {
     mode?: 'auto' | 'guided'
     duration_sec?: number
     videoLook?: 'news' | 'social' | 'cinematic' | 'corporate' | 'minimal'
+    visualMode?: 'motion_stock' | 'motion'
   }) => {
     try {
       const created = await enqueueStockVideo(pb, opts, { ...input, kind: 'stock_video' })
@@ -281,7 +295,7 @@ function createAGCServer(tenant: Tenant) {
     {
       description:
         'Crea un video a partir de un prompt con clips de stock reales (Pexels/Pixabay) + voz + música. mode=auto corre todo; mode=guided pausa para revisión.',
-      inputSchema: promptVideoSchema,
+      inputSchema: stockVideoSchema,
     },
     stockHandler,
   )
@@ -291,7 +305,7 @@ function createAGCServer(tenant: Tenant) {
     {
       description:
         'Alias histórico de create_stock_video: ahora recibe prompt en lugar de URL de noticia.',
-      inputSchema: promptVideoSchema,
+      inputSchema: stockVideoSchema,
     },
     stockHandler,
   )
@@ -812,6 +826,25 @@ function createAGCServer(tenant: Tenant) {
       return jsonResult({
         items: VIDEO_MODEL_CATALOG,
         hint: 'create_ai_video({ ..., video_model: "bytedance/seedance-2.0-fast" })',
+      })
+    },
+  )
+
+  server.registerTool(
+    'list_visual_modes',
+    {
+      description:
+        'Tipos de video para create_stock_video ({ visualMode }): Remotion + stock o 100 % Remotion. Los modos con IA aún no están disponibles.',
+    },
+    async () => {
+      return jsonResult({
+        items: VISUAL_MODE_CATALOG.map((mode) => ({
+          key: mode.key,
+          label: mode.label,
+          note: mode.note,
+          available: IMPLEMENTED_VISUAL_MODES.includes(mode.key),
+        })),
+        hint: 'create_stock_video({ ..., visualMode: "motion" }). Default = motion_stock.',
       })
     },
   )

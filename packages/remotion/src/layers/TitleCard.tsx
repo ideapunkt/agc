@@ -1,0 +1,163 @@
+import React from 'react'
+import { useCurrentFrame } from 'remotion'
+import { layoutFor } from '../layout'
+import { outProgress, revealStyle } from '../motion'
+import type { VideoLookProps } from '../types'
+
+export const TitleCard: React.FC<{
+  title: string
+  sourceDomain: string
+  vertical: boolean
+  brandName: string
+  accent: string
+  style: VideoLookProps['titleStyle']
+  /** Tinta oscura cuando todo el video son escenas gráficas sobre fondo claro. */
+  ink?: string
+}> = ({ title, sourceDomain, vertical, brandName, accent, style, ink }) => {
+  const frame = useCurrentFrame()
+  const layout = layoutFor(vertical)
+  if (!title || style === 'none') return null
+
+  if (style === 'headline') {
+    const exit = outProgress(frame, 56, 74)
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          left: layout.headline.side,
+          right: layout.headline.side,
+          top: layout.headline.top,
+          opacity: 1 - exit,
+          transform: `translateY(${(-14 * exit).toFixed(2)}px)`,
+          color: ink || '#fff',
+          fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+          textAlign: 'center',
+        }}
+      >
+        <div
+          style={{
+            display: 'inline-block',
+            background: accent,
+            color: '#111',
+            fontSize: 12,
+            letterSpacing: '0.18em',
+            textTransform: 'uppercase',
+            padding: '5px 10px',
+            fontWeight: 800,
+            marginBottom: 14,
+            ...revealStyle(frame, { delay: 4, kind: 'snappy', dx: -18 }),
+          }}
+        >
+          {brandName}
+        </div>
+        <div
+          style={{
+            fontSize: layout.headline.fontSize,
+            fontWeight: 800,
+            lineHeight: 1.05,
+            textWrap: 'balance',
+            ...revealStyle(frame, { delay: 8, kind: 'bouncy', dy: 34, scale: 0.94 }),
+          }}
+        >
+          {title}
+        </div>
+      </div>
+    )
+  }
+
+  if (style === 'whisper') {
+    const exit = outProgress(frame, 90, 118)
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          left: layout.whisper.side,
+          right: layout.whisper.side,
+          bottom: layout.whisper.bottom,
+          opacity: 1 - exit,
+          color: ink || 'rgba(255,255,255,0.88)',
+          fontFamily: 'ui-serif, Georgia, serif',
+          textAlign: 'center',
+        }}
+      >
+        <div
+          style={{
+            fontSize: 11,
+            letterSpacing: '0.32em',
+            textTransform: 'uppercase',
+            marginBottom: 12,
+            ...revealStyle(frame, { delay: 10, kind: 'editorial', dy: 8, maxOpacity: 0.7 }),
+          }}
+        >
+          {brandName}
+        </div>
+        <div
+          style={{
+            fontSize: layout.whisper.fontSize,
+            fontWeight: 500,
+            lineHeight: 1.2,
+            ...revealStyle(frame, { delay: 16, kind: 'editorial', dy: 14 }),
+          }}
+        >
+          {title}
+        </div>
+      </div>
+    )
+  }
+
+  const exit = outProgress(frame, 78, 96)
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: layout.lowerThird.left,
+        right: layout.lowerThird.right,
+        top: layout.lowerThird.top,
+        opacity: 1 - exit,
+        transform: `translateX(${(-28 * exit).toFixed(2)}px)`,
+        color: ink || '#fff',
+        fontFamily: 'system-ui, sans-serif',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <div
+          style={{
+            display: 'inline-block',
+            background: accent,
+            color: ink || '#fff',
+            fontSize: 12,
+            letterSpacing: '0.16em',
+            textTransform: 'uppercase',
+            padding: '5px 8px',
+            fontWeight: 700,
+            ...revealStyle(frame, { delay: 0, kind: 'snappy', dx: -40 }),
+          }}
+        >
+          {brandName}
+        </div>
+      </div>
+      <div
+        style={{
+          fontSize: layout.lowerThird.fontSize,
+          fontWeight: 700,
+          lineHeight: 1.1,
+          maxWidth: '18ch',
+          ...revealStyle(frame, { delay: 4, kind: 'editorial', dx: -56 }),
+        }}
+      >
+        {title}
+      </div>
+      {sourceDomain ? (
+        <div
+          style={{
+            marginTop: 8,
+            fontSize: 13,
+            ...revealStyle(frame, { delay: 10, kind: 'editorial', dx: -24, maxOpacity: 0.75 }),
+          }}
+        >
+          Fuente: {sourceDomain}
+        </div>
+      ) : null}
+    </div>
+  )
+}

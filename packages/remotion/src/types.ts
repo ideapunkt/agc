@@ -1,0 +1,70 @@
+export type CaptionCue = { text: string; startFrame: number; endFrame: number }
+
+export type VideoLookProps = {
+  key?: string
+  transition?: 'cut' | 'dissolve' | 'dip' | 'slide' | 'wipe' | 'zoom'
+  transitionSec?: number
+  kenBurns?: 'off' | 'subtle' | 'medium'
+  ducking?: number
+  letterbox?: boolean
+  vignette?: number
+  scrim?: 'none' | 'soft' | 'heavy'
+  grade?: { contrast?: number; saturate?: number; brightness?: number; temperature?: number }
+  titleStyle?: 'lower-third' | 'headline' | 'whisper' | 'none'
+  sceneTitles?: boolean
+  contactStrip?: boolean
+  musicCredit?: boolean
+  logoOpacity?: number
+  accent?: string
+  surface?: { tone: 'dark' | 'light'; bg: string; ink: string; style: 'glow' | 'grid' | 'flat' }
+}
+
+/** Tipos de escena que Remotion sabe dibujar. `footage` es el plano de siempre (fondo + subtítulos). */
+export type MotionSceneType =
+  | 'footage'
+  | 'title'
+  | 'stat'
+  | 'list'
+  | 'quote'
+  | 'cta'
+  | 'compare'
+  | 'chart'
+  | 'timeline'
+  | 'kinetic'
+
+export type SceneProps = {
+  /** Por defecto `footage`. El resto son escenas gráficas dibujadas por código. */
+  type?: MotionSceneType
+  /** Datos propios del tipo: cifra, ítems, cita… */
+  data?: Record<string, unknown>
+  /** Etiqueta corta sobre el contenido (sección, kicker). */
+  label?: string
+  videoSrc?: string
+  videoSrcB?: string
+  imageSrc?: string
+  audioSrc: string
+  durationInFrames: number
+  onScreenTitle?: string
+  captions: CaptionCue[]
+}
+
+export type NewsVideoProps = {
+  title: string
+  sourceDomain: string
+  orientation: 'horizontal' | 'vertical'
+  brandName?: string
+  logoSrc?: string
+  contactUrl?: string
+  contactPhone?: string
+  bumper?: 'none' | 'in_out' | 'out' | string
+  bumperLook?: { bgColor?: string; logoSizePct?: number; contactSizePct?: number }
+  videoLook?: VideoLookProps
+  showCaptions?: boolean
+  captionLook?: { font?: 'sans' | 'serif' | 'mono'; sizePct?: number; placement?: 'bottom' | 'center' | 'top' }
+  musicSrc?: string
+  musicVolume?: number
+  musicCredit?: string
+  musicLicense?: string
+  scenes: SceneProps[]
+}
+

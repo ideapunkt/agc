@@ -1,0 +1,218 @@
+import {
+  findVideoLook,
+  narrationBudget,
+  SCENE_TYPE_CATALOG,
+  type SceneType,
+} from '@agc/shared'
+import { chatJson } from './openrouter.js'
+import { isJobStoppedError } from './common.js'
+
+/** Tipos que el modo `motion` puede pedir: gráficos puros ya implementados en Remotion. */
+export const MOTION_SCENE_TYPES = SCENE_TYPE_CATALOG.filter(
+  (row) => row.implemented && row.media !== 'required',
+).map((row) => row.key) as SceneType[]
+
+export type MotionScene = {
+  narration: string
+  type: SceneType
+  label: string
+  data: Record<string, unknown>
+}
+
+export type MotionScriptResult = {
+  title: string
+  summary: string
+  scenes: MotionScene[]
+  fallback?: boolean
+}
+
+const MAX_TITLE = 90
+const MAX_ITEM = 60
+
+function clip(value: unknown, max: number): string {
+  return String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+}
+
+/** Como `clip`, pero conserva un espacio inicial (" €/m²") para que el sufijo no quede pegado al número. */
+function clipKeepLead(value: unknown, max: number): string {
+  const raw = String(value ?? '')
+  return (/^\s/.test(raw) ? ' ' : '') + clip(raw, max)
+}
+
+function firstWords(value: string, count: number): string {
+  return value.split(/\s+/).filter(Boolean).slice(0, count).join(' ')
+}
+
+/**
+ * Deja cada escena en un estado que Remotion sabe dibujar: tipo permitido y datos mínimos.
+ * Si el modelo devolvió algo incompleto (cifra sin valor, lista de un ítem), cae a `title`.
+ */
+export function normalizeMotionScene(raw: Partial<MotionScene> | undefined, fallbackTitle: string): MotionScene {
+  const narration = clip(raw?.narration, 600)
+  const label = clip(raw?.label, 40)
+  const data = (raw?.data && typeof raw.data === 'object' ? raw.data : {}) as Record<string, unknown>
+  const type = MOTION_SCENE_TYPES.includes(raw?.type as SceneType) ? (raw!.type as SceneType) : 'title'
+  const asTitle = (): MotionScene => ({
+    narration,
+    type: 'title',
+    label,
+    data: { title: clip(data.title, MAX_TITLE) || label || firstWords(fallbackTitle || narration, 9) },
+  })
+
+  if (type === 'stat') {
+    const value = typeof data.value === 'number' ? data.value : clip(data.value, 24)
+    if (value === '' || (typeof value === 'number' && !Number.isFinite(value))) return asTitle()
+    const numeric = typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : value
+    return {
+      narration,
+      type,
+      label,
+      data: {
+        value: numeric,
+        prefix: clip(data.prefix, 6),
+        suffix: clipKeepLead(data.suffix, 12),
+        caption: clip(data.caption, 80),
+      },
+    }
+  }
+  if (type === 'list') {
+    const items = (Array.isArray(data.items) ? data.items : []).map((item) => clip(item, MAX_ITEM)).filter(Boolean)
+    if (items.length < 2) return asTitle()
+    return { narration, type, label, data: { heading: clip(data.heading, MAX_TITLE), items: items.slice(0, 5) } }
+  }
+  if (type === 'quote') {
+    const text = clip(data.text ?? data.quote, 160)
+    if (!text) return asTitle()
+    return { narration, type, label, data: { text, author: clip(data.author, 60) } }
+  }
+  if (type === 'compare') {
+    const side = (value: unknown) => {
+      const row = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+      const points = (Array.isArray(row.points) ? row.points : []).map((p) => clip(p, 40)).filter(Boolean)
+      return { title: clip(row.title, 28), points: points.slice(0, 4) }
+    }
+    const left = side(data.left)
+    const right = side(data.right)
+    if (!left.title || !right.title || !left.points.length || !right.points.length) return asTitle()
+    return { narration, type, label, data: { heading: clip(data.heading, MAX_TITLE), left, right } }
+  }
+  if (type === 'chart') {
+    const items = (Array.isArray(data.items) ? data.items : [])
+      .map((row) => {
+        const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>
+        return { label: clip(r.label, 28), value: Number(r.value) }
+      })
+      .filter((row) => row.label && Number.isFinite(row.value) && row.value >= 0)
+    if (items.length < 2) return asTitle()
+    return { narration, type, label, data: { heading: clip(data.heading, MAX_TITLE), unit: clipKeepLead(data.unit, 8), items: items.slice(0, 5) } }
+  }
+  if (type === 'timeline') {
+    const steps = (Array.isArray(data.steps) ? data.steps : [])
+      .map((row) => {
+        const r = (row && typeof row === 'object' ? row : typeof row === 'string' ? { label: row } : {}) as Record<string, unknown>
+        return { label: clip(r.label, 24), text: clip(r.text, 32) }
+      })
+      .filter((row) => row.label)
+    if (steps.length < 2) return asTitle()
+    return { narration, type, label, data: { heading: clip(data.heading, MAX_TITLE), steps: steps.slice(0, 5) } }
+  }
+  if (type === 'kinetic') {
+    const text = clip(data.text, 120)
+    if (!text) return asTitle()
+    const emphasis = (Array.isArray(data.emphasis) ? data.emphasis : []).map((w) => clip(w, 24)).filter(Boolean)
+    return { narration, type, label, data: { text, emphasis: emphasis.slice(0, 3) } }
+  }
+  if (type === 'cta') {
+    const title = clip(data.title, MAX_TITLE) || label || firstWords(narration, 8)
+    return { narration, type, label, data: { title, button: clip(data.button, 28) } }
+  }
+  return asTitle()
+}
+
+/**
+ * Guión para el modo 100 % Remotion: además de la narración, el modelo elige el tipo
+ * de cada escena gráfica y sus datos. No hay clips ni stock.
+ */
+export async function writeMotionScript(input: {
+  prompt: string
+  language: string
+  durationSec?: number
+  bumper?: string | null
+  clipSec?: number
+  videoLook?: string | null
+}): Promise<MotionScriptResult> {
+  const budget = narrationBudget(input.durationSec, null, input.bumper, input.clipSec)
+  const look = findVideoLook(input.videoLook)
+  const wordsPerScene = budget.wordsPerScene
+  const prompt = `Eres guionista y director de arte de videos animados SIN metraje: todo se dibuja por código (texto, cifras, listas). Cada escena tiene un tipo gráfico.
+
+Tipos permitidos (campo "type") y su "data":
+- "title": { "title": string (máx 9 palabras), "subtitle": string opcional }   ← apertura, cambio de tema, idea central
+- "stat": { "value": número o texto corto, "prefix": string opcional, "suffix": string opcional (ej. "%", " €/m²"), "caption": string (qué mide) }   ← SOLO si el pedido trae esa cifra
+- "list": { "heading": string, "items": [2 a 5 frases de máx 6 palabras] }   ← pasos, requisitos, ventajas
+- "quote": { "text": string, "author": string opcional }   ← frase destacada o promesa del pedido
+- "compare": { "heading": string opcional, "left": { "title": string, "points": [2 a 4 frases de máx 5 palabras] }, "right": { "title": string, "points": [...] } }   ← dos opciones, antes/después
+- "chart": { "heading": string, "unit": string opcional (ej. "%"), "items": [{ "label": string, "value": número }] (2 a 5) }   ← SOLO si el pedido trae esos valores
+- "timeline": { "heading": string, "steps": [{ "label": string (máx 3 palabras), "text": string opcional (máx 4 palabras) }] (2 a 5) }   ← proceso o etapas
+- "kinetic": { "text": string (máx 14 palabras), "emphasis": [1 a 3 palabras del texto] }   ← frase clave que se quiere grabar
+- "cta": { "title": string, "button": string (máx 3 palabras) }   ← cierre con llamado a la acción
+
+Reglas:
+- Idioma de salida: ${input.language}
+- EXACTAMENTE ${budget.sceneCount} escenas. Cada narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras, frases naturales para voz.
+- Primera escena "title" (gancho). Última escena "cta".
+- Alterna tipos: no repitas el mismo tipo más de dos veces seguidas. Usa "list" y "stat" cuando el contenido lo permita.
+- No inventes cifras, precios ni promesas que el pedido no mencione. Sin cifra real, no uses "stat" ni "chart".
+- "label": etiqueta corta de sección (máx 4 palabras) en ${input.language}.
+- Estilo "${look.label}": ${look.scriptTitleHint}.
+- title: titular corto del video (máx 8 palabras). summary: 3 a 4 frases.
+
+Responde SOLO JSON:
+{ "title": string, "summary": string, "scenes": [{ "narration": string, "type": string, "label": string, "data": object }] }
+
+Pedido del cliente:
+${input.prompt.slice(0, 6000)}`
+
+  try {
+    const parsed = await chatJson<MotionScriptResult>({ prompt, temperature: 0.4, timeoutMs: 25_000 })
+    const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : []
+    const title = clip(parsed.title, 120) || firstWords(input.prompt, 8) || 'Video'
+    const scenes = rawScenes
+      .slice(0, budget.sceneMax)
+      .map((scene) => normalizeMotionScene(scene, title))
+      .filter((scene) => scene.narration)
+    if (!scenes.length) throw new Error('El modelo no devolvió escenas')
+    const last = scenes[scenes.length - 1]!
+    if (scenes.length > 1 && last.type === 'title') {
+      scenes[scenes.length - 1] = { ...last, type: 'cta', data: { title: clip(last.data.title, MAX_TITLE), button: '' } }
+    }
+    return { title, summary: clip(parsed.summary, 1200) || title, scenes }
+  } catch (err) {
+    if (isJobStoppedError(err)) throw err
+    console.warn('guión motion LLM falló · fallback local:', err instanceof Error ? err.message : err)
+    return fallbackMotionScript(input.prompt, budget.sceneCount, wordsPerScene)
+  }
+}
+
+/** Sin LLM: trocea el pedido en escenas `title` para poder revisar y rehacer. */
+export function fallbackMotionScript(prompt: string, sceneCount: number, wordsPerScene: number): MotionScriptResult {
+  const words = prompt.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  const title = firstWords(prompt, 8) || 'Video'
+  const scenes: MotionScene[] = []
+  for (let i = 0; i < sceneCount; i++) {
+    const chunk = words.slice(i * wordsPerScene, (i + 1) * wordsPerScene)
+    const narration = chunk.length ? chunk.join(' ') : i === 0 ? title : ''
+    if (!narration) break
+    scenes.push({
+      narration,
+      type: 'title',
+      label: '',
+      data: { title: firstWords(narration, 9) },
+    })
+  }
+  if (!scenes.length) scenes.push({ narration: title, type: 'title', label: '', data: { title } })
+  return { title, summary: `Video breve sobre ${clip(prompt, 220)}.`, scenes, fallback: true }
+}

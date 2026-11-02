@@ -10,10 +10,12 @@ import {
   parseBumperLook,
   parseCaptionLook,
   parseVideoLookKey,
+  parseVisualMode,
   type AccountContext,
   type BumperLook,
   type CaptionLook,
   type VideoLookKey,
+  type VisualMode,
 } from '@agc/shared'
 import { redirect303 } from './http'
 
@@ -95,6 +97,10 @@ export function bumperLookFromBody(body: Record<string, unknown>): BumperLook | 
   const contactSizePct = str(body, 'bumper_contact_pct')
   if (!bgColor && !logoSizePct && !contactSizePct) return undefined
   return bumperLookFromFields({ bgColor, logoSizePct, contactSizePct })
+}
+
+export function visualModeFromBody(body: Record<string, unknown>): VisualMode | undefined {
+  return parseVisualMode(typeof body.visualMode === 'string' ? body.visualMode : str(body, 'visual_mode'))
 }
 
 export function videoLookFromBody(body: Record<string, unknown>): VideoLookKey {

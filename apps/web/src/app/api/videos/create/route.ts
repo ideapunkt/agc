@@ -11,6 +11,7 @@ import {
   captionLookFromBody,
   bumperLookFromBody,
   videoLookFromBody,
+  visualModeFromBody,
 } from '@/server/create'
 
 export async function POST(req: Request) {
@@ -60,6 +61,7 @@ export async function POST(req: Request) {
         captionLook: captionLookFromBody(body),
         bumperLook: bumperLookFromBody(body),
         videoLook: videoLookFromBody(body),
+        visualMode: visualModeFromBody(body),
       },
     )
     return createdResponse(req, isJson, created)

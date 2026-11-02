@@ -25,6 +25,7 @@ import { DEFAULT_STYLE_KEY, findVisualStyle } from './styles'
 import { DEFAULT_DURATION_SEC, parseDurationSec } from './duration'
 import { parseCaptionLook, type CaptionLook } from './captions'
 import { findVideoLook, parseVideoLookKey, type VideoLookKey } from './looks'
+import type { VisualMode } from './templates'
 
 type EnqueueOpts = { userId: string; accountId: string }
 
@@ -68,6 +69,11 @@ function videoLookFields(input: { videoLook?: VideoLookKey | string }) {
   return { videoLook: parseVideoLookKey(input.videoLook) }
 }
 
+function visualModeFields(input: { visualMode?: VisualMode }) {
+  if (!input.visualMode) return {}
+  return { visualMode: input.visualMode }
+}
+
 function progressSeed(mode: string, orientation: string, language: string, extra: string) {
   const now = new Date().toISOString()
   return {
@@ -98,6 +104,9 @@ export async function enqueueStockVideo(
   const brand = brandFields(input)
   const durationSec = parseDurationSec(input.duration_sec ?? DEFAULT_DURATION_SEC)
   const videoLook = findVideoLook(input.videoLook)
+  if (input.visualMode === 'motion' && mode === 'guided') {
+    throw new Error('El modo guiado todavía no está disponible con 100 % Remotion')
+  }
 
   const video = await pb.collection('videos').create({
     user: opts.userId,
@@ -143,6 +152,7 @@ export async function enqueueStockVideo(
       ...captionFields(input),
       ...bumperLookFields(input),
       ...videoLookFields({ videoLook: videoLook.key }),
+      ...visualModeFields(input),
       resume_from: 'start',
     },
     status: 'pending',

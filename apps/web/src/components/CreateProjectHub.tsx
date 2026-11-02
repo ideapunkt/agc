@@ -4,12 +4,16 @@ import { useState } from 'react'
 import {
   DEFAULT_DURATION_SEC,
   DEFAULT_VIDEO_LOOK_KEY,
+  DEFAULT_VISUAL_MODE,
+  IMPLEMENTED_VISUAL_MODES,
+  VISUAL_MODE_CATALOG,
   DURATION_PRESETS,
   MAX_SOCIAL_SLIDES,
   findVideoLook,
   scenePlan,
   type BumperLook,
   type VideoLookKey,
+  type VisualMode,
 } from '@agc/shared/client'
 import { SocialImagePicker } from '@/components/SocialImagePicker'
 import { CaptionLookEditor } from '@/components/CaptionLookEditor'
@@ -101,14 +105,59 @@ export function CreateProjectHub({ catalog }: { catalog: HubCatalog }) {
   )
 }
 
-function ModeField({ defaultValue = 'guided' }: { defaultValue?: string }) {
+function ModeField({
+  defaultValue = 'guided',
+  autoOnly = false,
+}: {
+  defaultValue?: string
+  autoOnly?: boolean
+}) {
   return (
     <label className="block">
       <span className={labelClass}>Modo</span>
-      <select name="mode" defaultValue={defaultValue} className={fieldClass}>
-        <option value="guided">Guiado (revisar etapas)</option>
+      <select
+        key={autoOnly ? 'auto' : 'any'}
+        name="mode"
+        defaultValue={autoOnly ? 'auto' : defaultValue}
+        className={fieldClass}
+      >
+        {autoOnly ? null : <option value="guided">Guiado (revisar etapas)</option>}
         <option value="auto">Auto (sin pausas)</option>
       </select>
+      {autoOnly ? (
+        <span className="mt-1 block text-xs text-muted">
+          El modo guiado todavía no está disponible con 100 % Remotion.
+        </span>
+      ) : null}
+    </label>
+  )
+}
+
+function VisualModeField({
+  value,
+  onChange,
+}: {
+  value: VisualMode
+  onChange: (value: VisualMode) => void
+}) {
+  const modes = VISUAL_MODE_CATALOG.filter((mode) => IMPLEMENTED_VISUAL_MODES.includes(mode.key))
+  const current = modes.find((mode) => mode.key === value)
+  return (
+    <label className="block">
+      <span className={labelClass}>Tipo de video</span>
+      <select
+        name="visualMode"
+        value={value}
+        onChange={(event) => onChange(event.target.value as VisualMode)}
+        className={fieldClass}
+      >
+        {modes.map((mode) => (
+          <option key={mode.key} value={mode.key}>
+            {mode.label}
+          </option>
+        ))}
+      </select>
+      {current ? <span className="mt-1 block text-xs text-muted">{current.note}</span> : null}
     </label>
   )
 }
@@ -349,6 +398,8 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
   const [bumper, setBumper] = useState('out')
   const [durationSec, setDurationSec] = useState(DEFAULT_DURATION_SEC)
   const [lookKey, setLookKey] = useState<VideoLookKey>(DEFAULT_VIDEO_LOOK_KEY)
+  const [visualMode, setVisualMode] = useState<VisualMode>(DEFAULT_VISUAL_MODE)
+  const motionOnly = visualMode === 'motion'
   const look = findVideoLook(lookKey)
   const plan = scenePlan({ durationSec, bumper, clipSec: look.clipSec })
   return (
@@ -364,12 +415,15 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
           className={`${fieldClass} leading-relaxed`}
         />
         <span className="mt-1 block text-xs text-muted">
-          El guión sale del prompt y los clips vienen de Pexels/Pixabay.
+          {motionOnly
+            ? 'El guión sale del prompt y todo se dibuja por código: sin clips de stock.'
+            : 'El guión sale del prompt y los clips vienen de Pexels/Pixabay.'}
         </span>
       </label>
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <ModeField />
+        <VisualModeField value={visualMode} onChange={setVisualMode} />
+        <ModeField autoOnly={motionOnly} />
         <OrientationField value={orientation} onChange={setOrientation} />
         <DurationField
           value={durationSec}
@@ -405,7 +459,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
       <CaptionLookEditor orientation={orientation} />
 
       <button type="submit" className={submitClass}>
-        Generar video con stock
+        {motionOnly ? 'Generar video 100 % Remotion' : 'Generar video con stock'}
       </button>
     </form>
   )
