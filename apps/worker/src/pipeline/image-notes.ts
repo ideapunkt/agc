@@ -1,5 +1,35 @@
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { visionJson, type VisionImage } from './openrouter.js'
 import { isJobStoppedError } from './common.js'
+
+const exec = promisify(execFile)
+
+/**
+ * Data URL JPEG de máx 1024 px para el modelo de visión. Las miniaturas de PocketBase ya no
+ * existen (migración 012), así que se reduce aquí; si ffmpeg falla se manda el original.
+ */
+export async function toVisionDataUrl(bytes: Buffer, contentType: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'agc-vision-'))
+  try {
+    const input = join(dir, 'in')
+    const output = join(dir, 'out.jpg')
+    await writeFile(input, bytes)
+    await exec(
+      process.env.FFMPEG_PATH || 'ffmpeg',
+      ['-y', '-i', input, '-vf', 'scale=1024:1024:force_original_aspect_ratio=decrease', '-frames:v', '1', '-q:v', '4', output],
+      { timeout: 30_000 },
+    )
+    return `data:image/jpeg;base64,${(await readFile(output)).toString('base64')}`
+  } catch {
+    return `data:${contentType};base64,${bytes.toString('base64')}`
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
 
 export type ImageNote = { label: string; notes: string }
 

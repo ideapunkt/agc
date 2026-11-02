@@ -24,7 +24,7 @@ import {
 import { writeScript } from './script.js'
 import { writeMotionScript } from './script-motion.js'
 import { themeFromImage } from './theme-from-image.js'
-import { describeImages, type ImageNote } from './image-notes.js'
+import { describeImages, toVisionDataUrl, type ImageNote } from './image-notes.js'
 import { downloadStockClip } from './stock.js'
 import {
   createLogger,
@@ -112,8 +112,8 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     themeOverride = (await getCustomLook(pb, accountId, payload.custom_look_id)).theme
   } else if (motionMode && typeof payload.style_upload_id === 'string' && payload.style_upload_id) {
     const upload = await getUpload(pb, payload.style_upload_id)
-    const { bytes, contentType } = await fetchUploadBytes(pb, upload, '1000x1000')
-    themeOverride = await themeFromImage({ dataUrl: `data:${contentType};base64,${bytes.toString('base64')}` })
+    const { bytes, contentType } = await fetchUploadBytes(pb, upload)
+    themeOverride = await themeFromImage({ dataUrl: await toVisionDataUrl(bytes, contentType) })
     const saveAs = typeof payload.save_look_as === 'string' ? payload.save_look_as.trim() : ''
     if (themeOverride && saveAs && accountId) {
       // Guardar el look es un extra: si falla, el video sigue con el tema ya extraído.
@@ -136,9 +136,8 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       const name = `user-img-${i + 1}.${ext}`
       await writeFile(join(publicDir, name), bytes)
       imageFiles.push(name)
-      // La visión recibe una miniatura: más barata y rápida que el original.
-      const thumb = await fetchUploadBytes(pb, upload, '1000x1000')
-      previews.push({ dataUrl: `data:${thumb.contentType};base64,${thumb.bytes.toString('base64')}`, note: name })
+      // La visión recibe una versión reducida: más barata y rápida que el original.
+      previews.push({ dataUrl: await toVisionDataUrl(bytes, contentType), note: name })
     }
     imageNotes = await describeImages({ images: previews, language: String(payload.language || video.language || 'es'), brief: String(payload.prompt || video.prompt || '') })
   }
