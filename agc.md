@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #22):**
+**Avance (actualizado tras el cambio #23):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -222,7 +222,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Imágenes del usuario como fondo (la escena ya acepta `imageSrc`; falta el flujo de subida).
 - [ ] Validar costo, tiempo y estabilidad contra la línea base.
 - [x] Imágenes propias en el modo `motion` (subida en la web, escenas `split` y `gallery`, planificador que las cita por número; cambio #21). Sin probar con una subida real.
-- [ ] Que el planificador "vea" las imágenes (descripción con un modelo de visión, como ya hace el flujo de inmuebles con `vision_notes`) para elegir cuál va en cada escena.
+- [x] Que el planificador "vea" las imágenes (descripción con un modelo de visión, como ya hace el flujo de inmuebles; cambio #23). Sin probar con un modelo real.
 - [~] Imagen de referencia de estilo: ya hecho **a mano** con 2 imágenes (looks `peach` y `editorial`, cambio #22). Falta automatizarlo: subir una captura, que un modelo de visión proponga el tema (paleta, tipografía, forma de tarjeta, motivo) y guardarlo como look propio de la cuenta (hoy los looks son un catálogo fijo en código).
 
 ### Fase 6 — Modos híbridos
@@ -323,6 +323,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 20 | 5 | Escenas con imagen propia en Remotion (`scenes/MediaScenes.tsx`): `split` (imagen con recorte que se revela + texto, a izquierda o derecha, o arriba en vertical) y `gallery` (2–4 imágenes en cuadrícula con giro leve). Leen `data.image` / `data.images` (archivos de la carpeta pública o URL) y llevan zoom lento. Marcadas como implementadas en el catálogo, pero el planificador **todavía no las elige**: requieren media (`media: required`) y aún no hay subida de imágenes por escena. Verificadas con stills en vertical y horizontal. | `scenes/MediaScenes.tsx`, `ContentScenes.tsx`, `types.ts`, `packages/shared/src/templates.ts` |
 | 21 | 5 | Imágenes propias de punta a punta en el modo 100 % Remotion. Web: el formulario de stock pasa a multipart y, con "100 % Remotion", muestra "Imágenes propias (opcional)" (hasta 8; JPG, PNG o WebP). La ruta crea los `uploads` y `enqueueStockVideo` valida que sean de la cuenta, los liga al video y manda `upload_ids` en el payload. Worker: `produce.ts` descarga las imágenes a la carpeta pública (`user-img-N.ext`) y el planificador recibe cuántas hay: solo entonces puede elegir `split` y `gallery`, citándolas por número; `normalizeMotionScene` convierte número→archivo y cae a `title` si el número no existe o la galería tiene menos de 2. Probado el normalizador con 5 casos y typecheck; **no** probado con una subida real ni con el planificador. El planificador no ve las imágenes: no puede saber qué muestran. | `packages/shared/src/{schemas,jobs}.ts`, `apps/web/src/app/api/videos/create/route.ts`, `apps/web/src/components/CreateProjectHub.tsx`, `apps/worker/src/pipeline/{produce,script-motion}.ts` |
 | 22 | 4 | Temas a partir de imágenes de referencia, hechos a mano con las dos que compartió Sergio. El `surface` de cada look gana `accent2` (segundo color), `display` (tipografía condensada, Bebas Neue vía `@remotion/google-fonts`, con respaldo Oswald/Impact), `radius`, `card` (`tint`/`solid`/`outline`) y `motif` (`rings`/`circles`/`none`). Dos looks nuevos: **Durazno y acero** (`peach`: arena, bloques durazno y azul acero, mayúsculas condensadas, tarjetas sólidas) y **Editorial rojo** (`editorial`: marfil, acento rojo, línea verde azulada, tarjetas de contorno redondas y círculos que se dibujan sobre una línea). Lista y comparativa usan el estilo de tarjeta del look; la cifra con degradado solo en fondos oscuros. Verificado con stills de título, cifra, lista y comparativa (vertical) y de la cifra (horizontal). `VIDEO_LOOK_KEYS` pasa a 7 (también en MCP). La fuente condensada se descarga de Google Fonts en el render: si el servidor no tiene internet, cae a la de respaldo. | `packages/shared/src/looks.ts`, `packages/remotion/src/scenes/{parts,Backdrop,ContentScenes,DataScenes,RichScenes}.tsx`, `types.ts`, `apps/mcp/src/index.ts` |
+| 23 | 5 | El planificador del modo `motion` ahora "ve" las imágenes propias: `image-notes.ts` manda miniaturas (1000 px, desde PocketBase) al modelo de visión ya configurado (`visionJson`, mismo que usa inmuebles) y obtiene para cada una un `label` y unas `notes`; el prompt del guión las lista numeradas con esa descripción y pide usar cada imagen solo en la escena cuya narración trate de lo que muestra. Si la visión falla, el video sigue con las imágenes "sin descripción" (no rompe el job). Solo typecheck: no probado con un modelo real. | `apps/worker/src/pipeline/{image-notes,produce,script-motion}.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

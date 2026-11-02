@@ -203,6 +203,8 @@ export async function writeMotionScript(input: {
   videoLook?: string | null
   /** Archivos de imagen propios ya guardados en la carpeta pública. */
   imageFiles?: string[]
+  /** Qué muestra cada imagen (misma posición que `imageFiles`); vacío si la visión falló. */
+  imageNotes?: { label: string; notes: string }[]
 }): Promise<MotionScriptResult> {
   const imageFiles = input.imageFiles || []
   const budget = narrationBudget(input.durationSec, null, input.bumper, input.clipSec)
@@ -227,7 +229,7 @@ Tipos permitidos (campo "type") y su "data":
 - "gallery": { "heading": string, "images": [2 a 4 números de imagen distintos] }   ← mostrar varias imágenes juntas. SOLO si hay imágenes del cliente
 - "cta": { "title": string, "button": string (máx 3 palabras) }   ← cierre con llamado a la acción
 
-${imageFiles.length ? `Imágenes del cliente: hay ${imageFiles.length} (numeradas 1 a ${imageFiles.length}). No puedes verlas: úsalas solo con "split" y "gallery", sin inventar qué muestran, máximo una escena "split" por imagen y una "gallery".\n\n` : ''}Reglas:
+${imageFiles.length ? `Imágenes del cliente (numeradas, usa su número en "split" y "gallery"):\n${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label ? `${input.imageNotes[i]!.label} · ${input.imageNotes[i]!.notes}` : 'sin descripción'}`).join('\n')}\nPon cada imagen en la escena cuya narración trate de lo que muestra; si la narración no tiene relación con la imagen, no la uses. Máximo una escena "split" por imagen y una "gallery".\n\n` : ''}Reglas:
 - Idioma de salida: ${input.language}
 - EXACTAMENTE ${budget.sceneCount} escenas. Cada narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras, frases naturales para voz.
 - Primera escena "title" (gancho). Última escena "cta".

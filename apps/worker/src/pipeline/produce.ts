@@ -20,6 +20,7 @@ import {
 } from '@agc/shared'
 import { writeScript } from './script.js'
 import { writeMotionScript } from './script-motion.js'
+import { describeImages, type ImageNote } from './image-notes.js'
 import { downloadStockClip } from './stock.js'
 import {
   createLogger,
@@ -99,7 +100,9 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const visualMode = parseVisualMode(payload.visualMode)
   const motionMode = visualMode === 'motion'
   const imageFiles: string[] = []
+  let imageNotes: ImageNote[] = []
   if (motionMode && Array.isArray(payload.upload_ids)) {
+    const previews: { dataUrl: string; note?: string }[] = []
     for (const [i, id] of (payload.upload_ids as unknown[]).slice(0, 8).entries()) {
       const upload = await getUpload(pb, String(id))
       const { bytes, contentType } = await fetchUploadBytes(pb, upload)
@@ -107,7 +110,11 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       const name = `user-img-${i + 1}.${ext}`
       await writeFile(join(publicDir, name), bytes)
       imageFiles.push(name)
+      // La visión recibe una miniatura: más barata y rápida que el original.
+      const thumb = await fetchUploadBytes(pb, upload, '1000x1000')
+      previews.push({ dataUrl: `data:${thumb.contentType};base64,${thumb.bytes.toString('base64')}`, note: name })
     }
+    imageNotes = await describeImages({ images: previews, language: String(payload.language || video.language || 'es'), brief: String(payload.prompt || video.prompt || '') })
   }
 
     let draft: VideoDraft | AssetsDraft
@@ -144,6 +151,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
               clipSec: videoLook.clipSec,
               videoLook: videoLook.key,
               imageFiles,
+              imageNotes,
             })
             return {
               title: result.title,
