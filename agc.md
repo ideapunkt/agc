@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #26):**
+**Avance (actualizado tras el cambio #27):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -183,13 +183,19 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Elegir 3 jobs reales de referencia (horizontal, vertical, con y sin bumper) y renderizarlos hoy.
 - [ ] Registrar tiempo, éxito y tasa de fallback a ffmpeg.
 - [ ] Criterios de éxito: 0 cuelgues en N renders seguidos, tiempo aceptable, aprobación visual de Sergio.
+- [x] Script de medición: `npm run bench:render -w @agc/worker -- --props bench/motion-vertical.json --runs 3` renderiza un props JSON N veces con los mismos ajustes del worker y guarda tiempo, fotogramas por segundo, memoria del proceso y fallos en `apps/worker/bench/results.json` (cambio #27). Props de ejemplo de 44 s en vertical y horizontal. Mide solo el render, no la voz ni las APIs; la memoria no incluye a Chrome.
+- [ ] Definir los números de referencia: tiempo máximo por minuto de video y por orientación, y memoria máxima del worker.
 
 ### Fase 1 — Render confiable
 - [ ] Aislar el render en proceso/contenedor con límites de tiempo y memoria (hoy el watchdog existe, pero reintenta solo cambiando a ffmpeg).
 - [x] Reintento de Remotion antes de caer a ffmpeg (2 intentos en `voice-render.ts`; un corte del job no se reintenta; en modo 100 % Remotion, si fallan los dos, el job falla en vez de caer a ffmpeg).
-- [ ] Fijar Chrome Headless Shell y `chromiumOptions`; limitar `concurrency`.
+- [~] Fijar Chrome Headless Shell y `chromiumOptions`; limitar `concurrency`: ya estaban `concurrency: 1`, un hilo de vídeo, caché de 128 MB, Chrome en un solo proceso y `REMOTION_CHROME_EXECUTABLE` opcional. Falta decidir qué binario de Chrome se fija en el servidor y documentarlo.
 - [ ] Evaluar render por segmentos.
 - [~] Métricas por render (duración, reintentos, fallback): por ahora solo en el log del worker (`render remotion ok · intento N · Ns`); falta guardarlas en el job.
+- [ ] Comprobar al arrancar el worker que Chrome y ffmpeg existen y que hay disco libre; fallar pronto con un mensaje claro.
+- [ ] Limpiar carpetas de trabajo y caché de bundles de renders viejos (hoy se acumulan).
+- [ ] Un solo render de Remotion a la vez por worker (cola de render) para no agotar memoria.
+- [ ] Modo guiado para `motion` (hoy se rechaza): pausa para revisar escenas gráficas y editar sus datos antes de la voz.
 
 ### Fase 2 — Transiciones y cortes
 - [x] Transiciones reales entre escenas, sin depender de `@remotion/transitions`: la escena entrante cubre la cola visual de la anterior (video continúa, sin audio), así el audio y los subtítulos **no se desfasan**.
@@ -198,12 +204,16 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Más transiciones: flip, clock-wipe, formas animadas.
 - [ ] Ritmo: 2 clips por línea narrada en frases largas; duración de plano según contenido.
 - [~] La cola de video con `trimBefore` se probó en la demo con un clip de ejemplo de Remotion; falta probarla con clips reales de stock.
+- [ ] Transición elegida por tipo de escena (gráfica→gráfica empuja, gráfica→plano disuelve) en lugar de una sola por look.
+- [ ] Cortes guiados por la voz: partir un plano largo en cuanto cambie la idea, usando los tiempos de palabra.
 
 ### Fase 3 — Animación con spring
 - [x] Reemplazar `interpolate` lineal por `spring()` en título, logo, bumpers, subtítulos (`packages/remotion/src/motion.ts` + `NewsVideo.tsx`; no cambia posiciones ni duraciones).
 - [x] Ken Burns con ease in-out en vez de lineal.
 - [ ] Texto cinético palabra por palabra en títulos.
 - [ ] Ken Burns variado por escena (velocidad y punto focal).
+- [ ] Palabra activa resaltada en los subtítulos (hoy aparece la frase entera).
+- [ ] Presets de movimiento por look (resorte suave en corporate, rebote en social).
 
 ### Fase 4 — Fundamentos de plantillas
 - [x] Definir esquema `Template` y `Scene` (tipo + media + datos) en `packages/shared/src/templates.ts`: 4 modos (`visualMode`), 4 fuentes de media, 12 tipos de escena (10 implementados: `footage`, `title`, `stat`, `list`, `quote`, `cta`, `compare`, `chart`, `timeline`, `kinetic`; faltan `split` y `gallery`, que necesitan media), validación escena↔modo y las 5 plantillas iniciales derivadas de los looks. Ya lo consumen `produce.ts` y `voice-render.ts`.
@@ -211,6 +221,9 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [x] Tokens de layout en `packages/remotion/src/layout.ts` (horizontal y vertical): logo, contacto, subtítulos, letterbox, títulos de escena, headline, whisper, lower-third y bumpers. Las capas ya no tienen valores de posición/tamaño propios. Pendiente: un archivo de tokens **por plantilla** (hoy hay uno por orientación, compartido por todos los looks).
 - [~] Migrar los 5 looks actuales a plantillas sin romper proyectos existentes: `TEMPLATE_CATALOG` ya los lista como plantillas. Identidad propia en curso: cada look define su `surface` (claro/oscuro, fondo, tinta y estilo de fondo `glow`/`grid`/`flat`) y lo usan las escenas gráficas (cambio #15). Falta tipografía propia, formas de tarjeta y movimiento por plantilla.
 - [x] Campo `visualMode` (solo `stock_video` por ahora) y desacople parcial de `kind` en `voice-render.ts` vía `usesRemotionAssembly`. Están habilitados `motion_stock` y `motion`; `motion_ai` y `motion_stock_ai` se rechazan al crear con un mensaje claro hasta que existan. Pendiente: extenderlo a `ai_video`/`real_estate`/presenter cuando haya modo `motion_ai`.
+- [ ] Tipografía y formas propias para los looks `news`, `social`, `cinematic`, `corporate` y `minimal` (hoy solo `peach` y `editorial` usan fuente condensada, tarjetas sólidas o de contorno y motivos).
+- [ ] Subtítulos con la tipografía del look (hoy siempre sans).
+- [ ] Guía "cómo crear una plantilla nueva" con el ejemplo de `peach`.
 
 ### Fase 5 — Modo 100 % Remotion (`motion`) — piloto
 - [x] Planificador del modo `motion`: `apps/worker/src/pipeline/script-motion.ts` (`writeMotionScript`) pide al LLM el tipo y los datos de cada escena (`title`, `stat`, `list`, `quote`, `cta`), con reglas anti-invención de cifras, primera escena `title`, última `cta` y alternancia de tipos. `normalizeMotionScene` valida cada escena y cae a `title` si faltan datos; hay guión de respaldo sin LLM.
@@ -218,9 +231,12 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Probar el flujo completo con el LLM, ElevenLabs y PocketBase reales (en este entorno no hay claves ni base de datos, así que solo se probó la normalización y el render de Remotion).
 - [x] Primeros 5 tipos de escena gráficos en Remotion, sin media de video: `title` (texto palabra por palabra), `stat` (contador animado que se ajusta al ancho), `list` (ítems escalonados), `quote` y `cta` (botón con pulso). Fondo generado por código (`Backdrop`: degradado con luces del color de acento que derivan). Si la escena trae media, se usa como fondo en lugar del `Backdrop`.
 - [x] Otros 4 tipos de escena gráficos: `compare` (dos columnas; apiladas en vertical), `chart` (barras que crecen y cuentan), `timeline` (línea que se dibuja; en fila en horizontal y en columna en vertical) y `kinetic` (frase clave con palabras de énfasis en color de acento). El planificador ya los puede pedir y `normalizeMotionScene` los valida (cae a `title` si faltan datos).
-- [ ] Faltan `split` y `gallery` (necesitan media) y las 3 plantillas con identidad propia.
-- [ ] Imágenes del usuario como fondo (la escena ya acepta `imageSrc`; falta el flujo de subida).
+- [x] `split` y `gallery` (necesitan media) y las plantillas con identidad propia: hechos en los cambios #20–#22 (`peach` y `editorial`).
+- [x] Imágenes del usuario: subida en la web y escenas `split`/`gallery` (cambio #21). Queda pendiente usarlas como fondo de una escena gráfica.
 - [ ] Validar costo, tiempo y estabilidad contra la línea base.
+- [ ] Pruebas automáticas del planificador: variedad de tipos (sin tres iguales seguidas), número de escenas correcto y reintento si el LLM devuelve menos.
+- [ ] Regenerar una sola escena desde la revisión sin rehacer todo el video.
+- [ ] Fondos de imagen detrás de escenas gráficas (title, cta) con velo para que el texto se lea.
 - [x] Imágenes propias en el modo `motion` (subida en la web, escenas `split` y `gallery`, planificador que las cita por número; cambio #21). Sin probar con una subida real.
 - [x] Que el planificador "vea" las imágenes (descripción con un modelo de visión, como ya hace el flujo de inmuebles; cambio #23). Sin probar con un modelo real.
 - [~] Imagen de referencia de estilo: hecho a mano con 2 imágenes (looks `peach` y `editorial`, #22) y automático por video (#24: se sube una captura y la visión extrae el tema). Guardado como look propio de la cuenta en el cambio #25 (colección `custom_looks`, migración 017).
@@ -230,16 +246,22 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] `motion + ia`: fuente por escena (`ai` | `none`), reutilizando `images.ts` / `produce-ai.ts`.
 - [ ] `motion + stock + ia`: asignación por escena con tope de IA.
 - [ ] Estimación de costo por modo visible para el usuario.
+- [ ] Decidir proveedor y tope de gasto por video para los modos con IA antes de construirlos.
 
 ### Fase 7 — Catálogo grande y selector
 - [ ] Ampliar a ~12 plantillas y ~12 tipos de escena.
 - [ ] Previews pre-renderizados / Player en la UI.
 - [~] Selector de plantilla y de modo en creación y revisión: hecho en la creación del video de stock (web: campo "Tipo de video"; MCP: `visualMode` y `list_visual_modes`; cambio #17). Falta mostrarlo en revisión, un selector de plantilla con vista previa y que los modos con IA aparezcan cuando existan.
+- [ ] Página con la galería de looks y escenas (vistas previas) para elegir y para documentar el catálogo.
+- [ ] Exponer los looks propios de la cuenta en el MCP (`list_looks`) y aceptar `custom_look_id`.
+- [ ] Poder borrar y renombrar los looks propios guardados.
 
 ### Fase 8 — Profundidad y consolidación
 - [ ] Blend modes, grano, viñeta animada, cortes en beat (`@remotion/media-utils`).
 - [ ] Decidir el rol final de ffmpeg (fallback o retiro) y limpiar código muerto.
 - [ ] Documentar el pipeline y los pasos para crear una plantilla nueva.
+- [ ] Pruebas visuales de regresión: renders de referencia (stills) de cada escena y look con comparación automática.
+- [ ] Pruebas unitarias de `normalizeMotionScene`, `sanitizeTheme` y las transiciones.
 
 ### Fase 9 — Presentador (talking head) con motion graphics *(futura)*
 Requisito previo: fase 5 estable (escenas gráficas y planificador funcionando con servicios reales). Ver el diseño en 4.7.
@@ -327,6 +349,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 24 | 4 | Tema desde una imagen de referencia (versión mínima, solo para ese video). Web: en el modo 100 % Remotion hay un campo "Imagen de referencia de estilo"; `readCreateBody` ahora también agrupa los archivos por campo (`fileFields`) para separarla de las imágenes de contenido. El esquema y `enqueueStockVideo` aceptan `style_upload_id` (validado contra la cuenta). Worker: `theme-from-image.ts` manda la imagen al modelo de visión y pide paleta, tipografía, forma de tarjeta, esquinas y motivo; `sanitizeTheme` valida los colores (hex), garantiza legibilidad del texto sobre el fondo, acota esquinas y valores de catálogo, y descarta lo inservible. El resultado pisa el acento y el `surface` del look elegido solo en ese video (`themeOverride` en `voice-render.ts`). Modelo de visión por defecto para estas funciones: `google/gemini-3.8-flash` (existe en OpenRouter, acepta imágenes), cambiable con `OPENROUTER_VISION_MODEL`. Probado el validador con 7 casos (se corrigió un umbral que descartaba el durazno sobre arena) y typecheck/build; **no** probado con una llamada real al modelo. Guardar el tema como look propio de la cuenta sigue pendiente. | `apps/worker/src/pipeline/{theme-from-image,image-notes,produce,voice-render}.ts`, `packages/shared/src/{schemas,jobs}.ts`, `apps/web/src/{server/create.ts,app/api/videos/create/route.ts,components/CreateProjectHub.tsx}` |
 | 25 | 4 | Looks propios por cuenta. Migración `017_custom_looks.js` (colección `custom_looks`: cuenta, usuario, nombre, tema JSON) y `custom-looks.ts` en `shared` (esquema zod del tema, listar/leer/crear con control de cuenta; el tipo `ThemeOverride` pasa a vivir ahí y lo valida al leer). Web: en el modo 100 % Remotion, "Guardar ese estilo como…" junto a la referencia y un selector "Estilo guardado" (solo si la cuenta tiene looks). Worker: con `custom_look_id` aplica el tema guardado sin llamar a la visión; con referencia + nombre extrae el tema y lo guarda (si guardar falla, el video sigue). La referencia tiene prioridad sobre el estilo guardado. La página tolera que la colección no exista todavía. **Hay que desplegar la migración antes de usarlo.** Verificado: typecheck, build de la web, sintaxis de la migración y que el tema validado pasa el esquema; no probado contra un PocketBase real. | `pocketbase/migrations/017_custom_looks.js`, `packages/shared/src/{custom-looks,schemas,jobs,index}.ts`, `apps/worker/src/pipeline/{produce,theme-from-image}.ts`, `apps/web/src/{app/app/page.tsx,components/CreateProjectHub.tsx,app/api/videos/create/route.ts}` |
 | 26 | 5 | Las imágenes que van al modelo de visión (descripción de imágenes propias y referencia de estilo) se reducen a JPEG de máx 1024 px con ffmpeg (`toVisionDataUrl` en `image-notes.ts`; si falla, se manda el original). Motivo: en la base real las miniaturas de PocketBase ya no existen (migración 012 las quitó), así que el parámetro `1000x1000` devolvía el original, de hasta 20 MB. Probado con una captura (837 KB → 73 KB) y con un archivo inválido (cae al original). | `apps/worker/src/pipeline/{image-notes,produce}.ts` |
+| 27 | 0 | Revisión del roadmap: se corrigieron puntos desactualizados de la Fase 5 y se añadieron los que faltaban en cada fase (medición, comprobaciones al arrancar, limpieza, cola de render, modo guiado para `motion`, transiciones por tipo de escena, palabra activa en subtítulos, tipografía por look, pruebas del planificador, galería de looks, `list_looks` en MCP, pruebas visuales de regresión). Nuevo `npm run bench:render` (`apps/worker/src/bench/render.ts`) con props de ejemplo en `apps/worker/bench/`. Primera medición, en mi Mac y con los ajustes conservadores del worker: 44,5 s de video vertical (1068 fotogramas) en 60,7 s, 17,6 fps, 294 MB de memoria del proceso. **No es la cifra de tu servidor**: hay que correrlo allí. | `agc.md`, `apps/worker/src/bench/render.ts`, `apps/worker/bench/*.json`, `apps/worker/package.json`, `.gitignore` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

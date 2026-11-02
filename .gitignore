@@ -18,3 +18,4 @@ coverage/
 .vercel
 .remotion/
 out/
+apps/worker/bench/results.json

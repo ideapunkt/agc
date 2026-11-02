@@ -1,0 +1,229 @@
+{
+ "title": "Casas en la costa",
+ "sourceDomain": "",
+ "orientation": "vertical",
+ "bumper": "none",
+ "brandName": "agc",
+ "contactUrl": "agc.example.com",
+ "contactPhone": "+34 600 000 000",
+ "scenes": [
+  {
+   "type": "title",
+   "label": "Mercado 2026",
+   "data": {
+    "title": "Comprar en la costa nunca fue tan accesible",
+    "subtitle": "Tres claves para decidir bien"
+   },
+   "audioSrc": "",
+   "durationInFrames": 108,
+   "captions": [
+    {
+     "text": "Comprar en la costa nunca fue tan accesible",
+     "startFrame": 0,
+     "endFrame": 102
+    }
+   ]
+  },
+  {
+   "type": "stat",
+   "label": "Precio medio",
+   "data": {
+    "value": 18400,
+    "suffix": " €/m²",
+    "caption": "Subida anual en zonas premium"
+   },
+   "audioSrc": "",
+   "durationInFrames": 108,
+   "captions": [
+    {
+     "text": "El precio medio ya supera los 18 mil",
+     "startFrame": 0,
+     "endFrame": 102
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "label": "Claves",
+   "data": {
+    "heading": "Antes de comprar",
+    "items": [
+     "Revisa la zona",
+     "Compara precios",
+     "Pide asesoría",
+     "Negocia con datos"
+    ]
+   },
+   "audioSrc": "",
+   "durationInFrames": 132,
+   "captions": [
+    {
+     "text": "Cuatro pasos antes de firmar",
+     "startFrame": 0,
+     "endFrame": 126
+    }
+   ]
+  },
+  {
+   "type": "compare",
+   "label": "Opciones",
+   "data": {
+    "heading": "Comprar o alquilar",
+    "left": {
+     "title": "Comprar",
+     "points": [
+      "Patrimonio propio",
+      "Cuota fija"
+     ]
+    },
+    "right": {
+     "title": "Alquilar",
+     "points": [
+      "Flexibilidad",
+      "Sin entrada"
+     ]
+    }
+   },
+   "audioSrc": "",
+   "durationInFrames": 132,
+   "captions": [
+    {
+     "text": "Cada opción tiene su momento",
+     "startFrame": 0,
+     "endFrame": 126
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "label": "Evolución",
+   "data": {
+    "heading": "Subida por zona",
+    "unit": "%",
+    "items": [
+     {
+      "label": "Centro",
+      "value": 8
+     },
+     {
+      "label": "Costa",
+      "value": 12
+     },
+     {
+      "label": "Norte",
+      "value": 5
+     },
+     {
+      "label": "Sur",
+      "value": 9
+     }
+    ]
+   },
+   "audioSrc": "",
+   "durationInFrames": 132,
+   "captions": [
+    {
+     "text": "La costa lidera la subida",
+     "startFrame": 0,
+     "endFrame": 126
+    }
+   ]
+  },
+  {
+   "type": "timeline",
+   "label": "Proceso",
+   "data": {
+    "heading": "Cómo se compra",
+    "steps": [
+     {
+      "label": "Visita"
+     },
+     {
+      "label": "Oferta"
+     },
+     {
+      "label": "Arras"
+     },
+     {
+      "label": "Escritura"
+     }
+    ]
+   },
+   "audioSrc": "",
+   "durationInFrames": 132,
+   "captions": [
+    {
+     "text": "Cuatro etapas hasta las llaves",
+     "startFrame": 0,
+     "endFrame": 126
+    }
+   ]
+  },
+  {
+   "type": "quote",
+   "label": "Cliente",
+   "data": {
+    "text": "Cerramos en dos semanas y sin sorpresas",
+    "author": "María, compradora"
+   },
+   "audioSrc": "",
+   "durationInFrames": 108,
+   "captions": [
+    {
+     "text": "Cerramos en dos semanas",
+     "startFrame": 0,
+     "endFrame": 102
+    }
+   ]
+  },
+  {
+   "type": "kinetic",
+   "label": "Clave",
+   "data": {
+    "text": "Decide con datos, no con prisa",
+    "emphasis": [
+     "datos"
+    ]
+   },
+   "audioSrc": "",
+   "durationInFrames": 108,
+   "captions": [
+    {
+     "text": "Decide con datos, no con prisa",
+     "startFrame": 0,
+     "endFrame": 102
+    }
+   ]
+  },
+  {
+   "type": "cta",
+   "label": "Contacto",
+   "data": {
+    "title": "Hablemos de tu próxima casa",
+    "button": "Agenda hoy"
+   },
+   "audioSrc": "",
+   "durationInFrames": 108,
+   "captions": [
+    {
+     "text": "Hablemos de tu próxima casa",
+     "startFrame": 0,
+     "endFrame": 102
+    }
+   ]
+  }
+ ],
+ "videoLook": {
+  "key": "news",
+  "transition": "wipe",
+  "transitionSec": 0.25,
+  "titleStyle": "lower-third",
+  "accent": "#c45c26",
+  "surface": {
+   "tone": "dark",
+   "bg": "#0d0d10",
+   "ink": "#f4f0e8",
+   "style": "glow"
+  }
+ }
+}
