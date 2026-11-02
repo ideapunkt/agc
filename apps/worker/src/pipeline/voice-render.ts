@@ -21,6 +21,7 @@ import { assembleTimeline, fitSpeechToClip, scenePictureDuration } from './assem
 import { assembleDesignedTimeline } from './assemble-designed.js'
 import { captionsToSrt, synthesizeScene, type Caption } from './tts.js'
 import { downloadMusicTrack } from './music.js'
+import { recordRenderMetric } from '@agc/shared'
 import { isJobStoppedError, ledger, uploadRenderOutputs, withRetry, type Logger } from './common.js'
 
 export type SceneMedia = {
@@ -57,9 +58,11 @@ const REMOTION_ATTEMPTS = 2
 async function withRemotionRetry<T>(
   run: () => Promise<T>,
   log: Logger['log'],
+  stats: { attempts: number },
 ): Promise<T> {
   const started = Date.now()
   for (let attempt = 1; ; attempt++) {
+    stats.attempts = attempt
     try {
       const result = await run()
       console.log(`render remotion ok · intento ${attempt} · ${Math.round((Date.now() - started) / 1000)}s`)
@@ -295,6 +298,16 @@ export async function voiceAndRender(opts: {
       onProgress: onAssembleProgress,
     })
 
+  const renderStarted = Date.now()
+  const renderStats = { attempts: 0 }
+  let fellBack = false
+  const metricBase = {
+    videoId: opts.videoId,
+    scenes: sceneCount,
+    orientation: opts.orientation,
+    visualMode: opts.visualMode || 'motion_stock',
+    look: videoLook?.key || '',
+  }
   const assembledOut = designed
     ? await withRemotionRetry(() => assembleDesignedTimeline({
         workDir: opts.workDir,
@@ -344,9 +357,15 @@ export async function voiceAndRender(opts: {
           })),
         },
         onProgress: onAssembleProgress,
-      }), log).catch(async (err) => {
-        if (motionOnly) throw err
+      }), log, renderStats).catch(async (err) => {
         const message = err instanceof Error ? err.message : String(err)
+        if (motionOnly || isJobStoppedError(err)) {
+          if (!isJobStoppedError(err)) {
+            await recordRenderMetric(opts.pb, { ...metricBase, engine: 'remotion', ok: false, fallback: false, attempts: renderStats.attempts, seconds: (Date.now() - renderStarted) / 1000, videoSeconds: 0, mp4Mb: 0, error: message })
+          }
+          throw err
+        }
+        fellBack = true
         await log({
           status: 'render',
           phase: 'render',
@@ -373,6 +392,16 @@ export async function voiceAndRender(opts: {
     srtPath,
     assembledOut.cleanPath,
   )
+  await recordRenderMetric(opts.pb, {
+    ...metricBase,
+    engine: designed && !fellBack ? 'remotion' : 'ffmpeg',
+    ok: true,
+    fallback: fellBack,
+    attempts: designed ? renderStats.attempts : 0,
+    seconds: (Date.now() - renderStarted) / 1000,
+    videoSeconds: assembledOut.durationSec,
+    mp4Mb: megabytes,
+  })
 
   await withRetry(() =>
     opts.pb.collection('videos').update(opts.videoId, {

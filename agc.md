@@ -164,12 +164,12 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #28):**
+**Avance (actualizado tras el cambio #29):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
 | 0 Línea base | Pendiente | Necesita renders de proyectos reales |
-| 1 Render confiable | En curso | Hecho: reintento de Remotion (#14). Falta aislamiento, Chrome fijo y métricas persistentes |
+| 1 Render confiable | En curso | Hecho: reintento de Remotion (#14). Falta aislamiento y Chrome fijo; métricas persistentes en #29 |
 | 2 Transiciones y cortes | Casi lista | `slide`/`wipe`/`zoom`/crossfade hechos; faltan flip, clock-wipe y ritmo de corte |
 | 3 Animación con spring | Casi lista | Spring y ease en todas las capas; falta texto cinético en títulos y Ken Burns variado |
 | 4 Fundamentos de plantillas | Hecha (salvo 2 pendientes) | Contrato, refactor, tokens de layout y `visualMode`; looks con fondo y tinta propios (#15); falta tipografía, tarjetas y movimiento por plantilla |
@@ -191,7 +191,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [x] Reintento de Remotion antes de caer a ffmpeg (2 intentos en `voice-render.ts`; un corte del job no se reintenta; en modo 100 % Remotion, si fallan los dos, el job falla en vez de caer a ffmpeg).
 - [~] Fijar Chrome Headless Shell y `chromiumOptions`; limitar `concurrency`: ya estaban `concurrency: 1`, un hilo de vídeo, caché de 128 MB, Chrome en un solo proceso y `REMOTION_CHROME_EXECUTABLE` opcional. Falta decidir qué binario de Chrome se fija en el servidor y documentarlo.
 - [ ] Evaluar render por segmentos.
-- [~] Métricas por render (duración, reintentos, fallback): por ahora solo en el log del worker (`render remotion ok · intento N · Ns`); falta guardarlas en el job.
+- [x] Métricas por render (motor, intentos, fallback, segundos, MB, escenas) guardadas en la colección `render_metrics` (migración 018, `recordRenderMetric` y `renderStats` en `packages/shared/src/render-metrics.ts`). Es best-effort: sin la migración solo avisa en el log. Falta un comando/panel que muestre `renderStats`. Cambio #29.
 - [x] Comprobar al arrancar el worker que ffmpeg existe, que el Chrome fijado por variable es ejecutable y que hay disco libre (`apps/worker/src/preflight.ts`; error si falta ffmpeg, el Chrome fijado o hay menos de 512 MB; aviso si quedan menos de 2 GB o no hay Chrome fijado). Cambio #28.
 - [ ] Limpiar carpetas de trabajo y caché de bundles de renders viejos (hoy se acumulan).
 - [x] Un solo render de Remotion a la vez por worker (`withRenderSlot` en `render.ts`; cambio #28). Cubre el video y las placas sociales; el job avisa cada 15 s mientras espera turno.
@@ -351,6 +351,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 26 | 5 | Las imágenes que van al modelo de visión (descripción de imágenes propias y referencia de estilo) se reducen a JPEG de máx 1024 px con ffmpeg (`toVisionDataUrl` en `image-notes.ts`; si falla, se manda el original). Motivo: en la base real las miniaturas de PocketBase ya no existen (migración 012 las quitó), así que el parámetro `1000x1000` devolvía el original, de hasta 20 MB. Probado con una captura (837 KB → 73 KB) y con un archivo inválido (cae al original). | `apps/worker/src/pipeline/{image-notes,produce}.ts` |
 | 27 | 0 | Revisión del roadmap: se corrigieron puntos desactualizados de la Fase 5 y se añadieron los que faltaban en cada fase (medición, comprobaciones al arrancar, limpieza, cola de render, modo guiado para `motion`, transiciones por tipo de escena, palabra activa en subtítulos, tipografía por look, pruebas del planificador, galería de looks, `list_looks` en MCP, pruebas visuales de regresión). Nuevo `npm run bench:render` (`apps/worker/src/bench/render.ts`) con props de ejemplo en `apps/worker/bench/`. Primera medición, en mi Mac y con los ajustes conservadores del worker: 44,5 s de video vertical (1068 fotogramas) en 60,7 s, 17,6 fps, 294 MB de memoria del proceso. **No es la cifra de tu servidor**: hay que correrlo allí. | `agc.md`, `apps/worker/src/bench/render.ts`, `apps/worker/bench/*.json`, `apps/worker/package.json`, `.gitignore` |
 | 28 | 1 | Cola de render: `withRenderSlot` hace que solo haya un render de Remotion a la vez por worker. Motivo: `WORKER_CONCURRENCY` vale 2 por defecto y `bundleRemotion` reemplaza una carpeta compartida (`agc-remotion-public`), así que dos renders simultáneos se pisaban, además de duplicar el uso de memoria con Chrome. Envuelve `renderAgcVideo` y el bloque de bundle + placas de `produce-social.ts`; el watchdog de 90 s solo cuenta desde que el render tiene turno; mientras espera se emite un avance `queued` cada 15 s. Probado con 3 trabajos simultáneos (orden y sin solape, y el turno se libera si uno falla). Además `preflight.ts` comprueba ffmpeg, Chrome fijado y disco al arrancar el worker y sale con un mensaje claro si falta algo esencial. | `apps/worker/src/pipeline/{render,produce-social}.ts`, `apps/worker/src/{preflight,index}.ts` |
+| 29 | 1 | Métricas por render persistentes: nueva colección `render_metrics` (migración 018, aplicar con `npm run db:migrate`). `voice-render.ts` registra cada montaje (motor remotion/ffmpeg, intentos, si hubo fallback, segundos de render, duración del video, escenas, MB, modo, look, error). `renderStats(pb, días)` resume tasa de fallback, tiempo medio y segundos de render por segundo de video. | `pocketbase/migrations/018_render_metrics.js`, `packages/shared/src/render-metrics.ts`, `apps/worker/src/pipeline/voice-render.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.
