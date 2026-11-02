@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #20):**
+**Avance (actualizado tras el cambio #21):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -221,6 +221,9 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Faltan `split` y `gallery` (necesitan media) y las 3 plantillas con identidad propia.
 - [ ] Imágenes del usuario como fondo (la escena ya acepta `imageSrc`; falta el flujo de subida).
 - [ ] Validar costo, tiempo y estabilidad contra la línea base.
+- [x] Imágenes propias en el modo `motion` (subida en la web, escenas `split` y `gallery`, planificador que las cita por número; cambio #21). Sin probar con una subida real.
+- [ ] Que el planificador "vea" las imágenes (descripción con un modelo de visión, como ya hace el flujo de inmuebles con `vision_notes`) para elegir cuál va en cada escena.
+- [ ] Imagen de referencia de estilo: sacar paleta y ambiente de una captura y convertirlos en el `surface` y el acento de una plantilla.
 
 ### Fase 6 — Modos híbridos
 - [ ] `motion + stock`: fuente por escena (`stock` | `none`).
@@ -318,6 +321,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 18 | 5 | Cuatro tipos de escena nuevos tomados del desglose de la referencia, en `scenes/RichScenes.tsx`: `terminal` (ventana con líneas que se escriben y borde que brilla), `badge` (tarjeta con icono de app, 9 iconos SVG propios, rótulo de capítulo y título en serif cursiva con degradado), `progress` (anillo o barra que se llena, con marco que se dibuja) y `highlight` (tarjeta de texto con marcador que subraya frases). Ya están en el catálogo compartido (13 tipos implementados), en el normalizador y en el prompt del planificador (con regla: `progress` solo con porcentaje real). Renderizados en vertical en `news` y `corporate`; ajustados los contrastes del terminal y del marcador en fondo claro. No probado con el planificador real (sin OpenRouter aquí). | `packages/remotion/src/scenes/RichScenes.tsx`, `ContentScenes.tsx`, `types.ts`, `packages/shared/src/templates.ts`, `apps/worker/src/pipeline/script-motion.ts` |
 | 19 | 3 | Pulido de las escenas actuales: la última palabra del título va en color de acento; la cifra grande lleva degradado; la lista pasa a filas con tarjeta y círculo numerado; el fondo gana anillos finos que derivan lentamente (en `glow` y `grid`); la etiqueta de marca del título es legible sobre fondo claro. Verificado con stills de título, cifra y lista en vertical en `news` y `corporate`. | `scenes/{parts,ContentScenes,Backdrop}.tsx`, `layers/TitleCard.tsx` |
 | 20 | 5 | Escenas con imagen propia en Remotion (`scenes/MediaScenes.tsx`): `split` (imagen con recorte que se revela + texto, a izquierda o derecha, o arriba en vertical) y `gallery` (2–4 imágenes en cuadrícula con giro leve). Leen `data.image` / `data.images` (archivos de la carpeta pública o URL) y llevan zoom lento. Marcadas como implementadas en el catálogo, pero el planificador **todavía no las elige**: requieren media (`media: required`) y aún no hay subida de imágenes por escena. Verificadas con stills en vertical y horizontal. | `scenes/MediaScenes.tsx`, `ContentScenes.tsx`, `types.ts`, `packages/shared/src/templates.ts` |
+| 21 | 5 | Imágenes propias de punta a punta en el modo 100 % Remotion. Web: el formulario de stock pasa a multipart y, con "100 % Remotion", muestra "Imágenes propias (opcional)" (hasta 8; JPG, PNG o WebP). La ruta crea los `uploads` y `enqueueStockVideo` valida que sean de la cuenta, los liga al video y manda `upload_ids` en el payload. Worker: `produce.ts` descarga las imágenes a la carpeta pública (`user-img-N.ext`) y el planificador recibe cuántas hay: solo entonces puede elegir `split` y `gallery`, citándolas por número; `normalizeMotionScene` convierte número→archivo y cae a `title` si el número no existe o la galería tiene menos de 2. Probado el normalizador con 5 casos y typecheck; **no** probado con una subida real ni con el planificador. El planificador no ve las imágenes: no puede saber qué muestran. | `packages/shared/src/{schemas,jobs}.ts`, `apps/web/src/app/api/videos/create/route.ts`, `apps/web/src/components/CreateProjectHub.tsx`, `apps/worker/src/pipeline/{produce,script-motion}.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

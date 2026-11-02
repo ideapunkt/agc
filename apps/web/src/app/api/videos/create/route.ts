@@ -6,7 +6,9 @@ import {
   createErrorResponse,
   createdResponse,
   guardAccount,
+  list,
   readCreateBody,
+  uploadsFromFiles,
   str,
   captionLookFromBody,
   bumperLookFromBody,
@@ -16,7 +18,7 @@ import {
 
 export async function POST(req: Request) {
   const { user, account } = await requireAccount()
-  const { isJson, body } = await readCreateBody(req)
+  const { isJson, body, files } = await readCreateBody(req)
   const blocked = guardAccount(req, account)
   if (blocked) return blocked
 
@@ -42,6 +44,10 @@ export async function POST(req: Request) {
 
   try {
     const pb = await authService()
+    const uploadIds = list(body, 'upload_ids')
+    if (files.length) {
+      uploadIds.push(...(await uploadsFromFiles(pb, { userId: user.id, accountId: account.accountId }, files.slice(0, 8))))
+    }
     const created = await enqueueStockVideo(
       pb,
       { userId: user.id, accountId: account.accountId },
@@ -62,6 +68,7 @@ export async function POST(req: Request) {
         bumperLook: bumperLookFromBody(body),
         videoLook: videoLookFromBody(body),
         visualMode: visualModeFromBody(body),
+        upload_ids: uploadIds.length ? uploadIds.slice(0, 8) : undefined,
       },
     )
     return createdResponse(req, isJson, created)

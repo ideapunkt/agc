@@ -239,9 +239,11 @@ export const createStockVideoInput = z.object({
   visualMode: visualModeSchema
     .refine(isVisualModeImplemented, { message: 'Ese modo visual todavía no está disponible' })
     .optional(),
+  /** Imágenes propias (colección `uploads`) para las escenas split y gallery del modo 100 % Remotion. */
+  upload_ids: z.array(z.string().trim().min(1).max(40)).max(8).optional(),
 })
 
-export const createAiVideoInput = createStockVideoInput.omit({ visualMode: true }).extend({
+export const createAiVideoInput = createStockVideoInput.omit({ visualMode: true, upload_ids: true }).extend({
   kind: z.literal('ai_video').default('ai_video'),
   image_model: z.string().trim().min(3).max(120).optional(),
   video_model: z.string().trim().min(3).max(120).optional(),

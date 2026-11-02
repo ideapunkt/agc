@@ -403,7 +403,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
   const look = findVideoLook(lookKey)
   const plan = scenePlan({ durationSec, bumper, clipSec: look.clipSec })
   return (
-    <form action="/api/videos/create" method="post" className="space-y-5">
+    <form action="/api/videos/create" method="post" encType="multipart/form-data" className="space-y-5">
       <label className="block">
         <span className={labelClass}>Qué querés contar</span>
         <textarea
@@ -420,6 +420,23 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
             : 'El guión sale del prompt y los clips vienen de Pexels/Pixabay.'}
         </span>
       </label>
+
+      {motionOnly ? (
+        <label className="block">
+          <span className={labelClass}>Imágenes propias (opcional)</span>
+          <input
+            type="file"
+            name="files"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            className={`${fieldClass} font-mono text-xs`}
+          />
+          <span className="mt-1 block text-xs text-muted">
+            Hasta 8 imágenes (logo de un producto, fotos, capturas). La IA las usa en escenas con
+            imagen y texto o en una galería, solo cuando encajan con lo que cuentas.
+          </span>
+        </label>
+      ) : null}
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <VisualModeField value={visualMode} onChange={setVisualMode} />

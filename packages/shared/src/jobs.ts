@@ -107,6 +107,13 @@ export async function enqueueStockVideo(
   if (input.visualMode === 'motion' && mode === 'guided') {
     throw new Error('El modo guiado todavía no está disponible con 100 % Remotion')
   }
+  const uploadIds = input.visualMode === 'motion' ? input.upload_ids || [] : []
+  for (const uploadId of uploadIds) {
+    const upload = await pb.collection('uploads').getOne(uploadId)
+    if (String(upload.account) !== opts.accountId) {
+      throw new Error('Upload no pertenece a esta cuenta.')
+    }
+  }
 
   const video = await pb.collection('videos').create({
     user: opts.userId,
@@ -133,6 +140,10 @@ export async function enqueueStockVideo(
     ),
   })
 
+  for (let i = 0; i < uploadIds.length; i++) {
+    await pb.collection('uploads').update(uploadIds[i]!, { video: video.id, sort_order: i })
+  }
+
   const job = await pb.collection('jobs').create({
     user: opts.userId,
     account: opts.accountId,
@@ -153,6 +164,7 @@ export async function enqueueStockVideo(
       ...bumperLookFields(input),
       ...videoLookFields({ videoLook: videoLook.key }),
       ...visualModeFields(input),
+      ...(uploadIds.length ? { upload_ids: uploadIds } : {}),
       resume_from: 'start',
     },
     status: 'pending',

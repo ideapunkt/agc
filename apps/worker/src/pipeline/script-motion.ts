@@ -12,6 +12,7 @@ export const MOTION_SCENE_TYPES = SCENE_TYPE_CATALOG.filter(
   (row) => row.implemented && row.media !== 'required',
 ).map((row) => row.key) as SceneType[]
 
+const IMAGE_SCENE_TYPES: SceneType[] = ['split', 'gallery']
 const BADGE_ICONS = ['bolt', 'star', 'heart', 'shield', 'flame', 'clock', 'chart', 'lock', 'check']
 
 export type MotionScene = {
@@ -52,11 +53,21 @@ function firstWords(value: string, count: number): string {
  * Deja cada escena en un estado que Remotion sabe dibujar: tipo permitido y datos mínimos.
  * Si el modelo devolvió algo incompleto (cifra sin valor, lista de un ítem), cae a `title`.
  */
-export function normalizeMotionScene(raw: Partial<MotionScene> | undefined, fallbackTitle: string): MotionScene {
+export function normalizeMotionScene(
+  raw: Partial<MotionScene> | undefined,
+  fallbackTitle: string,
+  /** Archivos de imagen propios; el modelo los cita por número (1 = primero). */
+  imageFiles: string[] = [],
+): MotionScene {
   const narration = clip(raw?.narration, 600)
   const label = clip(raw?.label, 40)
   const data = (raw?.data && typeof raw.data === 'object' ? raw.data : {}) as Record<string, unknown>
-  const type = MOTION_SCENE_TYPES.includes(raw?.type as SceneType) ? (raw!.type as SceneType) : 'title'
+  const allowed = imageFiles.length ? [...MOTION_SCENE_TYPES, ...IMAGE_SCENE_TYPES] : MOTION_SCENE_TYPES
+  const type = allowed.includes(raw?.type as SceneType) ? (raw!.type as SceneType) : 'title'
+  const pick = (value: unknown) => {
+    const n = Number(value)
+    return Number.isInteger(n) && n >= 1 && n <= imageFiles.length ? imageFiles[n - 1]! : ''
+  }
   const asTitle = (): MotionScene => ({
     narration,
     type: 'title',
@@ -127,6 +138,17 @@ export function normalizeMotionScene(raw: Partial<MotionScene> | undefined, fall
     const emphasis = (Array.isArray(data.emphasis) ? data.emphasis : []).map((w) => clip(w, 24)).filter(Boolean)
     return { narration, type, label, data: { text, emphasis: emphasis.slice(0, 3) } }
   }
+  if (type === 'split') {
+    const image = pick(data.image)
+    const title = clip(data.title, 60)
+    if (!image || !title) return asTitle()
+    return { narration, type, label, data: { title, body: clip(data.body, 90), image, side: data.side === 'right' ? 'right' : 'left' } }
+  }
+  if (type === 'gallery') {
+    const images = [...new Set((Array.isArray(data.images) ? data.images : []).map(pick).filter(Boolean))]
+    if (images.length < 2) return asTitle()
+    return { narration, type, label, data: { heading: clip(data.heading, MAX_TITLE), images: images.slice(0, 4) } }
+  }
   if (type === 'terminal') {
     const lines = (Array.isArray(data.lines) ? data.lines : []).map((l) => clip(l, 64)).filter(Boolean)
     if (!lines.length) return asTitle()
@@ -179,7 +201,10 @@ export async function writeMotionScript(input: {
   bumper?: string | null
   clipSec?: number
   videoLook?: string | null
+  /** Archivos de imagen propios ya guardados en la carpeta pública. */
+  imageFiles?: string[]
 }): Promise<MotionScriptResult> {
+  const imageFiles = input.imageFiles || []
   const budget = narrationBudget(input.durationSec, null, input.bumper, input.clipSec)
   const look = findVideoLook(input.videoLook)
   const wordsPerScene = budget.wordsPerScene
@@ -198,9 +223,11 @@ Tipos permitidos (campo "type") y su "data":
 - "badge": { "kicker": string (ej. "La primera", máx 3 palabras), "title": string (máx 4 palabras), "icon": uno de bolt|star|heart|shield|flame|clock|chart|lock|check }   ← presentar una función, ventaja o capítulo numerado
 - "progress": { "value": 0 a 100, "style": "ring" | "bar", "heading": string, "caption": string }   ← SOLO si el pedido trae ese porcentaje
 - "highlight": { "text": frase o mensaje de 10 a 30 palabras tomado del pedido, "source": string opcional (quién lo dice), "marks": [1 a 3 palabras o frases del text a subrayar] }   ← cita textual o dato clave que se subraya
+- "split": { "title": string (máx 6 palabras), "body": string opcional, "image": número de imagen, "side": "left" | "right" }   ← presentar un producto, lugar o persona con su imagen. SOLO si hay imágenes del cliente
+- "gallery": { "heading": string, "images": [2 a 4 números de imagen distintos] }   ← mostrar varias imágenes juntas. SOLO si hay imágenes del cliente
 - "cta": { "title": string, "button": string (máx 3 palabras) }   ← cierre con llamado a la acción
 
-Reglas:
+${imageFiles.length ? `Imágenes del cliente: hay ${imageFiles.length} (numeradas 1 a ${imageFiles.length}). No puedes verlas: úsalas solo con "split" y "gallery", sin inventar qué muestran, máximo una escena "split" por imagen y una "gallery".\n\n` : ''}Reglas:
 - Idioma de salida: ${input.language}
 - EXACTAMENTE ${budget.sceneCount} escenas. Cada narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras, frases naturales para voz.
 - Primera escena "title" (gancho). Última escena "cta".
@@ -222,7 +249,7 @@ ${input.prompt.slice(0, 6000)}`
     const title = clip(parsed.title, 120) || firstWords(input.prompt, 8) || 'Video'
     const scenes = rawScenes
       .slice(0, budget.sceneMax)
-      .map((scene) => normalizeMotionScene(scene, title))
+      .map((scene) => normalizeMotionScene(scene, title, imageFiles))
       .filter((scene) => scene.narration)
     if (!scenes.length) throw new Error('El modelo no devolvió escenas')
     const last = scenes[scenes.length - 1]!

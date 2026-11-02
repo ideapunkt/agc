@@ -1,4 +1,5 @@
-import { basename } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import type PocketBase from 'pocketbase'
 import {
   assetsDraftSchema,
@@ -13,6 +14,8 @@ import {
   nativeClipSec,
   resolveBumperLook,
   parseVisualMode,
+  getUpload,
+  fetchUploadBytes,
   resolveVideoLook,
 } from '@agc/shared'
 import { writeScript } from './script.js'
@@ -56,6 +59,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     bumperLook?: unknown
     videoLook?: unknown
     visualMode?: unknown
+    upload_ids?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -94,6 +98,17 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const videoLook = resolveVideoLook(video, payload)
   const visualMode = parseVisualMode(payload.visualMode)
   const motionMode = visualMode === 'motion'
+  const imageFiles: string[] = []
+  if (motionMode && Array.isArray(payload.upload_ids)) {
+    for (const [i, id] of (payload.upload_ids as unknown[]).slice(0, 8).entries()) {
+      const upload = await getUpload(pb, String(id))
+      const { bytes, contentType } = await fetchUploadBytes(pb, upload)
+      const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg'
+      const name = `user-img-${i + 1}.${ext}`
+      await writeFile(join(publicDir, name), bytes)
+      imageFiles.push(name)
+    }
+  }
 
     let draft: VideoDraft | AssetsDraft
 
@@ -128,6 +143,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
               bumper: brand.bumper,
               clipSec: videoLook.clipSec,
               videoLook: videoLook.key,
+              imageFiles,
             })
             return {
               title: result.title,
