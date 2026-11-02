@@ -15,6 +15,9 @@ import {
   resolveBumperLook,
   parseVisualMode,
   getUpload,
+  getCustomLook,
+  createCustomLook,
+  type ThemeOverride,
   fetchUploadBytes,
   resolveVideoLook,
 } from '@agc/shared'
@@ -63,6 +66,8 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     visualMode?: unknown
     upload_ids?: unknown
     style_upload_id?: unknown
+    custom_look_id?: unknown
+    save_look_as?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -101,11 +106,24 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const videoLook = resolveVideoLook(video, payload)
   const visualMode = parseVisualMode(payload.visualMode)
   const motionMode = visualMode === 'motion'
-  let themeOverride: Awaited<ReturnType<typeof themeFromImage>> = null
-  if (motionMode && typeof payload.style_upload_id === 'string' && payload.style_upload_id) {
+  let themeOverride: ThemeOverride | null = null
+  const accountId = String(video.account || '')
+  if (motionMode && typeof payload.custom_look_id === 'string' && payload.custom_look_id && accountId) {
+    themeOverride = (await getCustomLook(pb, accountId, payload.custom_look_id)).theme
+  } else if (motionMode && typeof payload.style_upload_id === 'string' && payload.style_upload_id) {
     const upload = await getUpload(pb, payload.style_upload_id)
     const { bytes, contentType } = await fetchUploadBytes(pb, upload, '1000x1000')
     themeOverride = await themeFromImage({ dataUrl: `data:${contentType};base64,${bytes.toString('base64')}` })
+    const saveAs = typeof payload.save_look_as === 'string' ? payload.save_look_as.trim() : ''
+    if (themeOverride && saveAs && accountId) {
+      // Guardar el look es un extra: si falla, el video sigue con el tema ya extraído.
+      await createCustomLook(pb, {
+        accountId,
+        userId: String(video.user || ''),
+        name: saveAs,
+        theme: themeOverride,
+      }).catch((err) => console.warn('no se pudo guardar el look propio:', err instanceof Error ? err.message : err))
+    }
   }
   const imageFiles: string[] = []
   let imageNotes: ImageNote[] = []

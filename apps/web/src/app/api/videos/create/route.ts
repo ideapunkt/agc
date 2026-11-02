@@ -72,6 +72,8 @@ export async function POST(req: Request) {
         visualMode: visualModeFromBody(body),
         upload_ids: uploadIds.length ? uploadIds.slice(0, 8) : undefined,
         style_upload_id: styleUploadId,
+        custom_look_id: str(body, 'custom_look_id') || undefined,
+        save_look_as: str(body, 'save_look_as') || undefined,
       },
     )
     return createdResponse(req, isJson, created)

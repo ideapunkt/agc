@@ -109,6 +109,12 @@ export async function enqueueStockVideo(
   }
   const uploadIds = input.visualMode === 'motion' ? input.upload_ids || [] : []
   const styleUploadId = input.visualMode === 'motion' ? input.style_upload_id : undefined
+  const customLookId = input.visualMode === 'motion' && !styleUploadId ? input.custom_look_id : undefined
+  const saveLookAs = styleUploadId ? input.save_look_as : undefined
+  if (customLookId) {
+    const look = await pb.collection('custom_looks').getOne(customLookId)
+    if (String(look.account) !== opts.accountId) throw new Error('Ese look no es de esta cuenta.')
+  }
   for (const uploadId of [...uploadIds, ...(styleUploadId ? [styleUploadId] : [])]) {
     const upload = await pb.collection('uploads').getOne(uploadId)
     if (String(upload.account) !== opts.accountId) {
@@ -168,6 +174,8 @@ export async function enqueueStockVideo(
       ...visualModeFields(input),
       ...(uploadIds.length ? { upload_ids: uploadIds } : {}),
       ...(styleUploadId ? { style_upload_id: styleUploadId } : {}),
+      ...(customLookId ? { custom_look_id: customLookId } : {}),
+      ...(saveLookAs ? { save_look_as: saveLookAs } : {}),
       resume_from: 'start',
     },
     status: 'pending',

@@ -1,21 +1,8 @@
+import type { ThemeOverride } from '@agc/shared'
 import { visionJson, type VisionImage } from './openrouter.js'
 import { isJobStoppedError } from './common.js'
 
-/** Tema que Remotion aplica a las escenas gráficas: acento + `surface` del look. */
-export type ThemeOverride = {
-  accent: string
-  surface: {
-    tone: 'dark' | 'light'
-    bg: string
-    ink: string
-    style: 'glow' | 'grid' | 'flat'
-    accent2?: string
-    display: 'sans' | 'condensed'
-    radius: number
-    card: 'tint' | 'solid' | 'outline'
-    motif: 'none' | 'rings' | 'circles'
-  }
-}
+export type { ThemeOverride }
 
 const HEX = /^#[0-9a-f]{6}$/i
 

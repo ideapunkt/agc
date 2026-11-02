@@ -40,6 +40,7 @@ export type HubCatalog = {
   socialLayouts: HubOption[]
   copyVoices: HubOption[]
   avatars: { id: string; name: string; person: string }[]
+  customLooks: { id: string; name: string }[]
   defaultContactUrl: string
   defaultContactPhone: string
   brandName: string
@@ -450,6 +451,35 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
             forma de las tarjetas y lo aplica a este video (sustituye al look elegido abajo).
           </span>
         </label>
+        <label className="block">
+          <span className={labelClass}>Guardar ese estilo como (opcional)</span>
+          <input
+            type="text"
+            name="save_look_as"
+            maxLength={60}
+            placeholder="Ej. Durazno y acero"
+            className={fieldClass}
+          />
+          <span className="mt-1 block text-xs text-muted">
+            Queda en tu cuenta para reutilizarlo sin subir la referencia otra vez.
+          </span>
+        </label>
+        {catalog.customLooks.length ? (
+          <label className="block">
+            <span className={labelClass}>Estilo guardado</span>
+            <select name="custom_look_id" defaultValue="" className={fieldClass}>
+              <option value="">Ninguno (usar el look elegido abajo)</option>
+              {catalog.customLooks.map((look) => (
+                <option key={look.id} value={look.id}>
+                  {look.name}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-xs text-muted">
+              Si subes una referencia, esa tiene prioridad sobre el estilo guardado.
+            </span>
+          </label>
+        ) : null}
         </>
       ) : null}
 

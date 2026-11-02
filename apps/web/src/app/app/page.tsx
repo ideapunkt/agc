@@ -15,6 +15,7 @@ import {
   listAccountAvatars,
   listAccountMembers,
   listBrandLogos,
+  listCustomLooks,
   listPendingInvites,
   parseBumperLook,
   type ProjectKind,
@@ -130,6 +131,7 @@ export default async function AppPage({
       note: preset.note,
     })),
     avatars: await loadAvatars(pb, account.accountId),
+    customLooks: await loadCustomLooks(pb, account.accountId),
     brandName: String(profile.brand_name || 'agc'),
     defaultBumperLook: parseBumperLook(profile.bumper_look),
   }
@@ -273,6 +275,16 @@ export default async function AppPage({
       </section>
     </main>
   )
+}
+
+async function loadCustomLooks(pb: Awaited<ReturnType<typeof authService>>, accountId: string) {
+  try {
+    const rows = await listCustomLooks(pb, accountId)
+    return rows.map((row) => ({ id: row.id, name: row.name }))
+  } catch {
+    // La colección no existe hasta que corra la migración 017.
+    return []
+  }
 }
 
 async function loadAvatars(pb: Awaited<ReturnType<typeof authService>>, accountId: string) {
