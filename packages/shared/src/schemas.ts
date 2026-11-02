@@ -241,9 +241,11 @@ export const createStockVideoInput = z.object({
     .optional(),
   /** Imágenes propias (colección `uploads`) para las escenas split y gallery del modo 100 % Remotion. */
   upload_ids: z.array(z.string().trim().min(1).max(40)).max(8).optional(),
+  /** Imagen de referencia de estilo (`uploads`): el worker extrae de ella el tema gráfico del video. */
+  style_upload_id: z.string().trim().min(1).max(40).optional(),
 })
 
-export const createAiVideoInput = createStockVideoInput.omit({ visualMode: true, upload_ids: true }).extend({
+export const createAiVideoInput = createStockVideoInput.omit({ visualMode: true, upload_ids: true, style_upload_id: true }).extend({
   kind: z.literal('ai_video').default('ai_video'),
   image_model: z.string().trim().min(3).max(120).optional(),
   video_model: z.string().trim().min(3).max(120).optional(),

@@ -26,6 +26,8 @@ export type CreateBody = {
   body: Record<string, unknown>
   /** Fotos que llegaron en el mismo multipart del formulario. */
   files: File[]
+  /** Los mismos archivos agrupados por el nombre de su campo. */
+  fileFields: Record<string, File[]>
 }
 
 /** El panel postea multipart (con archivos); MCP y fetch postean JSON. */
@@ -33,14 +35,18 @@ export async function readCreateBody(req: Request): Promise<CreateBody> {
   const contentType = req.headers.get('content-type') || ''
   if (contentType.includes('application/json')) {
     const body = (await req.json()) as Record<string, unknown>
-    return { isJson: true, body, files: [] }
+    return { isJson: true, body, files: [], fileFields: {} }
   }
   const form = await req.formData()
   const body: Record<string, unknown> = {}
   const files: File[] = []
+  const fileFields: Record<string, File[]> = {}
   for (const [key, value] of form.entries()) {
     if (value instanceof File) {
-      if (value.size > 0) files.push(value)
+      if (value.size > 0) {
+        files.push(value)
+        ;(fileFields[key] ||= []).push(value)
+      }
       continue
     }
     if (key.endsWith('[]')) {
@@ -55,7 +61,7 @@ export async function readCreateBody(req: Request): Promise<CreateBody> {
       body[key] = value
     }
   }
-  return { isJson: false, body, files }
+  return { isJson: false, body, files, fileFields }
 }
 
 export function str(body: Record<string, unknown>, key: string, fallback = '') {

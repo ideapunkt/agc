@@ -20,6 +20,7 @@ import {
 } from '@agc/shared'
 import { writeScript } from './script.js'
 import { writeMotionScript } from './script-motion.js'
+import { themeFromImage } from './theme-from-image.js'
 import { describeImages, type ImageNote } from './image-notes.js'
 import { downloadStockClip } from './stock.js'
 import {
@@ -61,6 +62,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     videoLook?: unknown
     visualMode?: unknown
     upload_ids?: unknown
+    style_upload_id?: unknown
   }
   const prompt = String(payload.prompt || video.prompt || '').trim()
   if (!prompt) throw new Error('Este proyecto no tiene prompt')
@@ -99,6 +101,12 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const videoLook = resolveVideoLook(video, payload)
   const visualMode = parseVisualMode(payload.visualMode)
   const motionMode = visualMode === 'motion'
+  let themeOverride: Awaited<ReturnType<typeof themeFromImage>> = null
+  if (motionMode && typeof payload.style_upload_id === 'string' && payload.style_upload_id) {
+    const upload = await getUpload(pb, payload.style_upload_id)
+    const { bytes, contentType } = await fetchUploadBytes(pb, upload, '1000x1000')
+    themeOverride = await themeFromImage({ dataUrl: `data:${contentType};base64,${bytes.toString('base64')}` })
+  }
   const imageFiles: string[] = []
   let imageNotes: ImageNote[] = []
   if (motionMode && Array.isArray(payload.upload_ids)) {
@@ -319,6 +327,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
       assemble: payload.assemble === 'ffmpeg' ? 'ffmpeg' : 'remotion',
       videoLook: videoLook.key,
       visualMode,
+      ...(themeOverride ? { themeOverride } : {}),
       defaultClipSec: videoLook.clipSec || nativeClipSec(),
       scenes: assetsDraft.scenes.map((scene) => ({
         narration: scene.narration,

@@ -422,6 +422,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
       </label>
 
       {motionOnly ? (
+        <>
         <label className="block">
           <span className={labelClass}>Imágenes propias (opcional)</span>
           <input
@@ -436,6 +437,20 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
             imagen y texto o en una galería, solo cuando encajan con lo que cuentas.
           </span>
         </label>
+        <label className="block">
+          <span className={labelClass}>Imagen de referencia de estilo (opcional)</span>
+          <input
+            type="file"
+            name="style_ref"
+            accept="image/jpeg,image/png,image/webp"
+            className={`${fieldClass} font-mono text-xs`}
+          />
+          <span className="mt-1 block text-xs text-muted">
+            Una captura, un diseño o una infografía. La IA toma de ella la paleta, la tipografía y la
+            forma de las tarjetas y lo aplica a este video (sustituye al look elegido abajo).
+          </span>
+        </label>
+        </>
       ) : null}
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

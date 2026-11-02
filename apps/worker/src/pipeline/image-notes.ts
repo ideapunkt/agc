@@ -32,6 +32,7 @@ index es 0-based según el orden enviado.`
     const parsed = await visionJson<{ images?: { index?: number; label?: string; notes?: string }[] }>({
       prompt,
       images: opts.images,
+      model: process.env.OPENROUTER_VISION_MODEL || 'google/gemini-3.8-flash',
       timeoutMs: 60_000,
     })
     const out = [...empty]

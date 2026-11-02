@@ -105,6 +105,8 @@ export async function voiceAndRender(opts: {
   captionLook?: CaptionLook
   bumperLook?: BumperLook
   videoLook?: VideoLookKey | string
+  /** Tema extraído de una imagen de referencia: pisa el acento y el `surface` del look. */
+  themeOverride?: { accent: string; surface: Record<string, unknown> }
   visualMode?: VisualMode
   videoModel?: string | null
   defaultClipSec?: number
@@ -311,7 +313,13 @@ export async function voiceAndRender(opts: {
           contactPhone: opts.contactPhone,
           bumper: opts.bumper,
           bumperLook: parseBumperLook(opts.bumperLook),
-          videoLook: videoLook ? remotionLookProps(videoLook) : undefined,
+          videoLook: videoLook
+            ? (() => {
+                const base = remotionLookProps(videoLook)
+                const theme = opts.themeOverride
+                return theme ? { ...base, accent: theme.accent, surface: { ...base.surface, ...theme.surface } } : base
+              })()
+            : undefined,
           showCaptions: true,
           captionLook: parseCaptionLook(opts.captionLook),
           musicSrc: music?.src,
