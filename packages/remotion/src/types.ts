@@ -35,6 +35,8 @@ export type MotionSceneType =
   | 'badge'
   | 'progress'
   | 'highlight'
+  | 'split'
+  | 'gallery'
 
 export type SceneProps = {
   /** Por defecto `footage`. El resto son escenas gráficas dibujadas por código. */

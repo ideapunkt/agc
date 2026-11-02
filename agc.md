@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #18):**
+**Avance (actualizado tras el cambio #20):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -173,7 +173,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 | 2 Transiciones y cortes | Casi lista | `slide`/`wipe`/`zoom`/crossfade hechos; faltan flip, clock-wipe y ritmo de corte |
 | 3 Animación con spring | Casi lista | Spring y ease en todas las capas; falta texto cinético en títulos y Ken Burns variado |
 | 4 Fundamentos de plantillas | Hecha (salvo 2 pendientes) | Contrato, refactor, tokens de layout y `visualMode`; looks con fondo y tinta propios (#15); falta tipografía, tarjetas y movimiento por plantilla |
-| 5 Modo 100 % Remotion | En curso | 13 tipos de escena gráficos (4 nuevos en #18), planificador y flujo de producción en código; sin probar con servicios reales |
+| 5 Modo 100 % Remotion | En curso | 15 tipos de escena (4 nuevos en #18; `split` y `gallery` en #20, sin subida de imágenes todavía), planificador y flujo de producción en código; sin probar con servicios reales |
 | 6 Modos híbridos | Pendiente | |
 | 7 Catálogo y selector | En curso | Selector de tipo de video en web y MCP (#17); faltan vista previa y selector de plantilla |
 | 8 Profundidad y consolidación | Pendiente | |
@@ -316,6 +316,8 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 16 | 4 | Demo con las 9 escenas gráficas en `news` (oscuro) y `corporate` (claro con rejilla), 1068 fotogramas cada una. Revisándola salieron dos fallos en fondo claro y se corrigieron: el título persistente del video salía en blanco (ahora tinta oscura cuando todo el video es gráfico sobre fondo claro) y el texto del botón del CTA salía oscuro sobre azul (ahora blanco). Demos en `packages/remotion/out/demo-news.mp4` y `demo-corp.mp4`. | `layers/TitleCard.tsx`, `compositions/NewsVideo.tsx`, `scenes/ContentScenes.tsx` |
 | 17 | 7 | Selector del tipo de video. Web (`CreateProjectHub.tsx`): campo "Tipo de video" (Remotion + stock / 100 % Remotion) en el formulario de stock; con 100 % Remotion el modo queda solo en Auto (el guiado aún no existe) y el texto y el botón cambian. MCP: `create_stock_video` y `create_news_video` aceptan `visualMode` (`motion_stock` | `motion`) y hay una herramienta nueva `list_visual_modes`; el video de IA no lo recibe. `@agc/shared/client` exporta el catálogo de modos. Solo typecheck de todos los workspaces: no se probó la pantalla ni se creó un job real. | `apps/web/src/components/CreateProjectHub.tsx`, `apps/mcp/src/index.ts`, `packages/shared/src/client.ts` |
 | 18 | 5 | Cuatro tipos de escena nuevos tomados del desglose de la referencia, en `scenes/RichScenes.tsx`: `terminal` (ventana con líneas que se escriben y borde que brilla), `badge` (tarjeta con icono de app, 9 iconos SVG propios, rótulo de capítulo y título en serif cursiva con degradado), `progress` (anillo o barra que se llena, con marco que se dibuja) y `highlight` (tarjeta de texto con marcador que subraya frases). Ya están en el catálogo compartido (13 tipos implementados), en el normalizador y en el prompt del planificador (con regla: `progress` solo con porcentaje real). Renderizados en vertical en `news` y `corporate`; ajustados los contrastes del terminal y del marcador en fondo claro. No probado con el planificador real (sin OpenRouter aquí). | `packages/remotion/src/scenes/RichScenes.tsx`, `ContentScenes.tsx`, `types.ts`, `packages/shared/src/templates.ts`, `apps/worker/src/pipeline/script-motion.ts` |
+| 19 | 3 | Pulido de las escenas actuales: la última palabra del título va en color de acento; la cifra grande lleva degradado; la lista pasa a filas con tarjeta y círculo numerado; el fondo gana anillos finos que derivan lentamente (en `glow` y `grid`); la etiqueta de marca del título es legible sobre fondo claro. Verificado con stills de título, cifra y lista en vertical en `news` y `corporate`. | `scenes/{parts,ContentScenes,Backdrop}.tsx`, `layers/TitleCard.tsx` |
+| 20 | 5 | Escenas con imagen propia en Remotion (`scenes/MediaScenes.tsx`): `split` (imagen con recorte que se revela + texto, a izquierda o derecha, o arriba en vertical) y `gallery` (2–4 imágenes en cuadrícula con giro leve). Leen `data.image` / `data.images` (archivos de la carpeta pública o URL) y llevan zoom lento. Marcadas como implementadas en el catálogo, pero el planificador **todavía no las elige**: requieren media (`media: required`) y aún no hay subida de imágenes por escena. Verificadas con stills en vertical y horizontal. | `scenes/MediaScenes.tsx`, `ContentScenes.tsx`, `types.ts`, `packages/shared/src/templates.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

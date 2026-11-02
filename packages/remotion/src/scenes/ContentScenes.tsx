@@ -5,6 +5,7 @@ import { EASE_OUT, outProgress, revealStyle } from '../motion'
 import type { MotionSceneType, SceneProps } from '../types'
 import { sceneTheme } from './Backdrop'
 import { ChartScene, CompareScene, KineticScene, TimelineScene } from './DataScenes'
+import { GalleryScene, SplitScene } from './MediaScenes'
 import { BadgeScene, HighlightScene, ProgressScene, TerminalScene } from './RichScenes'
 import { AccentBar, Frame, Label, SubText, Words, list, text, type ContentProps } from './parts'
 
@@ -14,7 +15,7 @@ const TitleScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
   return (
     <Frame vertical={vertical} ink={look.surface.ink}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
-      <Words value={text(scene.data?.title, text(scene.data?.text))} size={L.title} delay={4} />
+      <Words value={text(scene.data?.title, text(scene.data?.text))} size={L.title} delay={4} accent={{ color: theme.accent, last: 1 }} />
       <AccentBar theme={theme} />
       {text(scene.data?.subtitle) ? (
         <SubText value={text(scene.data?.subtitle)} size={L.body * 0.7} theme={theme} delay={16} />
@@ -53,7 +54,15 @@ const StatScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
         }}
       >
         <span style={{ color: theme.accent }}>{text(scene.data?.prefix)}</span>
-        {display}
+        <span
+          style={{
+            backgroundImage: `linear-gradient(180deg, ${look.surface.ink} 35%, color-mix(in srgb, ${theme.accent} 70%, ${look.surface.ink}))`,
+            WebkitBackgroundClip: 'text',
+            color: 'transparent',
+          }}
+        >
+          {display}
+        </span>
         <span style={{ color: theme.accent, fontSize: '0.5em' }}>{text(scene.data?.suffix)}</span>
       </div>
       <AccentBar theme={theme} delay={14} />
@@ -79,14 +88,34 @@ const ListScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 18,
-              fontSize: L.body,
+              gap: 20,
+              padding: '14px 22px 14px 16px',
+              borderRadius: 18,
+              background: `color-mix(in srgb, ${look.surface.ink} 7%, transparent)`,
+              border: `1px solid color-mix(in srgb, ${look.surface.ink} 12%, transparent)`,
+              fontSize: L.body * 0.92,
               fontWeight: 600,
               lineHeight: 1.2,
               ...revealStyle(frame, { delay: 14 + i * 7, kind: 'editorial', dx: -40 }),
             }}
           >
-            <span style={{ flex: '0 0 auto', width: 14, height: 14, borderRadius: 7, background: theme.accent }} />
+            <span
+              style={{
+                flex: '0 0 auto',
+                width: L.body * 1.25,
+                height: L.body * 1.25,
+                borderRadius: '50%',
+                background: theme.accent,
+                color: look.surface.tone === 'light' ? '#fff' : '#111',
+                fontSize: L.body * 0.7,
+                fontWeight: 900,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {i + 1}
+            </span>
             <span>{item}</span>
           </div>
         ))}
@@ -175,6 +204,8 @@ const REGISTRY: Partial<Record<MotionSceneType, React.FC<ContentProps>>> = {
   badge: BadgeScene,
   progress: ProgressScene,
   highlight: HighlightScene,
+  split: SplitScene,
+  gallery: GalleryScene,
 }
 
 /** ¿La escena es gráfica (se dibuja por código) en lugar de un plano de video? */

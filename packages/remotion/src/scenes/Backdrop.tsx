@@ -33,12 +33,30 @@ export const Backdrop: React.FC<{ look: ResolvedLook }> = ({ look }) => {
       : style === 'grid'
         ? `${grid}, ${glow}, ${theme.bg}`
         : `${glow}, ${theme.bg}`
+  const ring = look.surface.ink
   return (
     <AbsoluteFill
       style={{
         background,
         ...(style === 'grid' ? { backgroundSize: '64px 64px, 64px 64px, auto, auto, auto' } : {}),
       }}
-    />
+    >
+      {style === 'flat' ? null : (
+        <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" style={{ position: 'absolute', inset: 0 }}>
+          {[34, 22, 12].map((r, i) => (
+            <circle
+              key={r}
+              cx={88 + Math.sin(t * 0.3 + i) * 2}
+              cy={92 + Math.cos(t * 0.25 + i) * 2}
+              r={r * (1 + Math.sin(t * 0.4 + i) * 0.03)}
+              fill="none"
+              stroke={ring}
+              strokeOpacity={0.07 + i * 0.02}
+              strokeWidth={0.25}
+            />
+          ))}
+        </svg>
+      )}
+    </AbsoluteFill>
   )
 }

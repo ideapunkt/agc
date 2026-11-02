@@ -38,7 +38,7 @@ export const TitleCard: React.FC<{
           style={{
             display: 'inline-block',
             background: accent,
-            color: '#111',
+            color: ink ? '#fff' : '#111',
             fontSize: 12,
             letterSpacing: '0.18em',
             textTransform: 'uppercase',

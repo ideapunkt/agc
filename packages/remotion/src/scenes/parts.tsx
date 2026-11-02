@@ -82,15 +82,18 @@ export const Words: React.FC<{
   stagger?: number
   color?: string
   lineHeight?: number
-}> = ({ value, size, weight = 800, delay = 0, stagger = 3, color, lineHeight = 1.08 }) => {
+  /** Color de acento para las últimas N palabras (solo si el texto tiene 3 o más). */
+  accent?: { color: string; last: number }
+}> = ({ value, size, weight = 800, delay = 0, stagger = 3, color, lineHeight = 1.08, accent }) => {
   const frame = useCurrentFrame()
   return (
     <div style={{ fontSize: size, fontWeight: weight, lineHeight, color, textWrap: 'balance' }}>
-      {value.split(/\s+/).filter(Boolean).map((word, i) => (
+      {value.split(/\s+/).filter(Boolean).map((word, i, all) => (
         <span
           key={i}
           style={{
             display: 'inline-block',
+            color: accent && all.length >= 3 && i >= all.length - accent.last ? accent.color : undefined,
             marginRight: '0.26em',
             ...revealStyle(frame, { delay: delay + i * stagger, kind: 'snappy', dy: 28 }),
           }}
