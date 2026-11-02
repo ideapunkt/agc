@@ -14,6 +14,32 @@ const BUNDLE_DIR = join(tmpdir(), 'agc-remotion-webpack')
 const STABLE_PUBLIC = join(tmpdir(), 'agc-remotion-public')
 const OFFTHREAD_CACHE_BYTES = 128 * 1024 * 1024
 
+let renderTail: Promise<void> = Promise.resolve()
+
+/**
+ * Un solo render de Remotion a la vez por worker. `bundleRemotion` reemplaza una carpeta compartida
+ * y cada render lanza Chrome: dos a la vez se pisarían y agotarían la memoria aunque haya varios jobs.
+ * `onWait` avisa cada 15 s mientras espera turno para que el job no parezca colgado.
+ */
+export async function withRenderSlot<T>(fn: () => Promise<T>, onWait?: () => void | Promise<void>): Promise<T> {
+  const previous = renderTail
+  let release!: () => void
+  renderTail = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const ticker = onWait ? setInterval(() => void onWait(), 15_000) : undefined
+  try {
+    await previous
+  } finally {
+    if (ticker) clearInterval(ticker)
+  }
+  try {
+    return await fn()
+  } finally {
+    release()
+  }
+}
+
 function chromeExecutable() {
   return process.env.REMOTION_CHROME_EXECUTABLE
     ? { browserExecutable: process.env.REMOTION_CHROME_EXECUTABLE }
@@ -101,7 +127,7 @@ export async function bundleRemotion(publicDir: string) {
   })
 }
 
-export async function renderAgcVideo(opts: {
+async function renderAgcVideoNow(opts: {
   props: RenderProps
   outputPath: string
   publicDir: string
@@ -212,6 +238,20 @@ export async function renderAgcVideo(opts: {
   } finally {
     clearInterval(watchdog)
   }
+}
+
+export function renderAgcVideo(opts: Parameters<typeof renderAgcVideoNow>[0]) {
+  return withRenderSlot(
+    () => renderAgcVideoNow(opts),
+    () =>
+      opts.onProgress?.({
+        percent: 1,
+        etaSec: null,
+        renderedFrames: 0,
+        encodedFrames: 0,
+        stitchStage: 'queued',
+      }),
+  )
 }
 
 /** @deprecated usar renderAgcVideo */

@@ -1,5 +1,6 @@
 import http from 'node:http'
 import { appendProgress, authAsSuperuser, createServiceClient } from '@agc/shared'
+import { preflight } from './preflight.js'
 import { claimNextJob, releaseOrphanClaims, releaseStaleClaims } from './queue.js'
 import { produceVideo } from './pipeline/produce.js'
 import { produceAiVideo } from './pipeline/produce-ai.js'
@@ -22,6 +23,14 @@ import {
 const PORT = Number(process.env.PORT || 3001)
 const CONCURRENCY = Math.max(1, Number(process.env.WORKER_CONCURRENCY || 2))
 const WORKER_ID = `worker-${process.pid}`
+
+const checks = await preflight()
+for (const warning of checks.warnings) console.warn(`[preflight] ${warning}`)
+if (checks.errors.length) {
+  for (const error of checks.errors) console.error(`[preflight] ${error}`)
+  console.error('[preflight] El worker no arranca hasta resolver lo anterior.')
+  process.exit(1)
+}
 
 const pb = createServiceClient()
 await authAsSuperuser(pb)

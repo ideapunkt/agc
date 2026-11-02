@@ -19,7 +19,7 @@ import {
 } from '@agc/shared'
 import { chatJson, generateImage } from './openrouter.js'
 import { findStockPhoto } from './images.js'
-import { bundleRemotion, renderSocialStill } from './render.js'
+import { bundleRemotion, renderSocialStill, withRenderSlot } from './render.js'
 import {
   createLogger,
   downloadFile,
@@ -198,6 +198,7 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
       message: 'Renderizando placas',
       line: `remotion still · ${size.label} · ${size.width}x${size.height}`,
     })
+    const pngPaths = await withRenderSlot(async () => {
     const serveUrl = await bundleRemotion(publicDir)
     const pngPaths: { name: string; path: string }[] = []
     for (let i = 0; i < total; i++) {
@@ -232,6 +233,8 @@ export async function produceSocialPost(pb: PocketBase, job: JobRow): Promise<Pr
         line: `still ${name}`,
       })
     }
+    return pngPaths
+    })
 
     await log({
       phase: 'render',
