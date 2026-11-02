@@ -5,6 +5,7 @@ import { EASE_OUT, outProgress, revealStyle } from '../motion'
 import type { MotionSceneType, SceneProps } from '../types'
 import { sceneTheme } from './Backdrop'
 import { ChartScene, CompareScene, KineticScene, TimelineScene } from './DataScenes'
+import { BadgeScene, HighlightScene, ProgressScene, TerminalScene } from './RichScenes'
 import { AccentBar, Frame, Label, SubText, Words, list, text, type ContentProps } from './parts'
 
 const TitleScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
@@ -170,6 +171,10 @@ const REGISTRY: Partial<Record<MotionSceneType, React.FC<ContentProps>>> = {
   chart: ChartScene,
   timeline: TimelineScene,
   kinetic: KineticScene,
+  terminal: TerminalScene,
+  badge: BadgeScene,
+  progress: ProgressScene,
+  highlight: HighlightScene,
 }
 
 /** ¿La escena es gráfica (se dibuja por código) en lugar de un plano de video? */

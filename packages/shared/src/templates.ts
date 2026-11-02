@@ -117,6 +117,10 @@ export const SCENE_TYPES = [
   'gallery',
   'timeline',
   'cta',
+  'terminal',
+  'badge',
+  'progress',
+  'highlight',
 ] as const
 export type SceneType = (typeof SCENE_TYPES)[number]
 export const sceneTypeSchema = z.enum(SCENE_TYPES)
@@ -143,6 +147,10 @@ export const SCENE_TYPE_CATALOG: SceneTypeInfo[] = [
   { key: 'kinetic', label: 'Texto cinético', note: 'Frase clave palabra por palabra.', media: 'optional', implemented: true },
   { key: 'gallery', label: 'Galería', note: 'Varias imágenes en secuencia o cuadrícula.', media: 'required', implemented: false },
   { key: 'timeline', label: 'Línea de tiempo', note: 'Hitos conectados que se dibujan.', media: 'none', implemented: true },
+  { key: 'terminal', label: 'Terminal / código', note: 'Ventana de terminal con líneas que se escriben.', media: 'none', implemented: true },
+  { key: 'badge', label: 'Tarjeta con icono', note: 'Icono de app con rótulo de capítulo y título.', media: 'none', implemented: true },
+  { key: 'progress', label: 'Progreso', note: 'Anillo o barra de porcentaje que se llena.', media: 'none', implemented: true },
+  { key: 'highlight', label: 'Texto resaltado', note: 'Tarjeta de texto con frases subrayadas con marcador.', media: 'none', implemented: true },
   { key: 'cta', label: 'Cierre / CTA', note: 'Llamado a la acción con contacto.', media: 'optional', implemented: true },
 ]
 

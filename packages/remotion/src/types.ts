@@ -31,6 +31,10 @@ export type MotionSceneType =
   | 'chart'
   | 'timeline'
   | 'kinetic'
+  | 'terminal'
+  | 'badge'
+  | 'progress'
+  | 'highlight'
 
 export type SceneProps = {
   /** Por defecto `footage`. El resto son escenas gráficas dibujadas por código. */

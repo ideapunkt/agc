@@ -12,6 +12,8 @@ export const MOTION_SCENE_TYPES = SCENE_TYPE_CATALOG.filter(
   (row) => row.implemented && row.media !== 'required',
 ).map((row) => row.key) as SceneType[]
 
+const BADGE_ICONS = ['bolt', 'star', 'heart', 'shield', 'flame', 'clock', 'chart', 'lock', 'check']
+
 export type MotionScene = {
   narration: string
   type: SceneType
@@ -125,6 +127,40 @@ export function normalizeMotionScene(raw: Partial<MotionScene> | undefined, fall
     const emphasis = (Array.isArray(data.emphasis) ? data.emphasis : []).map((w) => clip(w, 24)).filter(Boolean)
     return { narration, type, label, data: { text, emphasis: emphasis.slice(0, 3) } }
   }
+  if (type === 'terminal') {
+    const lines = (Array.isArray(data.lines) ? data.lines : []).map((l) => clip(l, 64)).filter(Boolean)
+    if (!lines.length) return asTitle()
+    return { narration, type, label, data: { title: clip(data.title, 40), lines: lines.slice(0, 6) } }
+  }
+  if (type === 'badge') {
+    const title = clip(data.title, 40)
+    if (!title) return asTitle()
+    const icon = BADGE_ICONS.includes(String(data.icon)) ? String(data.icon) : 'star'
+    return { narration, type, label, data: { kicker: clip(data.kicker, 28), title, icon } }
+  }
+  if (type === 'progress') {
+    const value = Number(data.value)
+    if (!Number.isFinite(value) || value < 0 || value > 100) return asTitle()
+    const total = Number(data.total)
+    return {
+      narration,
+      type,
+      label,
+      data: {
+        value,
+        style: data.style === 'bar' ? 'bar' : 'ring',
+        ...(Number.isFinite(total) && total > 0 && total <= 99 ? { total } : {}),
+        heading: clip(data.heading, 60),
+        caption: clip(data.caption, 80),
+      },
+    }
+  }
+  if (type === 'highlight') {
+    const body = clip(data.text, 200)
+    if (!body) return asTitle()
+    const marks = (Array.isArray(data.marks) ? data.marks : []).map((m) => clip(m, 30)).filter(Boolean)
+    return { narration, type, label, data: { text: body, source: clip(data.source, 40), marks: marks.slice(0, 3) } }
+  }
   if (type === 'cta') {
     const title = clip(data.title, MAX_TITLE) || label || firstWords(narration, 8)
     return { narration, type, label, data: { title, button: clip(data.button, 28) } }
@@ -147,7 +183,7 @@ export async function writeMotionScript(input: {
   const budget = narrationBudget(input.durationSec, null, input.bumper, input.clipSec)
   const look = findVideoLook(input.videoLook)
   const wordsPerScene = budget.wordsPerScene
-  const prompt = `Eres guionista y director de arte de videos animados SIN metraje: todo se dibuja por código (texto, cifras, listas). Cada escena tiene un tipo gráfico.
+  const prompt = `Eres guionista y director de arte de videos animados SIN metraje: todo se dibuja por código (texto, cifras, listas). Cada escena tiene un tipo gráfico (13 disponibles).
 
 Tipos permitidos (campo "type") y su "data":
 - "title": { "title": string (máx 9 palabras), "subtitle": string opcional }   ← apertura, cambio de tema, idea central
@@ -158,13 +194,17 @@ Tipos permitidos (campo "type") y su "data":
 - "chart": { "heading": string, "unit": string opcional (ej. "%"), "items": [{ "label": string, "value": número }] (2 a 5) }   ← SOLO si el pedido trae esos valores
 - "timeline": { "heading": string, "steps": [{ "label": string (máx 3 palabras), "text": string opcional (máx 4 palabras) }] (2 a 5) }   ← proceso o etapas
 - "kinetic": { "text": string (máx 14 palabras), "emphasis": [1 a 3 palabras del texto] }   ← frase clave que se quiere grabar
+- "terminal": { "title": string opcional, "lines": [2 a 5 líneas cortas, máx 60 caracteres; empieza con "$" o ">" una orden, con "✓" un resultado bueno] }   ← cómo funciona algo técnico, pasos de un proceso, ejemplo de uso
+- "badge": { "kicker": string (ej. "La primera", máx 3 palabras), "title": string (máx 4 palabras), "icon": uno de bolt|star|heart|shield|flame|clock|chart|lock|check }   ← presentar una función, ventaja o capítulo numerado
+- "progress": { "value": 0 a 100, "style": "ring" | "bar", "heading": string, "caption": string }   ← SOLO si el pedido trae ese porcentaje
+- "highlight": { "text": frase o mensaje de 10 a 30 palabras tomado del pedido, "source": string opcional (quién lo dice), "marks": [1 a 3 palabras o frases del text a subrayar] }   ← cita textual o dato clave que se subraya
 - "cta": { "title": string, "button": string (máx 3 palabras) }   ← cierre con llamado a la acción
 
 Reglas:
 - Idioma de salida: ${input.language}
 - EXACTAMENTE ${budget.sceneCount} escenas. Cada narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras, frases naturales para voz.
 - Primera escena "title" (gancho). Última escena "cta".
-- Alterna tipos: no repitas el mismo tipo más de dos veces seguidas. Usa "list" y "stat" cuando el contenido lo permita.
+- Alterna tipos: no repitas el mismo tipo más de dos veces seguidas. Usa "list" y "stat" cuando el contenido lo permita; "badge" para presentar cada función o ventaja; "terminal" y "highlight" cuando el tema sea técnico o haya un texto que citar.
 - No inventes cifras, precios ni promesas que el pedido no mencione. Sin cifra real, no uses "stat" ni "chart".
 - "label": etiqueta corta de sección (máx 4 palabras) en ${input.language}.
 - Estilo "${look.label}": ${look.scriptTitleHint}.
