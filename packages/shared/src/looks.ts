@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const VIDEO_LOOK_KEYS = ['news', 'social', 'cinematic', 'corporate', 'minimal'] as const
+export const VIDEO_LOOK_KEYS = ['news', 'social', 'cinematic', 'corporate', 'minimal', 'peach', 'editorial'] as const
 export type VideoLookKey = (typeof VIDEO_LOOK_KEYS)[number]
 
 export const videoLookKeySchema = z.enum(VIDEO_LOOK_KEYS)
@@ -25,6 +25,16 @@ export type VideoLookSurface = {
   bg: string
   ink: string
   style: 'glow' | 'grid' | 'flat'
+  /** Segundo color de la paleta (bloques alternos, líneas). Por defecto, el acento. */
+  accent2?: string
+  /** Tipografía de las escenas gráficas. `condensed` = display condensada en mayúsculas. */
+  display?: 'sans' | 'condensed'
+  /** Esquinas de las tarjetas, en px. */
+  radius?: number
+  /** `tint` translúcida, `solid` bloques de color, `outline` solo borde. */
+  card?: 'tint' | 'solid' | 'outline'
+  /** Dibujo decorativo del fondo. Por defecto `rings` en glow/grid y `none` en flat. */
+  motif?: 'none' | 'rings' | 'circles'
 }
 
 export type VideoLook = {
@@ -178,6 +188,56 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     scriptTitleHint: 'titular neutro, máximo 8 palabras',
     scriptLabelHint: 'etiqueta corta, máximo 5 palabras',
     scriptVisualHint: 'planos claros y estables, sin efectos',
+  },
+  {
+    key: 'peach',
+    label: 'Durazno y acero',
+    note: 'Fondo arena, bloques durazno y azul acero, tipografía condensada en mayúsculas. Pensado para video 100 % Remotion.',
+    clipSec: 10,
+    transition: 'slide',
+    transitionSec: 0.3,
+    broll: false,
+    kenBurns: 'subtle',
+    ducking: 0.4,
+    letterbox: false,
+    vignette: 0,
+    scrim: 'soft',
+    grade: { contrast: 1.02, saturate: 1, brightness: 1, temperature: 0.04 },
+    titleStyle: 'none',
+    sceneTitles: false,
+    contactStrip: false,
+    musicCredit: true,
+    logoOpacity: 0.9,
+    accent: '#fe8254',
+    surface: { tone: 'light', bg: '#e8dfc8', ink: '#3f5a62', style: 'flat', accent2: '#3f5a62', display: 'condensed', radius: 26, card: 'solid' },
+    scriptTitleHint: 'titular corto y rotundo, máximo 6 palabras',
+    scriptLabelHint: 'etiqueta corta, máximo 3 palabras',
+    scriptVisualHint: 'planos limpios con colores cálidos',
+  },
+  {
+    key: 'editorial',
+    label: 'Editorial rojo',
+    note: 'Fondo marfil, círculos rojos y línea verde azulada, estilo infografía editorial. Pensado para video 100 % Remotion.',
+    clipSec: 10,
+    transition: 'wipe',
+    transitionSec: 0.25,
+    broll: false,
+    kenBurns: 'subtle',
+    ducking: 0.4,
+    letterbox: false,
+    vignette: 0,
+    scrim: 'soft',
+    grade: { contrast: 1.04, saturate: 1, brightness: 1, temperature: 0 },
+    titleStyle: 'none',
+    sceneTitles: false,
+    contactStrip: false,
+    musicCredit: true,
+    logoOpacity: 0.9,
+    accent: '#e02b14',
+    surface: { tone: 'light', bg: '#f0efe8', ink: '#1a1a1a', style: 'flat', accent2: '#7fa39b', radius: 999, card: 'outline', motif: 'circles' },
+    scriptTitleHint: 'titular editorial, claro, máximo 7 palabras',
+    scriptLabelHint: 'etiqueta corta numerada, máximo 3 palabras',
+    scriptVisualHint: 'planos sobrios, composición limpia',
   },
 ]
 

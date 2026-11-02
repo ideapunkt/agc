@@ -5,6 +5,7 @@ import type { ResolvedLook } from '../look'
 import { EASE_OUT, revealStyle } from '../motion'
 import type { SceneProps } from '../types'
 import type { SceneTheme } from './Backdrop'
+import { loadFont as loadBebas } from '@remotion/google-fonts/BebasNeue'
 
 export type ContentProps = { scene: SceneProps; vertical: boolean; look: ResolvedLook }
 
@@ -17,14 +18,63 @@ export function list(value: unknown): string[] {
 }
 
 export const FONT = 'ui-sans-serif, system-ui, sans-serif'
+const CONDENSED_FALLBACK = '"Bebas Neue", "Oswald", Impact, "Arial Narrow", sans-serif'
+
+/** Familia de las escenas gráficas del look. La condensada se carga solo cuando el look la pide. */
+export function displayFamily(look: ResolvedLook): string {
+  if (look.surface.display !== 'condensed') return FONT
+  try {
+    return `${loadBebas('normal', { weights: ['400'], subsets: ['latin'] }).fontFamily}, ${CONDENSED_FALLBACK}`
+  } catch {
+    return CONDENSED_FALLBACK
+  }
+}
+
+/** Estilo de tarjeta del look. `emphasis` marca la segunda columna / el elemento destacado. */
+export function cardStyle(look: ResolvedLook, emphasis = false) {
+  const { ink, accent2, radius = 18, card = 'tint' } = look.surface
+  const accent = look.accent
+  const second = accent2 || accent
+  if (card === 'solid') {
+    return {
+      box: { borderRadius: radius, background: emphasis ? second : accent, border: 'none' } as React.CSSProperties,
+      fg: emphasis ? accent : ink,
+      muted: emphasis ? accent : ink,
+      badge: emphasis ? accent : second,
+      badgeFg: emphasis ? second : accent,
+    }
+  }
+  if (card === 'outline') {
+    return {
+      box: { borderRadius: radius, background: 'transparent', border: `2px solid ${emphasis ? accent : second}` } as React.CSSProperties,
+      fg: ink,
+      muted: `color-mix(in srgb, ${ink} 68%, transparent)`,
+      badge: accent,
+      badgeFg: '#fff',
+    }
+  }
+  return {
+    box: {
+      borderRadius: radius,
+      background: emphasis ? `color-mix(in srgb, ${accent} 20%, transparent)` : `color-mix(in srgb, ${ink} 7%, transparent)`,
+      border: `2px solid ${emphasis ? accent : `color-mix(in srgb, ${ink} 14%, transparent)`}`,
+    } as React.CSSProperties,
+    fg: ink,
+    muted: `color-mix(in srgb, ${ink} 68%, transparent)`,
+    badge: accent,
+    badgeFg: look.surface.tone === 'light' ? '#fff' : '#111',
+  }
+}
 
 /** Contenedor común: respeta los márgenes de `layout.scene` y deja libre la zona de subtítulos. */
 export const Frame: React.FC<{
   vertical: boolean
   align?: 'center' | 'flex-start'
   ink?: string
+  /** Tipografía de la escena (`displayFamily(look)`). */
+  font?: string
   children: React.ReactNode
-}> = ({ vertical, align = 'center', ink = '#f4f0e8', children }) => {
+}> = ({ vertical, align = 'center', ink = '#f4f0e8', font = FONT, children }) => {
   const L = layoutFor(vertical).scene
   return (
     <AbsoluteFill
@@ -40,8 +90,9 @@ export const Frame: React.FC<{
         flexDirection: 'column',
         justifyContent: align,
         gap: L.gap,
-        fontFamily: FONT,
+        fontFamily: font,
         color: ink,
+        textTransform: font === FONT ? undefined : 'uppercase',
       }}
     >
       {children}

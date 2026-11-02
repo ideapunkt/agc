@@ -3,7 +3,7 @@ import { interpolate, useCurrentFrame, useVideoConfig } from 'remotion'
 import { layoutFor } from '../layout'
 import { EASE_OUT, revealStyle, springIn } from '../motion'
 import { sceneTheme } from './Backdrop'
-import { Frame, Label, SubText, list, text, type ContentProps } from './parts'
+import { Frame, Label, displayFamily, SubText, list, text, type ContentProps } from './parts'
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace'
 const SERIF = 'ui-serif, Georgia, "Times New Roman", serif'
@@ -35,7 +35,7 @@ export const TerminalScene: React.FC<ContentProps> = ({ scene, vertical, look })
   const font = L.body * 0.62
   const pulse = 0.55 + 0.45 * Math.sin(frame / 7)
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       <div
         style={{
@@ -44,6 +44,7 @@ export const TerminalScene: React.FC<ContentProps> = ({ scene, vertical, look })
           border: `2px solid color-mix(in srgb, ${theme.accent} ${Math.round(40 + pulse * 40)}%, transparent)`,
           boxShadow: `0 0 ${30 + pulse * 30}px color-mix(in srgb, ${theme.accent} 28%, transparent), 0 24px 60px rgba(0,0,0,0.35)`,
           overflow: 'hidden',
+          textTransform: 'none',
           ...revealStyle(frame, { delay: 2, kind: 'bouncy', scale: 0.94, dy: 24 }),
         }}
       >
@@ -120,7 +121,7 @@ export const BadgeScene: React.FC<ContentProps> = ({ scene, vertical, look }) =>
     color: 'transparent',
   }
   return (
-    <Frame vertical={vertical} align="center" ink={look.surface.ink}>
+    <Frame vertical={vertical} align="center" ink={look.surface.ink} font={displayFamily(look)}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: L.gap * 1.2 }}>
         {kicker ? <div style={{ ...serif, fontSize: L.title * 0.9, ...revealStyle(frame, { delay: 0, kind: 'snappy', dy: -24 }) }}>{kicker}</div> : null}
         <div
@@ -173,9 +174,9 @@ export const ProgressScene: React.FC<ContentProps> = ({ scene, vertical, look })
     const done = total ? Math.round((value / 100) * total * p) : null
     const frameDraw = interpolate(frame, [40, 64], [0, 1], { ...clamp, easing: EASE_OUT })
     return (
-      <Frame vertical={vertical} ink={look.surface.ink}>
+      <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
         <Label value={scene.label} theme={theme} vertical={vertical} />
-        <div style={{ position: 'relative', background: '#0b0c10', borderRadius: 18, padding: '34px 36px', color: '#f4f0e8', ...revealStyle(frame, { delay: 2, kind: 'bouncy', scale: 0.95, dy: 20 }) }}>
+        <div style={{ position: 'relative', background: '#0b0c10', borderRadius: 18, padding: '34px 36px', color: '#f4f0e8', textTransform: 'none', ...revealStyle(frame, { delay: 2, kind: 'bouncy', scale: 0.95, dy: 20 }) }}>
           <div style={{ fontFamily: MONO, fontSize: L.body * 0.7, color: '#5ad1e6', marginBottom: 22 }}>
             {done !== null ? `${done} of ${total} · ` : ''}
             {shown}%
@@ -195,7 +196,7 @@ export const ProgressScene: React.FC<ContentProps> = ({ scene, vertical, look })
   const r = (size - stroke) / 2
   const circ = 2 * Math.PI * r
   return (
-    <Frame vertical={vertical} align="center" ink={look.surface.ink}>
+    <Frame vertical={vertical} align="center" ink={look.surface.ink} font={displayFamily(look)}>
       <div style={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', gap: L.gap * 2 }}>
         <div style={{ position: 'relative', width: size, height: size, ...revealStyle(frame, { delay: 2, kind: 'bouncy', scale: 0.85 }) }}>
           <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
@@ -227,9 +228,9 @@ export const HighlightScene: React.FC<ContentProps> = ({ scene, vertical, look }
   const words = body.split(/\s+/).filter(Boolean)
   let order = 0
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
-      <div style={{ background: '#ffffff', color: '#14171c', borderRadius: 22, padding: '34px 38px', boxShadow: '0 26px 60px rgba(0,0,0,0.28)', ...revealStyle(frame, { delay: 2, kind: 'bouncy', scale: 0.95, dy: 26 }) }}>
+      <div style={{ background: '#ffffff', color: '#14171c', textTransform: 'none', borderRadius: 22, padding: '34px 38px', boxShadow: '0 26px 60px rgba(0,0,0,0.28)', ...revealStyle(frame, { delay: 2, kind: 'bouncy', scale: 0.95, dy: 26 }) }}>
         {source ? <div style={{ fontSize: L.body * 0.5, fontWeight: 700, color: '#6b7280', marginBottom: 14 }}>{source}</div> : null}
         <div style={{ fontSize: L.body * 0.82, lineHeight: 1.4, fontWeight: 500 }}>
           {words.map((w, i) => {

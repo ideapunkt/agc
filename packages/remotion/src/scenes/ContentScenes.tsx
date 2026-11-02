@@ -7,13 +7,13 @@ import { sceneTheme } from './Backdrop'
 import { ChartScene, CompareScene, KineticScene, TimelineScene } from './DataScenes'
 import { GalleryScene, SplitScene } from './MediaScenes'
 import { BadgeScene, HighlightScene, ProgressScene, TerminalScene } from './RichScenes'
-import { AccentBar, Frame, Label, SubText, Words, list, text, type ContentProps } from './parts'
+import { AccentBar, Frame, cardStyle, displayFamily, Label, SubText, Words, list, text, type ContentProps } from './parts'
 
 const TitleScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
   const theme = sceneTheme(look)
   const L = layoutFor(vertical).scene
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       <Words value={text(scene.data?.title, text(scene.data?.text))} size={L.title} delay={4} accent={{ color: theme.accent, last: 1 }} />
       <AccentBar theme={theme} />
@@ -40,7 +40,7 @@ const StatScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
   const units = finalText.length + 0.5 * (text(scene.data?.prefix).length + text(scene.data?.suffix).length)
   const statSize = Math.min(L.stat, (width - 2 * L.padX) / Math.max(1, units * 0.62))
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       <div
         style={{
@@ -56,7 +56,10 @@ const StatScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
         <span style={{ color: theme.accent }}>{text(scene.data?.prefix)}</span>
         <span
           style={{
-            backgroundImage: `linear-gradient(180deg, ${look.surface.ink} 35%, color-mix(in srgb, ${theme.accent} 70%, ${look.surface.ink}))`,
+            backgroundImage:
+              look.surface.tone === 'light'
+                ? `linear-gradient(${look.surface.ink}, ${look.surface.ink})`
+                : `linear-gradient(180deg, ${look.surface.ink} 35%, color-mix(in srgb, ${theme.accent} 70%, ${look.surface.ink}))`,
             WebkitBackgroundClip: 'text',
             color: 'transparent',
           }}
@@ -78,47 +81,49 @@ const ListScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
   const items = list(scene.data?.items).slice(0, 6)
   const heading = text(scene.data?.heading, text(scene.data?.title))
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       {heading ? <Words value={heading} size={L.title * 0.78} delay={2} /> : null}
       <div style={{ display: 'flex', flexDirection: 'column', gap: L.gap * 0.8, marginTop: 4 }}>
-        {items.map((item, i) => (
-          <div
-            key={i}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 20,
-              padding: '14px 22px 14px 16px',
-              borderRadius: 18,
-              background: `color-mix(in srgb, ${look.surface.ink} 7%, transparent)`,
-              border: `1px solid color-mix(in srgb, ${look.surface.ink} 12%, transparent)`,
-              fontSize: L.body * 0.92,
-              fontWeight: 600,
-              lineHeight: 1.2,
-              ...revealStyle(frame, { delay: 14 + i * 7, kind: 'editorial', dx: -40 }),
-            }}
-          >
-            <span
+        {items.map((item, i) => {
+          const card = cardStyle(look, false)
+          return (
+            <div
+              key={i}
               style={{
-                flex: '0 0 auto',
-                width: L.body * 1.25,
-                height: L.body * 1.25,
-                borderRadius: '50%',
-                background: theme.accent,
-                color: look.surface.tone === 'light' ? '#fff' : '#111',
-                fontSize: L.body * 0.7,
-                fontWeight: 900,
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center',
+                gap: 20,
+                padding: '14px 22px 14px 16px',
+                ...card.box,
+                color: card.fg,
+                fontSize: L.body * 0.92,
+                fontWeight: 600,
+                lineHeight: 1.2,
+                ...revealStyle(frame, { delay: 14 + i * 7, kind: 'editorial', dx: -40 }),
               }}
             >
-              {i + 1}
-            </span>
-            <span>{item}</span>
-          </div>
-        ))}
+              <span
+                style={{
+                  flex: '0 0 auto',
+                  width: L.body * 1.25,
+                  height: L.body * 1.25,
+                  borderRadius: '50%',
+                  background: card.badge,
+                  color: card.badgeFg,
+                  fontSize: L.body * 0.7,
+                  fontWeight: 900,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {i + 1}
+              </span>
+              <span>{item}</span>
+            </div>
+          )
+        })}
       </div>
     </Frame>
   )
@@ -129,7 +134,7 @@ const QuoteScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
   const theme = sceneTheme(look)
   const L = layoutFor(vertical).scene
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <div
         style={{
           fontSize: L.title * 2.2,
@@ -165,7 +170,7 @@ const CtaScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
   const contact = [text(scene.data?.url), text(scene.data?.phone)].filter(Boolean).join('  ·  ')
   const pulse = 1 + Math.sin(frame / 7) * 0.012 * outProgress(frame, 18, 34)
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       <Words value={text(scene.data?.title, text(scene.data?.text))} size={L.title} delay={4} />
       {button ? (

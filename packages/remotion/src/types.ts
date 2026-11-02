@@ -16,7 +16,17 @@ export type VideoLookProps = {
   musicCredit?: boolean
   logoOpacity?: number
   accent?: string
-  surface?: { tone: 'dark' | 'light'; bg: string; ink: string; style: 'glow' | 'grid' | 'flat' }
+  surface?: {
+    tone: 'dark' | 'light'
+    bg: string
+    ink: string
+    style: 'glow' | 'grid' | 'flat'
+    accent2?: string
+    display?: 'sans' | 'condensed'
+    radius?: number
+    card?: 'tint' | 'solid' | 'outline'
+    motif?: 'none' | 'rings' | 'circles'
+  }
 }
 
 /** Tipos de escena que Remotion sabe dibujar. `footage` es el plano de siempre (fondo + subtítulos). */

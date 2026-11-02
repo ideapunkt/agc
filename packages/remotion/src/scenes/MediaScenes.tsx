@@ -4,7 +4,7 @@ import { layoutFor } from '../layout'
 import { EASE_OUT, revealStyle } from '../motion'
 import { mediaSrc } from '../util'
 import { sceneTheme } from './Backdrop'
-import { AccentBar, Frame, Label, SubText, Words, list, text, type ContentProps } from './parts'
+import { AccentBar, Frame, cardStyle, displayFamily, Label, SubText, Words, list, text, type ContentProps } from './parts'
 
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
@@ -48,7 +48,7 @@ export const SplitScene: React.FC<ContentProps> = ({ scene, vertical, look }) =>
     <Picture src={image} radius={26} from={vertical ? 'bottom' : left ? 'left' : 'right'} style={vertical ? { height: '42%', flex: '0 0 auto' } : { flex: 1, minHeight: 0, alignSelf: 'stretch' }} />
   ) : null
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <div style={{ display: 'flex', flexDirection: vertical ? 'column' : left ? 'row' : 'row-reverse', gap: L.gap * 1.6, height: '100%', alignItems: 'stretch' }}>
         {pic}
         {copy}
@@ -66,7 +66,7 @@ export const GalleryScene: React.FC<ContentProps> = ({ scene, vertical, look }) 
   const heading = text(scene.data?.heading, text(scene.data?.title))
   const tilt = [-2.2, 1.8, 1.4, -1.6]
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       {heading ? <Words value={heading} size={L.title * 0.7} delay={2} /> : null}
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: images.length === 1 ? '1fr' : '1fr 1fr', gridAutoRows: '1fr', gap: L.gap * 0.8 }}>

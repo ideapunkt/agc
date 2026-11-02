@@ -3,7 +3,7 @@ import { interpolate, useCurrentFrame } from 'remotion'
 import { layoutFor } from '../layout'
 import { EASE_OUT, revealStyle } from '../motion'
 import { sceneTheme } from './Backdrop'
-import { AccentBar, Frame, Label, Words, list, text, type ContentProps } from './parts'
+import { AccentBar, Frame, cardStyle, displayFamily, Label, Words, list, text, type ContentProps } from './parts'
 
 const CLAMP = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
@@ -22,23 +22,24 @@ export const CompareScene: React.FC<ContentProps> = ({ scene, vertical, look }) 
   const sides = [side(scene.data?.left), side(scene.data?.right)]
   const heading = text(scene.data?.heading)
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       {heading ? <Words value={heading} size={L.title * 0.62} delay={2} /> : null}
       <div style={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', gap: L.gap * 1.4 }}>
-        {sides.map((col, i) => (
+        {sides.map((col, i) => {
+          const card = cardStyle(look, i === 1)
+          return (
           <div
             key={i}
             style={{
               flex: 1,
               padding: '22px 26px',
-              borderRadius: 18,
-              background: i === 1 ? `color-mix(in srgb, ${theme.accent} 20%, transparent)` : 'rgba(255,255,255,0.06)',
-              border: `2px solid ${i === 1 ? theme.accent : 'rgba(255,255,255,0.14)'}`,
+              ...card.box,
+              color: card.fg,
               ...revealStyle(frame, { delay: 8 + i * 8, kind: 'editorial', dx: i === 0 ? -36 : 36, dy: vertical ? 24 : 0 }),
             }}
           >
-            <div style={{ fontSize: L.body * 0.9, fontWeight: 800, marginBottom: 12, color: i === 1 ? theme.accent : theme.ink }}>
+            <div style={{ fontSize: L.body * 0.9, fontWeight: 800, marginBottom: 12, color: look.surface.card === 'solid' ? card.fg : i === 1 ? theme.accent : theme.ink }}>
               {col.title}
             </div>
             {col.points.map((point, p) => (
@@ -48,7 +49,7 @@ export const CompareScene: React.FC<ContentProps> = ({ scene, vertical, look }) 
                   fontSize: L.body * 0.62,
                   lineHeight: 1.25,
                   marginTop: 8,
-                  color: theme.muted,
+                  color: card.muted,
                   ...revealStyle(frame, { delay: 18 + i * 8 + p * 5, kind: 'snappy', dy: 10 }),
                 }}
               >
@@ -56,7 +57,8 @@ export const CompareScene: React.FC<ContentProps> = ({ scene, vertical, look }) 
               </div>
             ))}
           </div>
-        ))}
+          )
+        })}
       </div>
     </Frame>
   )
@@ -85,7 +87,7 @@ export const ChartScene: React.FC<ContentProps> = ({ scene, vertical, look }) =>
   const max = Math.max(1, ...items.map((row) => row.value))
   const heading = text(scene.data?.heading)
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       {heading ? <Words value={heading} size={L.title * 0.62} delay={2} /> : null}
       <div style={{ display: 'flex', flexDirection: 'column', gap: L.gap * 0.9 }}>
@@ -142,7 +144,7 @@ export const TimelineScene: React.FC<ContentProps> = ({ scene, vertical, look })
   const heading = text(scene.data?.heading)
   const draw = interpolate(frame, [6, 6 + items.length * 9], [0, 1], { ...CLAMP, easing: EASE_OUT })
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       {heading ? <Words value={heading} size={L.title * 0.62} delay={2} /> : null}
       <div style={{ position: 'relative', display: 'flex', flexDirection: vertical ? 'column' : 'row', gap: L.gap * 1.2, marginTop: 10 }}>
@@ -193,7 +195,7 @@ export const KineticScene: React.FC<ContentProps> = ({ scene, vertical, look }) 
   const emphasis = new Set(list(scene.data?.emphasis).map((w) => w.toLowerCase()))
   const words = text(scene.data?.text).split(/\s+/).filter(Boolean)
   return (
-    <Frame vertical={vertical} ink={look.surface.ink}>
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
       <Label value={scene.label} theme={theme} vertical={vertical} />
       <div style={{ fontSize: L.title * 1.2, fontWeight: 900, lineHeight: 1.04, letterSpacing: '-0.02em' }}>
         {words.map((word, i) => {

@@ -182,7 +182,7 @@ const promptVideoSchema = {
     .optional()
     .describe('Look de las cortinillas: fondo, logo y tamaño de contacto.'),
   videoLook: z
-    .enum(['news', 'social', 'cinematic', 'corporate', 'minimal'])
+    .enum(['news', 'social', 'cinematic', 'corporate', 'minimal', 'peach', 'editorial'])
     .optional()
     .describe(
       'Look editorial del montaje stock: news (default), social, cinematic, corporate, minimal. Transiciones, overlays y ritmo.',
@@ -272,7 +272,7 @@ function createAGCServer(tenant: Tenant) {
     logo?: string
     mode?: 'auto' | 'guided'
     duration_sec?: number
-    videoLook?: 'news' | 'social' | 'cinematic' | 'corporate' | 'minimal'
+    videoLook?: 'news' | 'social' | 'cinematic' | 'corporate' | 'minimal' | 'peach' | 'editorial'
     visualMode?: 'motion_stock' | 'motion'
   }) => {
     try {
