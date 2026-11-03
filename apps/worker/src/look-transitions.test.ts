@@ -21,3 +21,13 @@ test('los cinco looks de siempre tienen cada uno su propia tipografía', () => {
   assert.equal(new Set(displays).size, keys.length)
   assert.ok(!displays.includes('sans'))
 })
+
+test('los cinco looks clásicos tienen cada uno su propia firma de formas', () => {
+  const sig = (key: string) => {
+    const s = findVideoLook(key).surface
+    return `${s.radius}|${s.card}|${s.motif}`
+  }
+  const keys = ['news', 'social', 'cinematic', 'corporate', 'minimal']
+  assert.equal(new Set(keys.map(sig)).size, keys.length)
+  for (const key of keys) assert.ok(findVideoLook(key).surface.radius !== undefined, key)
+})

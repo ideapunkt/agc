@@ -37,8 +37,11 @@ export type VideoLookSurface = {
   radius?: number
   /** `tint` translúcida, `solid` bloques de color, `outline` solo borde. */
   card?: 'tint' | 'solid' | 'outline'
-  /** Dibujo decorativo del fondo. Por defecto `rings` en glow/grid y `none` en flat. */
-  motif?: 'none' | 'rings' | 'circles'
+  /**
+   * Dibujo decorativo del fondo. Por defecto `rings` en glow/grid y `none` en flat.
+   * `rule` filetes de periódico, `diagonal` bandas inclinadas, `frame` esquinas de visor, `dots` retícula de puntos.
+   */
+  motif?: 'none' | 'rings' | 'circles' | 'rule' | 'diagonal' | 'frame' | 'dots'
 }
 
 export type VideoLook = {
@@ -90,7 +93,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.92,
     accent: '#c45c26',
-    surface: { tone: 'dark', bg: '#0d0d10', ink: '#f4f0e8', style: 'glow', display: 'serif' },
+    surface: { tone: 'dark', bg: '#0d0d10', ink: '#f4f0e8', style: 'glow', display: 'serif', radius: 6, card: 'outline', motif: 'rule' },
     scriptTitleHint: 'titular noticioso, concreto, máximo 8 palabras',
     scriptLabelHint: 'etiqueta de sección, máximo 5 palabras, tono informativo',
     scriptVisualHint: 'acción real, gente y lugares, como cobertura de calle',
@@ -115,7 +118,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.88,
     accent: '#f0c14b',
-    surface: { tone: 'dark', bg: '#0a0a14', ink: '#ffffff', style: 'glow', display: 'geometric' },
+    surface: { tone: 'dark', bg: '#0a0a14', ink: '#ffffff', style: 'glow', display: 'geometric', radius: 30, card: 'tint', motif: 'diagonal' },
     scriptTitleHint: 'gancho corto para redes, máximo 6 palabras',
     scriptLabelHint: 'frase punchy, máximo 4 palabras',
     scriptVisualHint: 'planos cercanos, manos, caras, movimiento claro',
@@ -140,7 +143,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.7,
     accent: '#d4c4a8',
-    surface: { tone: 'dark', bg: '#0b0908', ink: '#efe6d6', style: 'flat', display: 'elegant' },
+    surface: { tone: 'dark', bg: '#0b0908', ink: '#efe6d6', style: 'flat', display: 'elegant', radius: 2, card: 'outline', motif: 'frame' },
     scriptTitleHint: 'título atmosférico, no de aviso, máximo 7 palabras',
     scriptLabelHint: 'rótulo discreto, máximo 5 palabras',
     scriptVisualHint: 'paisaje, luz, textura, movimiento de cámara implícito',
@@ -165,7 +168,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.95,
     accent: '#2a4a6e',
-    surface: { tone: 'light', bg: '#f3f5f8', ink: '#14202e', style: 'grid', display: 'grotesk' },
+    surface: { tone: 'light', bg: '#f3f5f8', ink: '#14202e', style: 'grid', display: 'grotesk', radius: 14, card: 'tint', motif: 'dots' },
     scriptTitleHint: 'beneficio o servicio, tono formal, máximo 8 palabras',
     scriptLabelHint: 'rótulo de sección corporativo, máximo 5 palabras',
     scriptVisualHint: 'oficinas, equipos, producto, handshake, espacio real',
@@ -190,7 +193,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     musicCredit: true,
     logoOpacity: 0.85,
     accent: '#8a8478',
-    surface: { tone: 'light', bg: '#f1efea', ink: '#1b1a18', style: 'flat', display: 'mono' },
+    surface: { tone: 'light', bg: '#f1efea', ink: '#1b1a18', style: 'flat', display: 'mono', radius: 10, card: 'tint', motif: 'none' },
     scriptTitleHint: 'titular neutro, máximo 8 palabras',
     scriptLabelHint: 'etiqueta corta, máximo 5 palabras',
     scriptVisualHint: 'planos claros y estables, sin efectos',

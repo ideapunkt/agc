@@ -28,7 +28,7 @@ export type VideoLookProps = {
     display?: 'sans' | 'condensed' | 'serif' | 'geometric' | 'elegant' | 'mono' | 'grotesk'
     radius?: number
     card?: 'tint' | 'solid' | 'outline'
-    motif?: 'none' | 'rings' | 'circles'
+    motif?: 'none' | 'rings' | 'circles' | 'rule' | 'diagonal' | 'frame' | 'dots'
   }
 }
 
