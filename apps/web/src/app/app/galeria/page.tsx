@@ -6,7 +6,7 @@ import { GalleryPreview } from '@/components/GalleryPreview'
 
 export const dynamic = 'force-dynamic'
 
-type Manifest = { generatedAt: string; looks: string[]; types: string[]; previewFrames?: number }
+type Manifest = { generatedAt: string; looks: string[]; types: string[]; previewFrames?: number; horizontal?: boolean }
 
 /** Lo que `npm run gallery:render -w @agc/worker` dejó en public/gallery. */
 async function loadManifest(): Promise<Manifest | null> {
@@ -17,9 +17,11 @@ async function loadManifest(): Promise<Manifest | null> {
   }
 }
 
-export default async function GalleryPage() {
+export default async function GalleryPage({ searchParams }: { searchParams: Promise<{ formato?: string }> }) {
   await requireAccount()
+  const { formato } = await searchParams
   const manifest = await loadManifest()
+  const horizontal = formato === 'horizontal'
   const looks = VIDEO_LOOK_CATALOG.filter((look) => manifest?.looks.includes(look.key))
   const pending = VIDEO_LOOK_CATALOG.length - looks.length
 
@@ -31,9 +33,26 @@ export default async function GalleryPage() {
       <p className="mt-6 font-mono text-xs tracking-[0.18em] text-accent uppercase">Catálogo</p>
       <h1 className="mt-2 text-3xl font-semibold">Galería de looks y escenas</h1>
       <p className="mt-2 max-w-2xl text-muted">
-        Así se ve cada tipo de escena en cada look del modo 100 % Remotion (formato vertical, texto de ejemplo).
+        Así se ve cada tipo de escena en cada look del modo 100 % Remotion (texto de ejemplo; elige formato vertical u horizontal).
         Elige el look al crear el video; el planificador decide qué escenas usar según tu guión.
       </p>
+
+      {manifest?.horizontal ? (
+        <nav className="mt-6 flex gap-2 font-mono text-xs">
+          {[
+            ['Vertical 9:16', false],
+            ['Horizontal 16:9', true],
+          ].map(([label, h]) => (
+            <a
+              key={String(label)}
+              href={h ? '?formato=horizontal' : '?formato=vertical'}
+              className={`border px-3 py-1 ${h === horizontal ? 'border-accent text-accent' : 'border-line text-muted'}`}
+            >
+              {String(label)}
+            </a>
+          ))}
+        </nav>
+      ) : null}
 
       {!manifest ? (
         <p className="mt-8 border border-line bg-surface px-4 py-6 text-sm text-muted">
@@ -56,10 +75,11 @@ export default async function GalleryPage() {
             <p className="mt-1 max-w-3xl text-sm text-muted">{look.note}</p>
             <ul className="mt-4 flex gap-4 overflow-x-auto pb-3">
               {manifest!.types.map((type) => (
-                <li key={type} className="w-40 shrink-0">
+                <li key={type} className={`${horizontal ? 'w-72' : 'w-40'} shrink-0`}>
                   <GalleryPreview
-                    base={`/gallery/${look.key}/${type}`}
-                    frames={manifest!.previewFrames ?? 0}
+                    base={`/gallery/${look.key}${horizontal ? '/h' : ''}/${type}`}
+                    frames={horizontal ? 0 : (manifest!.previewFrames ?? 0)}
+                    horizontal={horizontal}
                     alt={`${look.label}: ${findSceneType(type).label}`}
                   />
                   <p className="mt-2 text-xs font-semibold">{findSceneType(type).label}</p>

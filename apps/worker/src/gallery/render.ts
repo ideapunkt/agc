@@ -43,10 +43,12 @@ async function main() {
     const serveUrl = await bundleRemotion(publicDir)
     let count = 0
     for (const look of VIDEO_LOOK_CATALOG) {
+     for (const orientation of ['vertical', 'horizontal'] as const) {
+      const horizontal = orientation === 'horizontal'
       const props: RenderProps = {
         title: 'Galería',
         sourceDomain: '',
-        orientation: 'vertical',
+        orientation,
         bumper: 'none',
         brandName: 'agc',
         contactUrl: 'agc.example.com',
@@ -65,21 +67,23 @@ async function main() {
       } as unknown as RenderProps
       const composition = await selectComposition({
         serveUrl,
-        id: 'AgcVertical',
+        id: horizontal ? 'AgcHorizontal' : 'AgcVertical',
         inputProps: props,
         ...compositorLimits,
         ...chromeExecutable(),
       })
-      await mkdir(join(OUT_DIR, look.key), { recursive: true })
+      const dir = join(OUT_DIR, look.key, ...(horizontal ? ['h'] : []))
+      await mkdir(dir, { recursive: true })
       for (const [index, sample] of GALLERY_SAMPLES.entries()) {
-        const shots = [...PREVIEW_FRAMES, SHOT_FRAME]
+        // La vista horizontal solo guarda la imagen final.
+        const shots = horizontal ? [SHOT_FRAME] : [...PREVIEW_FRAMES, SHOT_FRAME]
         for (const [n, shot] of shots.entries()) {
           await renderStill({
             composition,
             serveUrl,
             inputProps: props,
             frame: index * SCENE_FRAMES + shot,
-            output: join(OUT_DIR, look.key, n === shots.length - 1 ? `${sample.type}.jpg` : `${sample.type}-${n + 1}.jpg`),
+            output: join(dir, n === shots.length - 1 ? `${sample.type}.jpg` : `${sample.type}-${n + 1}.jpg`),
             imageFormat: 'jpeg',
             jpegQuality: 68,
             scale: 0.5,
@@ -89,11 +93,12 @@ async function main() {
           count += 1
         }
       }
-      console.log(`✓ ${look.key} · ${GALLERY_SAMPLES.length} escenas`)
+      console.log(`✓ ${look.key} · ${orientation} · ${GALLERY_SAMPLES.length} escenas`)
+     }
     }
     await writeFile(
       join(OUT_DIR, 'manifest.json'),
-      JSON.stringify({ generatedAt: new Date().toISOString(), looks: VIDEO_LOOK_CATALOG.map((l) => l.key), types: GALLERY_SAMPLES.map((s) => s.type), previewFrames: PREVIEW_FRAMES.length }, null, 1),
+      JSON.stringify({ generatedAt: new Date().toISOString(), looks: VIDEO_LOOK_CATALOG.map((l) => l.key), types: GALLERY_SAMPLES.map((s) => s.type), previewFrames: PREVIEW_FRAMES.length, horizontal: true }, null, 1),
     )
     console.log(`\n${count} imágenes en ${OUT_DIR}`)
   } finally {
