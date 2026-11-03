@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #51):**
+**Avance (actualizado tras el cambio #52):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -210,7 +210,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 ### Fase 3 — Animación con spring
 - [x] Reemplazar `interpolate` lineal por `spring()` en título, logo, bumpers, subtítulos (`packages/remotion/src/motion.ts` + `NewsVideo.tsx`; no cambia posiciones ni duraciones).
 - [x] Ken Burns con ease in-out en vez de lineal.
-- [ ] Texto cinético palabra por palabra en títulos.
+- [x] Texto cinético palabra por palabra en los títulos de video (`headline`, `whisper` y `lower-third`): cambio #52.
 - [x] Ken Burns variado por escena: cada escena tiene su punto focal (6 posiciones entre 35 y 65 %), velocidad (0,8 a 1,25 veces), dirección de deriva y alterna acercar/alejar; el desplazamiento nace del propio zoom, así que nunca destapa bordes. Cambio #50.
 - [x] Palabra activa resaltada en los subtítulos: la palabra que se dice va en el acento del look con un salto breve, las dichas en blanco y las que faltan atenuadas (cambio #34). Se apaga desde el editor de subtítulos. Falta resaltar también en el requemado con ffmpeg y en las placas.
 - [x] Presets de movimiento por look: `motion` en el look (`crisp` seco, `smooth` suave, `lively` con rebote; sin valor = estándar). news y minimal `crisp`, social `lively`, cinematic y corporate `smooth`; peach y editorial siguen estándar. Cambio #51.
@@ -374,6 +374,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 49 | 4 | Regenerar una escena en videos de stock (gate `script`): `rewriteStockScene` en `script.ts` reescribe narración, título en pantalla y `visualQuery` (EN, distinta de las otras) con indicación opcional; `normalizeStockRewrite` descarta respuestas sin narración y conserva la búsqueda/título anteriores si vienen vacíos. El worker reanuda con `resume_from: 'scene'` también sin `motionMode` y vuelve a pausar en el guión. `regenerateMotionScene` acepta escenas sin tipo si el video es `stock_video` y no es de presentador (IA y presentador siguen excluidos). Botón y campo de indicación en el formulario; la herramienta MCP `regenerate_scene` ya sirve para ambos. 2 pruebas nuevas (61 en el worker). Typecheck y `next build` pasan; no probado con OpenRouter ni PocketBase reales. | `apps/worker/src/pipeline/{script,produce}.ts`, `packages/shared/src/review.ts`, `apps/web/src/components/ScriptReviewForm.tsx`, `apps/mcp/src/index.ts`, `apps/worker/src/rewrite-stock.test.ts` |
 | 50 | 3 | Ken Burns variado: `cameraMove(index, offset)` y `cameraPose` en `motion.ts` (deterministas) sustituyen el zoom centrado y fijo. Punto focal (`transform-origin`) entre 6 posiciones, multiplicador de velocidad, deriva lateral/vertical proporcional al zoom y alternancia entrar/salir; `MotionFill` (video) y `KenBurns` (foto, 1,04→1,16) lo usan, y el segundo clip de una escena parte de otra pose. 3 pruebas nuevas (16 en remotion); still de 3 escenas de foto sin bordes. Sin render completo con video real. | `packages/remotion/src/motion.ts`, `packages/remotion/src/layers/Footage.tsx`, `packages/remotion/src/camera.test.ts` |
 | 51 | 3 | Presets de movimiento por look: `MotionPreset` en `motion.ts` reescribe los tres resortes (editorial, snappy, bouncy) y su duración; `setMotionPreset(look.motion)` se fija al montar `NewsVideo`, así los ~40 usos de `revealStyle`/`springIn` lo heredan sin tocarlos (valor de módulo, válido porque cada página de render monta una sola composición). `motion` viaja en `remotionLookProps` solo si el look lo define. 3 pruebas nuevas (62 en el worker, 18 en remotion); still de social con preset `lively` renderiza bien. El efecto es de movimiento, no se aprecia en stills; falta verlo en un video. | `packages/remotion/src/{motion,types}.ts`, `packages/remotion/src/compositions/NewsVideo.tsx`, `packages/shared/src/looks.ts`, `packages/remotion/src/motion-preset.test.ts`, `apps/worker/src/look-transitions.test.ts` |
+| 52 | 3 | Texto cinético en los títulos de video: `KineticTitle` en `TitleCard.tsx` parte el título en palabras y cada una entra con su resorte, escalonadas por `titleStagger` (de 1 a 4 fotogramas según el número de palabras, de modo que el título entero entra en unos 16). Los tres estilos (`headline` con rebote y escala, `whisper` y `lower-third` con deslizamiento) conservan posición, salida y composición; las palabras son `inline-block` con `white-space: pre` para que el salto de línea siga igual. Prueba nueva (19 en remotion). Revisado con stills de `social` en los fotogramas 14 y 60. | `packages/remotion/src/layers/TitleCard.tsx`, `packages/remotion/src/title-stagger.test.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

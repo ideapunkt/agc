@@ -4,6 +4,40 @@ import { layoutFor } from '../layout'
 import { outProgress, revealStyle } from '../motion'
 import type { VideoLookProps } from '../types'
 
+/** Fotogramas entre palabras: el título entero termina de entrar en unos 16 fotogramas. */
+export const titleStagger = (words: number) => Math.max(1, Math.min(4, Math.floor(16 / Math.max(1, words))))
+
+/** Título que entra palabra por palabra (resorte con retardo escalonado, hasta ~16 fotogramas en total). */
+export const KineticTitle: React.FC<{
+  text: string
+  frame: number
+  delay: number
+  kind: 'snappy' | 'editorial' | 'bouncy'
+  dx?: number
+  dy?: number
+  scale?: number
+}> = ({ text, frame, delay, kind, dx = 0, dy = 0, scale = 1 }) => {
+  const words = text.split(/\s+/).filter(Boolean)
+  const stagger = titleStagger(words.length)
+  return (
+    <>
+      {words.map((word, i) => (
+        <span
+          key={i}
+          style={{
+            display: 'inline-block',
+            whiteSpace: 'pre',
+            ...revealStyle(frame, { delay: delay + i * stagger, kind, dx, dy, scale }),
+          }}
+        >
+          {word}
+          {i < words.length - 1 ? ' ' : ''}
+        </span>
+      ))}
+    </>
+  )
+}
+
 export const TitleCard: React.FC<{
   title: string
   sourceDomain: string
@@ -58,10 +92,9 @@ export const TitleCard: React.FC<{
             fontWeight: 800,
             lineHeight: 1.05,
             textWrap: 'balance',
-            ...revealStyle(frame, { delay: 8, kind: 'bouncy', dy: 34, scale: 0.94 }),
           }}
         >
-          {title}
+          <KineticTitle text={title} frame={frame} delay={8} kind="bouncy" dy={34} scale={0.9} />
         </div>
       </div>
     )
@@ -98,10 +131,9 @@ export const TitleCard: React.FC<{
             fontSize: layout.whisper.fontSize,
             fontWeight: 500,
             lineHeight: 1.2,
-            ...revealStyle(frame, { delay: 16, kind: 'editorial', dy: 14 }),
           }}
         >
-          {title}
+          <KineticTitle text={title} frame={frame} delay={16} kind="editorial" dy={14} />
         </div>
       </div>
     )
@@ -144,10 +176,9 @@ export const TitleCard: React.FC<{
           fontWeight: 700,
           lineHeight: 1.1,
           maxWidth: '18ch',
-          ...revealStyle(frame, { delay: 4, kind: 'editorial', dx: -56 }),
         }}
       >
-        {title}
+        <KineticTitle text={title} frame={frame} delay={4} kind="editorial" dx={-40} />
       </div>
       {sourceDomain ? (
         <div
