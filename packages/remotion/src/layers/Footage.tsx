@@ -1,9 +1,11 @@
 import React from 'react'
 import { AbsoluteFill, Img, OffthreadVideo, interpolate } from 'remotion'
 import type { ResolvedLook } from '../look'
-import { EASE_SLOW } from '../motion'
+import { cameraMove, cameraPose, EASE_SLOW, type CameraMove } from '../motion'
 import type { SceneProps } from '../types'
 import { mediaSrc } from '../util'
+
+const CLAMP = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
 export const Footage: React.FC<{
   scene: SceneProps
@@ -28,7 +30,7 @@ export const Footage: React.FC<{
       <MotionFill
         frame={local}
         durationInFrames={span}
-        zoomIn={(index + (useB ? 1 : 0)) % 2 === 0}
+        move={cameraMove(index, useB ? 1 : 0)}
         kenBurns={look.kenBurns}
       >
         <OffthreadVideo
@@ -48,7 +50,7 @@ export const Footage: React.FC<{
         src={scene.imageSrc}
         frame={frame}
         durationInFrames={scene.durationInFrames}
-        zoomIn={index % 2 === 0}
+        move={cameraMove(index)}
       />
     )
   }
@@ -58,35 +60,20 @@ export const Footage: React.FC<{
 export const MotionFill: React.FC<{
   frame: number
   durationInFrames: number
-  zoomIn: boolean
+  move: CameraMove
   kenBurns: 'off' | 'subtle' | 'medium'
   children: React.ReactNode
-}> = ({ frame, durationInFrames, zoomIn, kenBurns, children }) => {
+}> = ({ frame, durationInFrames, move, kenBurns, children }) => {
   const amount = kenBurns === 'medium' ? 0.1 : kenBurns === 'subtle' ? 0.05 : 0
-  const span = Math.max(1, durationInFrames)
-  const scale =
-    amount === 0
-      ? 1
-      : interpolate(frame, [0, span], zoomIn ? [1, 1 + amount] : [1 + amount, 1], {
-          extrapolateLeft: 'clamp',
-          extrapolateRight: 'clamp',
-          easing: EASE_SLOW,
-        })
-  const shift =
-    amount === 0
-      ? 0
-      : interpolate(frame, [0, span], zoomIn ? [-0.8, 0.8] : [0.8, -0.8], {
-          extrapolateLeft: 'clamp',
-          extrapolateRight: 'clamp',
-          easing: EASE_SLOW,
-        })
+  const p = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, 1], { ...CLAMP, easing: EASE_SLOW })
+  const pose = amount === 0 ? { scale: 1, x: 0, y: 0 } : cameraPose(move, p, amount)
 
   return (
     <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#0c0c0c' }}>
       <AbsoluteFill
         style={{
-          transform: `scale(${scale}) translate(${shift}%, ${shift * 0.35}%)`,
-          transformOrigin: 'center center',
+          transform: `scale(${pose.scale}) translate(${pose.x}%, ${pose.y}%)`,
+          transformOrigin: `${move.originX}% ${move.originY}%`,
         }}
       >
         {children}
@@ -99,19 +86,11 @@ export const KenBurns: React.FC<{
   src: string
   frame: number
   durationInFrames: number
-  zoomIn: boolean
-}> = ({ src, frame, durationInFrames, zoomIn }) => {
-  const span = Math.max(1, durationInFrames)
-  const scale = interpolate(frame, [0, span], zoomIn ? [1.04, 1.16] : [1.16, 1.04], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: EASE_SLOW,
-  })
-  const shift = interpolate(frame, [0, span], zoomIn ? [-1.2, 1.2] : [1.2, -1.2], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: EASE_SLOW,
-  })
+  move: CameraMove
+}> = ({ src, frame, durationInFrames, move }) => {
+  const p = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, 1], { ...CLAMP, easing: EASE_SLOW })
+  // Las fotos arrancan ya ampliadas (1,04) y llegan más lejos que el video.
+  const pose = cameraPose(move, p, 0.12, 1.04)
 
   return (
     <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#0c0c0c' }}>
@@ -121,8 +100,8 @@ export const KenBurns: React.FC<{
           width: '100%',
           height: '100%',
           objectFit: 'cover',
-          transform: `scale(${scale}) translate(${shift}%, ${shift * 0.4}%)`,
-          transformOrigin: 'center center',
+          transform: `scale(${pose.scale}) translate(${pose.x}%, ${pose.y}%)`,
+          transformOrigin: `${move.originX}% ${move.originY}%`,
         }}
       />
     </AbsoluteFill>

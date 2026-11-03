@@ -76,3 +76,51 @@ export function revealStyle(frame: number, opts: RevealOptions = {}): CSSPropert
   if (s !== 1) parts.push(`scale(${s.toFixed(4)})`)
   return { opacity, transform: parts.length ? parts.join(' ') : undefined }
 }
+
+export type CameraMove = {
+  zoomIn: boolean
+  /** Punto focal del zoom, en % del cuadro (entre 35 y 65 para no destapar bordes). */
+  originX: number
+  originY: number
+  /** Multiplicador de la cantidad de zoom: <1 más lento, >1 más rápido. */
+  speed: number
+  /** Dirección del desplazamiento lateral y vertical (-1, 0 o 1). */
+  panX: number
+  panY: number
+}
+
+const FOCAL_POINTS: [number, number][] = [
+  [50, 50],
+  [38, 45],
+  [62, 45],
+  [45, 38],
+  [55, 62],
+  [40, 60],
+]
+
+/**
+ * Movimiento de cámara de la escena `index`, determinista: cada escena mira a un punto distinto,
+ * con velocidad y deriva propias, en vez de repetir el mismo zoom centrado. Alterna entrar/salir.
+ */
+export function cameraMove(index: number, offset = 0): CameraMove {
+  const n = index * 2 + offset
+  const focal = FOCAL_POINTS[(index * 5 + offset * 3) % FOCAL_POINTS.length]!
+  return {
+    zoomIn: (index + offset) % 2 === 0,
+    originX: focal[0],
+    originY: focal[1],
+    speed: [1, 0.8, 1.25, 0.9, 1.15][n % 5]!,
+    panX: [1, -1, 0, -1, 1][(n + 1) % 5]!,
+    panY: [0, 1, -1, 1, 0][(n + 2) % 5]!,
+  }
+}
+
+/** Escala y desplazamiento (en %) en el progreso `p` (0→1) del movimiento; el desplazamiento crece con el zoom. */
+export function cameraPose(move: CameraMove, p: number, amount: number, base = 1) {
+  const a = amount * move.speed
+  const from = move.zoomIn ? base : base + a
+  const to = move.zoomIn ? base + a : base
+  const scale = from + (to - from) * p
+  const drift = (scale - 1) * 12 * (move.zoomIn ? 1 : -1)
+  return { scale, x: drift * move.panX + 0, y: drift * move.panY * 0.6 + 0 }
+}

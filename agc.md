@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #49):**
+**Avance (actualizado tras el cambio #50):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -211,7 +211,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [x] Reemplazar `interpolate` lineal por `spring()` en título, logo, bumpers, subtítulos (`packages/remotion/src/motion.ts` + `NewsVideo.tsx`; no cambia posiciones ni duraciones).
 - [x] Ken Burns con ease in-out en vez de lineal.
 - [ ] Texto cinético palabra por palabra en títulos.
-- [ ] Ken Burns variado por escena (velocidad y punto focal).
+- [x] Ken Burns variado por escena: cada escena tiene su punto focal (6 posiciones entre 35 y 65 %), velocidad (0,8 a 1,25 veces), dirección de deriva y alterna acercar/alejar; el desplazamiento nace del propio zoom, así que nunca destapa bordes. Cambio #50.
 - [x] Palabra activa resaltada en los subtítulos: la palabra que se dice va en el acento del look con un salto breve, las dichas en blanco y las que faltan atenuadas (cambio #34). Se apaga desde el editor de subtítulos. Falta resaltar también en el requemado con ffmpeg y en las placas.
 - [ ] Presets de movimiento por look (resorte suave en corporate, rebote en social).
 
@@ -372,6 +372,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 47 | 4 | Vista horizontal de la galería: `gallery:render` renderiza también `AgcHorizontal` (solo imagen final, en `<look>/h/<tipo>.jpg`; `manifest.horizontal`), y la página tiene selector Vertical 9:16 / Horizontal 16:9 (`?formato=horizontal`); `GalleryPreview` admite proporción 16:9. Revisados stills de news y cinematic: el filete y las esquinas de visor encajan en 16:9. Galería: 546 imágenes, 5,2 MB. `next build` pasa; sin abrir la página con login. | `apps/worker/src/gallery/render.ts`, `apps/web/src/app/app/galeria/page.tsx`, `apps/web/src/components/GalleryPreview.tsx`, `apps/web/public/gallery/**` |
 | 48 | 4 | Editor por tipo de escena en la revisión del guion: `SCENE_FIELDS` (shared) define los campos de los 13 tipos gráficos y `applyFieldText`/`fieldText` convierten entre texto y datos (listas una por línea, gráfica «Centro: 8», etapas «Visita \| texto», campos anidados de compare). El componente cliente `SceneDataEditor` sustituye al JSON: al cambiar el tipo parte de datos limpios y conserva solo `bg`; split y gallery siguen con JSON. Exportado por `@agc/shared/client` (el barril entero arrastra `node:crypto`). 6 pruebas nuevas (59 en el worker). `next build` y typecheck pasan; no probado en el navegador con login. | `packages/shared/src/{scene-fields,client,index}.ts`, `apps/web/src/components/{SceneDataEditor,ScriptReviewForm}.tsx`, `apps/worker/src/scene-fields.test.ts` |
 | 49 | 4 | Regenerar una escena en videos de stock (gate `script`): `rewriteStockScene` en `script.ts` reescribe narración, título en pantalla y `visualQuery` (EN, distinta de las otras) con indicación opcional; `normalizeStockRewrite` descarta respuestas sin narración y conserva la búsqueda/título anteriores si vienen vacíos. El worker reanuda con `resume_from: 'scene'` también sin `motionMode` y vuelve a pausar en el guión. `regenerateMotionScene` acepta escenas sin tipo si el video es `stock_video` y no es de presentador (IA y presentador siguen excluidos). Botón y campo de indicación en el formulario; la herramienta MCP `regenerate_scene` ya sirve para ambos. 2 pruebas nuevas (61 en el worker). Typecheck y `next build` pasan; no probado con OpenRouter ni PocketBase reales. | `apps/worker/src/pipeline/{script,produce}.ts`, `packages/shared/src/review.ts`, `apps/web/src/components/ScriptReviewForm.tsx`, `apps/mcp/src/index.ts`, `apps/worker/src/rewrite-stock.test.ts` |
+| 50 | 3 | Ken Burns variado: `cameraMove(index, offset)` y `cameraPose` en `motion.ts` (deterministas) sustituyen el zoom centrado y fijo. Punto focal (`transform-origin`) entre 6 posiciones, multiplicador de velocidad, deriva lateral/vertical proporcional al zoom y alternancia entrar/salir; `MotionFill` (video) y `KenBurns` (foto, 1,04→1,16) lo usan, y el segundo clip de una escena parte de otra pose. 3 pruebas nuevas (16 en remotion); still de 3 escenas de foto sin bordes. Sin render completo con video real. | `packages/remotion/src/motion.ts`, `packages/remotion/src/layers/Footage.tsx`, `packages/remotion/src/camera.test.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.
