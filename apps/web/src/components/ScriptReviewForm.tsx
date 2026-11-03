@@ -389,6 +389,28 @@ export function ScriptReviewForm({
                     className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-sm"
                   />
                 </label>
+                {gate === 'script' && kind === 'stock_video' && !presenter ? (
+                  <div className="flex flex-wrap items-end gap-3 sm:col-span-2">
+                    <label className="block min-w-60 flex-1">
+                      <span className="font-mono text-xs text-muted">Indicación para reescribirla (opcional)</span>
+                      <input
+                        name={`scene_${index}_hint`}
+                        maxLength={300}
+                        placeholder="Ej. más corta, con otro ejemplo"
+                        className="mt-2 w-full border border-line bg-surface px-3 py-2 text-sm"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      name="scene"
+                      value={index}
+                      formAction={`/api/videos/${videoId}/scene`}
+                      className="border border-line px-4 py-2 text-sm transition-transform duration-150 ease-out hover:border-muted active:scale-[0.97]"
+                    >
+                      Regenerar esta escena
+                    </button>
+                  </div>
+                ) : null}
               </div>
               )}
               {presenter ? (

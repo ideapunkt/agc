@@ -584,3 +584,59 @@ function trimScenes(scenes: ScriptScene[], maxWords: number): ScriptScene[] {
     return { ...scene, narration: chunk.join(' ') }
   })
 }
+
+export type StockSceneRewrite = { narration: string; visualQuery: string; onScreenTitle: string }
+
+/** Valida la respuesta del modelo al reescribir una escena de stock; `null` si no sirve. */
+export function normalizeStockRewrite(raw: Partial<StockSceneRewrite> | undefined, current: ScriptScene): StockSceneRewrite | null {
+  const narration = String(raw?.narration || '').trim()
+  if (!narration) return null
+  const asked = String(raw?.visualQuery || '').trim()
+  const query = asked ? sanitizeVisualQuery(asked) : ''
+  return {
+    narration,
+    // Una query vacía no vale: se conserva la que ya tenía la escena.
+    visualQuery: query || current.visualQuery,
+    onScreenTitle: String(raw?.onScreenTitle || '').trim().slice(0, 60) || current.onScreenTitle || '',
+  }
+}
+
+/** Reescribe una sola escena de un video de stock (narración, título y búsqueda de clip). */
+export async function rewriteStockScene(input: {
+  prompt: string
+  language: string
+  title: string
+  scenes: ScriptScene[]
+  index: number
+  hint?: string
+}): Promise<StockSceneRewrite | null> {
+  const current = input.scenes[input.index]
+  if (!current) return null
+  const around = input.scenes
+    .map((s, i) => `${i === input.index ? '>>> ESCENA A REESCRIBIR' : `Escena ${i + 1}`}: ${s.narration} [búsqueda: ${s.visualQuery}]`)
+    .join('\n')
+  const prompt = `Eres guionista de videos con clips de stock. Reescribe UNA escena del guion para que quede mejor, sin cambiar de tema.
+
+Guion completo:
+${around}
+
+Pedido original del cliente:
+${input.prompt.slice(0, 3000)}
+
+Reglas:
+- Idioma de la narración y del título en pantalla: ${input.language}
+- Narración de largo parecido al actual (${current.narration.split(/\s+/).filter(Boolean).length} palabras), natural para voz, que encaje entre la anterior y la siguiente.
+- visualQuery: 3 a 6 palabras en INGLÉS para buscar video stock de acción REAL; distinta de la de las otras escenas.
+- onScreenTitle: etiqueta corta (máx 6 palabras).
+- No inventes cifras ni promesas que el pedido no mencione.
+${input.hint?.trim() ? `- Indicación del usuario (tiene prioridad): ${input.hint.trim().slice(0, 300)}\n` : ''}
+Responde SOLO JSON: { "narration": string, "visualQuery": string, "onScreenTitle": string }`
+  try {
+    const raw = await chatJson<Partial<StockSceneRewrite>>({ prompt, temperature: 0.7, timeoutMs: 25_000 })
+    return normalizeStockRewrite(raw, current)
+  } catch (err) {
+    if (isJobStoppedError(err)) throw err
+    console.warn('regenerar escena de stock falló:', err instanceof Error ? err.message : err)
+    return null
+  }
+}

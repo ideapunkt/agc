@@ -593,8 +593,9 @@ export async function regenerateMotionScene(
   if (!Number.isInteger(sceneIndex) || sceneIndex < 0 || sceneIndex >= draft.scenes.length) {
     throw new ReviewError('Escena inválida')
   }
-  if (!draft.scenes[sceneIndex]!.type) {
-    throw new ReviewError('Solo se pueden regenerar escenas de videos 100 % Remotion.')
+  // Las escenas de video de stock (sin tipo) también se reescriben; las de IA o presentador no.
+  if (!draft.scenes[sceneIndex]!.type && (video.kind !== 'stock_video' || isPresenterDraft(draft))) {
+    throw new ReviewError('Solo se pueden regenerar escenas de videos 100 % Remotion o de stock.')
   }
   return requeueWaitingJob(pb, video.id as string, 'scene', undefined, {
     regen_scene: sceneIndex,

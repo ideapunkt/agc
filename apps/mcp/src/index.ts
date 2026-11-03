@@ -687,7 +687,7 @@ function createAGCServer(tenant: Tenant) {
     'regenerate_scene',
     {
       description:
-        'Videos 100 % Remotion en gate=script: pide al LLM reescribir UNA escena (narración, tipo y datos) sin tocar las demás. Vuelve a pausar en el guión; revisa con get_job y aprueba con approve_stage. scene es el número de escena empezando en 1.',
+        'Videos 100 % Remotion o de stock en gate=script: pide al LLM reescribir UNA escena (narración y tipo/datos, o narración y búsqueda de clip en stock) sin tocar las demás. Vuelve a pausar en el guión; revisa con get_job y aprueba con approve_stage. scene es el número de escena empezando en 1.',
       inputSchema: {
         video_id: z.string().min(10),
         scene: z.number().int().min(1).max(40),

@@ -23,7 +23,7 @@ import {
   fetchUploadBytes,
   resolveVideoLook,
 } from '@agc/shared'
-import { writeScript } from './script.js'
+import { rewriteStockScene, writeScript } from './script.js'
 import { normalizeMotionScene, rewriteMotionScene, writeMotionScript } from './script-motion.js'
 import { themeFromImage } from './theme-from-image.js'
 import { describeImages, toVisionDataUrl, type ImageNote } from './image-notes.js'
@@ -154,7 +154,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
 
     let draft: VideoDraft | AssetsDraft
 
-    if (resumeFrom === 'scene' && motionMode && video.draft) {
+    if (resumeFrom === 'scene' && video.draft) {
       // Regenerar una sola escena: se reescribe y se vuelve a pausar en el guión.
       const current = videoDraftSchema.parse(video.draft)
       const index = Number(payload.regen_scene)
@@ -168,6 +168,34 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         message: `Reescribiendo la escena ${index + 1}`,
         line: `openrouter · escena ${index + 1}${payload.regen_hint ? ` · ${String(payload.regen_hint).slice(0, 60)}` : ''}`,
       })
+      if (!motionMode) {
+        const stock = await rewriteStockScene({
+          prompt,
+          language,
+          title: current.title,
+          scenes: current.scenes.map((scene) => ({
+            narration: scene.narration,
+            visualQuery: scene.visualQuery,
+            onScreenTitle: scene.onScreenTitle,
+          })),
+          index,
+          hint: payload.regen_hint,
+        })
+        if (stock) {
+          current.scenes[index] = { ...target, ...stock }
+          await ledger(pb, video.user, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL, scene: index })
+        }
+        await log({
+          phase: 'script',
+          percent: 16,
+          etaSec: 5,
+          message: stock ? `Escena ${index + 1} reescrita` : `No se pudo reescribir la escena ${index + 1}; queda como estaba`,
+          line: stock ? `escena ${index + 1} → ${stock.visualQuery}` : `escena ${index + 1} sin cambios`,
+        })
+        await pb.collection('videos').update(videoId, { draft: current, progress: logger.snapshot() })
+        await pauseReview(pb, job.id, videoId, 'script')
+        return { paused: true, gate: 'script' }
+      }
       const rewritten = await rewriteMotionScene({
         prompt,
         language,
