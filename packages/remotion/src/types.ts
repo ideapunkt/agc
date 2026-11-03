@@ -25,7 +25,7 @@ export type VideoLookProps = {
     ink: string
     style: 'glow' | 'grid' | 'flat'
     accent2?: string
-    display?: 'sans' | 'condensed'
+    display?: 'sans' | 'condensed' | 'serif' | 'geometric' | 'elegant' | 'mono' | 'grotesk'
     radius?: number
     card?: 'tint' | 'solid' | 'outline'
     motif?: 'none' | 'rings' | 'circles'

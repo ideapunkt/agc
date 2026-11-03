@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fontStack, isUppercaseFont, SANS } from './fonts'
+
+test('sans y los valores desconocidos usan la fuente del sistema', () => {
+  assert.equal(fontStack('sans'), SANS)
+  assert.equal(fontStack(undefined), SANS)
+  assert.equal(fontStack('inventada'), SANS)
+})
+
+test('cada tipografía de look incluye su familia en la pila (aunque falle la descarga)', () => {
+  const expected: Record<string, string> = {
+    condensed: 'Bebas Neue',
+    serif: 'Playfair Display',
+    geometric: 'Poppins',
+    elegant: 'Cormorant Garamond',
+    mono: 'Space Mono',
+    grotesk: 'Space Grotesk',
+  }
+  for (const [display, family] of Object.entries(expected)) {
+    assert.ok(fontStack(display).includes(family), `${display} → ${fontStack(display)}`)
+  }
+})
+
+test('solo condensed y elegant llevan los titulares en mayúsculas', () => {
+  const upper = ['condensed', 'elegant', 'serif', 'geometric', 'mono', 'grotesk', 'sans'].filter((display) =>
+    isUppercaseFont(fontStack(display)),
+  )
+  assert.deepEqual(upper, ['condensed', 'elegant'])
+})

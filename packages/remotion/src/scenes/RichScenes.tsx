@@ -203,7 +203,7 @@ export const ProgressScene: React.FC<ContentProps> = ({ scene, vertical, look })
             <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`color-mix(in srgb, ${look.surface.ink} 14%, transparent)`} strokeWidth={stroke} />
             <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={theme.accent} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - (value / 100) * p)} />
           </svg>
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.26, fontWeight: 900, fontVariantNumeric: 'tabular-nums' }}>{shown}%</div>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.26, fontWeight: 900, fontVariantNumeric: 'lining-nums tabular-nums' }}>{shown}%</div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: L.gap * 0.6, alignItems: vertical ? 'center' : 'flex-start', textAlign: vertical ? 'center' : 'left' }}>
           <Label value={scene.label} theme={theme} vertical={vertical} />

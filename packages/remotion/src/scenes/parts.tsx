@@ -5,7 +5,7 @@ import type { ResolvedLook } from '../look'
 import { EASE_OUT, revealStyle } from '../motion'
 import type { SceneProps } from '../types'
 import type { SceneTheme } from './Backdrop'
-import { loadFont as loadBebas } from '@remotion/google-fonts/BebasNeue'
+import { fontStack, isUppercaseFont, SANS } from '../fonts'
 
 export type ContentProps = { scene: SceneProps; vertical: boolean; look: ResolvedLook }
 
@@ -17,17 +17,10 @@ export function list(value: unknown): string[] {
   return Array.isArray(value) ? value.map((v) => text(v)).filter(Boolean) : []
 }
 
-export const FONT = 'ui-sans-serif, system-ui, sans-serif'
-const CONDENSED_FALLBACK = '"Bebas Neue", "Oswald", Impact, "Arial Narrow", sans-serif'
-
-/** Familia de las escenas gráficas del look. La condensada se carga solo cuando el look la pide. */
+export const FONT = SANS
+/** Familia de las escenas gráficas del look; la fuente se descarga solo si el look la pide. */
 export function displayFamily(look: ResolvedLook): string {
-  if (look.surface.display !== 'condensed') return FONT
-  try {
-    return `${loadBebas('normal', { weights: ['400'], subsets: ['latin'] }).fontFamily}, ${CONDENSED_FALLBACK}`
-  } catch {
-    return CONDENSED_FALLBACK
-  }
+  return fontStack(look.surface.display)
 }
 
 /** Estilo de tarjeta del look. `emphasis` marca la segunda columna / el elemento destacado. */
@@ -92,7 +85,9 @@ export const Frame: React.FC<{
         gap: L.gap,
         fontFamily: font,
         color: ink,
-        textTransform: font === FONT ? undefined : 'uppercase',
+        textTransform: isUppercaseFont(font) ? 'uppercase' : undefined,
+        // Playfair y Cormorant dibujan cifras de estilo antiguo (desiguales): se fuerzan alineadas.
+        fontVariantNumeric: 'lining-nums',
       }}
     >
       {children}

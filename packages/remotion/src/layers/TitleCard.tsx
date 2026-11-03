@@ -13,7 +13,9 @@ export const TitleCard: React.FC<{
   style: VideoLookProps['titleStyle']
   /** Tinta oscura cuando todo el video son escenas gráficas sobre fondo claro. */
   ink?: string
-}> = ({ title, sourceDomain, vertical, brandName, accent, style, ink }) => {
+  /** Tipografía del look (pila CSS); sin ella se usa la del sistema. */
+  font?: string
+}> = ({ title, sourceDomain, vertical, brandName, accent, style, ink, font }) => {
   const frame = useCurrentFrame()
   const layout = layoutFor(vertical)
   if (!title || style === 'none') return null
@@ -30,7 +32,7 @@ export const TitleCard: React.FC<{
           opacity: 1 - exit,
           transform: `translateY(${(-14 * exit).toFixed(2)}px)`,
           color: ink || '#fff',
-          fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+          fontFamily: font || 'ui-sans-serif, system-ui, sans-serif',
           textAlign: 'center',
         }}
       >
@@ -76,7 +78,7 @@ export const TitleCard: React.FC<{
           bottom: layout.whisper.bottom,
           opacity: 1 - exit,
           color: ink || 'rgba(255,255,255,0.88)',
-          fontFamily: 'ui-serif, Georgia, serif',
+          fontFamily: font || 'ui-serif, Georgia, serif',
           textAlign: 'center',
         }}
       >
@@ -116,7 +118,7 @@ export const TitleCard: React.FC<{
         opacity: 1 - exit,
         transform: `translateX(${(-28 * exit).toFixed(2)}px)`,
         color: ink || '#fff',
-        fontFamily: 'system-ui, sans-serif',
+        fontFamily: font || 'system-ui, sans-serif',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>

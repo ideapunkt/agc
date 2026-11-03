@@ -50,7 +50,7 @@ export function sanitizeTheme(raw: Record<string, unknown> | undefined): ThemeOv
       ink,
       style: pick(raw?.style, ['glow', 'grid', 'flat'] as const, 'flat'),
       ...(accent2 ? { accent2 } : {}),
-      display: pick(raw?.display, ['sans', 'condensed'] as const, 'sans'),
+      display: pick(raw?.display, ['sans', 'condensed', 'serif', 'geometric', 'elegant', 'mono', 'grotesk'] as const, 'sans'),
       radius: Number.isFinite(radius) ? Math.max(0, Math.min(999, Math.round(radius))) : 18,
       card: pick(raw?.card, ['tint', 'solid', 'outline'] as const, 'tint'),
       motif: pick(raw?.motif, ['none', 'rings', 'circles'] as const, 'none'),
@@ -69,7 +69,7 @@ Responde SOLO JSON con estas claves:
   "accent": color de acento principal en hex (el más llamativo),
   "accent2": segundo color de la paleta en hex, o null,
   "style": "flat" (fondo liso) | "glow" (degradado con luces) | "grid" (rejilla),
-  "display": "condensed" si los titulares son tipografía condensada muy alta en mayúsculas, si no "sans",
+  "display": tipografía de los titulares: "condensed" (condensada muy alta en mayúsculas), "serif" (con serifas, estilo editorial o periódico), "elegant" (serif fina y espaciada en mayúsculas), "geometric" (sans redondeada y muy gruesa), "mono" (monoespaciada), "grotesk" (sans moderna de líneas limpias) o "sans" (sans neutra, por defecto),
   "card": "solid" si usa bloques de color rellenos, "outline" si usa solo contornos finos, "tint" si usa tarjetas translúcidas,
   "radius": esquinas de las tarjetas en px (0 a 999; 999 = totalmente redondas),
   "motif": "circles" si hay círculos grandes de color como elemento gráfico, "rings" si hay anillos finos decorativos, si no "none"

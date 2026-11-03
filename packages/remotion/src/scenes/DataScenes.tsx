@@ -99,7 +99,7 @@ export const ChartScene: React.FC<ContentProps> = ({ scene, vertical, look }) =>
             <div key={i} style={{ ...revealStyle(frame, { delay: start - 4, kind: 'snappy', dx: -24 }) }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: L.body * 0.62, marginBottom: 6 }}>
                 <span style={{ fontWeight: 600 }}>{row.label}</span>
-                <span style={{ fontWeight: 800, color: theme.accent, fontVariantNumeric: 'tabular-nums' }}>
+                <span style={{ fontWeight: 800, color: theme.accent, fontVariantNumeric: 'lining-nums tabular-nums' }}>
                   {shown.toLocaleString('es-ES')}
                   {unit}
                 </span>

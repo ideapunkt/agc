@@ -3,6 +3,7 @@ import { AbsoluteFill, Audio, interpolate, useCurrentFrame } from 'remotion'
 import { layoutFor } from '../layout'
 import type { ResolvedLook } from '../look'
 import { EASE_OUT, EASE_SLOW, revealStyle } from '../motion'
+import { fontStack } from '../fonts'
 import { enterStyle, isOverlapTransition, tailStyle, type LookTransition } from '../transitions'
 import type { NewsVideoProps, SceneProps } from '../types'
 import { mediaSrc } from '../util'
@@ -145,7 +146,12 @@ export const SceneLayer: React.FC<{
             left: layout.sceneTitle.side,
             right: layout.sceneTitle.side,
             ...sceneTitleMotion,
-            fontFamily: look.titleStyle === 'headline' ? 'ui-sans-serif, system-ui, sans-serif' : 'system-ui, sans-serif',
+            fontFamily:
+              look.surface.display && look.surface.display !== 'sans'
+                ? fontStack(look.surface.display)
+                : look.titleStyle === 'headline'
+                  ? 'ui-sans-serif, system-ui, sans-serif'
+                  : 'system-ui, sans-serif',
             fontSize: look.titleStyle === 'headline' ? layout.sceneTitle.fontSizeHeadline : layout.sceneTitle.fontSize,
             letterSpacing: look.titleStyle === 'whisper' ? '0.28em' : '0.16em',
             textTransform: 'uppercase',

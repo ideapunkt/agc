@@ -12,7 +12,7 @@ export const themeSchema = z.object({
     ink: hexColor,
     style: z.enum(['glow', 'grid', 'flat']),
     accent2: hexColor.optional(),
-    display: z.enum(['sans', 'condensed']),
+    display: z.enum(['sans', 'condensed', 'serif', 'geometric', 'elegant', 'mono', 'grotesk']),
     radius: z.number().min(0).max(999),
     card: z.enum(['tint', 'solid', 'outline']),
     motif: z.enum(['none', 'rings', 'circles']),

@@ -49,7 +49,7 @@ const StatScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
           fontWeight: 900,
           lineHeight: 0.95,
           letterSpacing: '-0.03em',
-          fontVariantNumeric: 'tabular-nums',
+          fontVariantNumeric: 'lining-nums tabular-nums',
           ...revealStyle(frame, { delay: 2, kind: 'bouncy', scale: 0.9, dy: 20 }),
         }}
       >

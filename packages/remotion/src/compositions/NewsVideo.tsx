@@ -5,6 +5,7 @@ import { SceneLayer } from '../layers/SceneLayer'
 import { ContactStrip, CornerLogo } from '../layers/Overlays'
 import { TitleCard } from '../layers/TitleCard'
 import { INTRO_FRAMES, OUTRO_FRAMES, bumperExtra, resolveLook } from '../look'
+import { fontStack } from '../fonts'
 import { transitionOverlapFrames, isOverlapTransition, pairTransition } from '../transitions'
 import type { NewsVideoProps } from '../types'
 import { mediaSrc } from '../util'
@@ -154,6 +155,7 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
           accent={look.accent}
           style={look.titleStyle}
           ink={lightOnly ? look.surface.ink : undefined}
+          font={look.surface.display && look.surface.display !== 'sans' ? fontStack(look.surface.display) : undefined}
         />
         {logoSrc ? <CornerLogo logoSrc={logoSrc} vertical={vertical} opacity={look.logoOpacity} /> : null}
         {look.contactStrip && (contactUrl || contactPhone) ? (
