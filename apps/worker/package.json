@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "bench:render": "node --import tsx src/bench/render.ts",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "gallery:render": "node --import tsx src/gallery/render.ts",
     "render:stats": "node --env-file=../../.env.local --import tsx src/render-stats.ts"
   },
   "dependencies": {

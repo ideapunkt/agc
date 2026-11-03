@@ -496,6 +496,14 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
       </div>
 
       <VideoLookEditor orientation={orientation} defaultLook={lookKey} onChange={setLookKey} />
+      {motionOnly ? (
+        <p className="text-xs text-muted">
+          ¿Quieres ver cómo se dibuja cada escena en cada look?{' '}
+          <a href="/app/galeria" className="text-accent">
+            Abrir la galería
+          </a>
+        </p>
+      ) : null}
 
       {bumper !== 'none' ? (
         <BumperLookEditor

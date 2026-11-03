@@ -40,13 +40,13 @@ export async function withRenderSlot<T>(fn: () => Promise<T>, onWait?: () => voi
   }
 }
 
-function chromeExecutable() {
+export function chromeExecutable() {
   return process.env.REMOTION_CHROME_EXECUTABLE
     ? { browserExecutable: process.env.REMOTION_CHROME_EXECUTABLE }
     : {}
 }
 
-const compositorLimits = {
+export const compositorLimits = {
   offthreadVideoThreads: 1,
   offthreadVideoCacheSizeInBytes: OFFTHREAD_CACHE_BYTES,
   chromiumOptions: {

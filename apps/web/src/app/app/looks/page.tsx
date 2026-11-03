@@ -29,7 +29,11 @@ export default async function LooksPage({
       <p className="mt-6 font-mono text-xs tracking-[0.18em] text-accent uppercase">Estilos guardados</p>
       <h1 className="mt-2 text-3xl font-semibold">Mis looks</h1>
       <p className="mt-2 max-w-2xl text-muted">
-        Se crean al subir una imagen de referencia en un video 100 % Remotion y ponerle nombre. Aquí los
+        Para ver cómo se ven los looks integrados, mira la{' '}
+        <a href="/app/galeria" className="text-accent">
+          galería
+        </a>
+        . Los tuyos se crean al subir una imagen de referencia en un video 100 % Remotion y ponerle nombre. Aquí los
         renombras o los borras; los videos ya generados no cambian.
       </p>
 

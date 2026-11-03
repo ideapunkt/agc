@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #35):**
+**Avance (actualizado tras el cambio #36):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -252,7 +252,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Ampliar a ~12 plantillas y ~12 tipos de escena.
 - [ ] Previews pre-renderizados / Player en la UI.
 - [~] Selector de plantilla y de modo en creación y revisión: hecho en la creación del video de stock (web: campo "Tipo de video"; MCP: `visualMode` y `list_visual_modes`; cambio #17). Falta mostrarlo en revisión, un selector de plantilla con vista previa y que los modos con IA aparezcan cuando existan.
-- [ ] Página con la galería de looks y escenas (vistas previas) para elegir y para documentar el catálogo.
+- [x] Galería de looks y escenas: `/app/galeria` muestra 13 tipos de escena en los 7 looks (91 stills verticales pre-renderizados en `apps/web/public/gallery`, ~1 MB). Se regeneran con `npm run gallery:render -w @agc/worker` (≈1 min) cuando cambian looks o escenas; la página avisa de los looks sin vista previa. Cambio #36. Falta previsualizar horizontal y con movimiento (Player).
 - [x] Looks propios en el MCP: `list_looks` (integrados + propios), `custom_look_id` en `create_stock_video` y `rename_custom_look` / `delete_custom_look`. Cambio #35.
 - [x] Borrar y renombrar los looks propios: página `/app/looks` (con confirmación al borrar) y funciones `renameCustomLook` / `deleteCustomLook` con comprobación de cuenta. Si un look se borra con un video en cola, el worker sigue con el look base. Cambio #35.
 
@@ -358,6 +358,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 33 | 8 | Primeras pruebas automáticas con `node:test` + tsx (sin dependencias nuevas): 17 casos sobre `normalizeMotionScene` (caídas a `title`, recortes, split/gallery con imágenes), `fallbackMotionScript` y `sanitizeTheme` (contraste, valores de catálogo, radio, accent2). Comando `npm test -w @agc/worker`. | `apps/worker/src/pipeline/{script-motion,theme-from-image}.test.ts`, `apps/worker/package.json` |
 | 34 | 3 | Subtítulos con palabra activa: `groupCaptions` conserva el tiempo de cada palabra de ElevenLabs (`words`), `fitSpeechToClip` los reescala con `scaleSpan` al acelerar el audio, `voice-render.ts` los pasa a Remotion en frames y `CaptionCueView` pinta la activa con el acento del look (con un salto de escala de 5 frames), las dichas en blanco y las pendientes al 62 %. Nueva opción `highlight` en `captionLook` (por defecto encendida; casilla en el editor de subtítulos; los videos sin tiempos muestran la frase entera). Verificado con stills (encendido y apagado), typecheck y 3 pruebas nuevas (20 en total). | `packages/remotion/src/layers/{Captions,SceneLayer}.tsx`, `packages/remotion/src/types.ts`, `packages/shared/src/captions.ts`, `apps/worker/src/pipeline/{tts,assemble,voice-render,captions.test}.ts`, `apps/web/src/components/CaptionLookEditor.tsx`, `apps/web/src/app/api/videos/[id]/captions/route.ts` |
 | 35 | 7 | Gestión de looks propios: `renameCustomLook` y `deleteCustomLook` en shared (solo de la propia cuenta); página `/app/looks` con muestras de color, renombrar y borrar con confirmación, más rutas `/api/looks/[id]/{rename,delete}`; enlace desde el selector de estilo guardado. MCP: `list_looks`, `rename_custom_look`, `delete_custom_look` y `custom_look_id`. El worker tolera un look borrado con el video en cola. Probado: 4 pruebas nuevas con PocketBase falso (24 en total), typecheck y `next build`. Sin probar contra la base real. | `packages/shared/src/custom-looks.ts`, `apps/web/src/app/{app/looks/page.tsx,api/looks}`, `apps/web/src/components/CreateProjectHub.tsx`, `apps/mcp/src/index.ts`, `apps/worker/src/{pipeline/produce.ts,custom-looks.test.ts}` |
+| 36 | 7 | Galería de looks y escenas: `apps/worker/src/gallery/render.ts` hace un solo bundle y un `renderStill` por escena y look (media 72 de 96 frames, JPEG a mitad de tamaño) con datos de ejemplo de los 13 tipos gráficos; guarda manifest. Página `/app/galeria` (carrusel por look) enlazada desde `/app/looks` y desde el formulario 100 % Remotion. `compositorLimits` y `chromeExecutable` pasan a exportarse de `render.ts`. Verificado con una hoja de contacto (peach, editorial, news, minimal, social, cinematic), typecheck y `next build`; la página no se abrió con sesión. | `apps/worker/src/gallery/render.ts`, `apps/worker/src/pipeline/render.ts`, `apps/web/src/app/app/{galeria,looks}/page.tsx`, `apps/web/public/gallery/**`, `apps/web/src/components/CreateProjectHub.tsx` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.
