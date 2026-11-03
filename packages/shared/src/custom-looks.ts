@@ -37,11 +37,33 @@ export async function listCustomLooks(pb: PocketBase, accountId: string): Promis
 }
 
 export async function getCustomLook(pb: PocketBase, accountId: string, id: string): Promise<CustomLookRow> {
-  const row = await pb.collection('custom_looks').getOne(id)
-  if (String(row.account) !== accountId) throw new Error('Ese look no es de esta cuenta.')
+  const row = await getOwnedRow(pb, accountId, id)
   const parsed = toRow(row)
   if (!parsed) throw new Error('El look guardado está dañado.')
   return parsed
+}
+
+function cleanName(name: string) {
+  return name.trim().slice(0, 60)
+}
+
+export async function renameCustomLook(pb: PocketBase, accountId: string, id: string, name: string) {
+  const next = cleanName(name)
+  if (!next) throw new Error('El nombre no puede estar vacío.')
+  await getOwnedRow(pb, accountId, id)
+  await pb.collection('custom_looks').update(id, { name: next })
+  return { id, name: next }
+}
+
+export async function deleteCustomLook(pb: PocketBase, accountId: string, id: string) {
+  await getOwnedRow(pb, accountId, id)
+  await pb.collection('custom_looks').delete(id)
+}
+
+async function getOwnedRow(pb: PocketBase, accountId: string, id: string) {
+  const row = await pb.collection('custom_looks').getOne(id)
+  if (String(row.account) !== accountId) throw new Error('Ese look no es de esta cuenta.')
+  return row
 }
 
 export async function createCustomLook(
@@ -51,7 +73,7 @@ export async function createCustomLook(
   return pb.collection('custom_looks').create({
     account: opts.accountId,
     user: opts.userId,
-    name: opts.name.trim().slice(0, 60) || 'Look propio',
+    name: cleanName(opts.name) || 'Look propio',
     theme: opts.theme,
   })
 }

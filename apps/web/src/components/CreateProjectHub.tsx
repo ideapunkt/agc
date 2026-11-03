@@ -464,7 +464,10 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
               ))}
             </select>
             <span className="mt-1 block text-xs text-muted">
-              Si subes una referencia, esa tiene prioridad sobre el estilo guardado.
+              Si subes una referencia, esa tiene prioridad sobre el estilo guardado.{' '}
+              <a href="/app/looks" className="text-accent">
+                Gestionar mis looks
+              </a>
             </span>
           </label>
         ) : null}

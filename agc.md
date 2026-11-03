@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #34):**
+**Avance (actualizado tras el cambio #35):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -253,8 +253,8 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Previews pre-renderizados / Player en la UI.
 - [~] Selector de plantilla y de modo en creación y revisión: hecho en la creación del video de stock (web: campo "Tipo de video"; MCP: `visualMode` y `list_visual_modes`; cambio #17). Falta mostrarlo en revisión, un selector de plantilla con vista previa y que los modos con IA aparezcan cuando existan.
 - [ ] Página con la galería de looks y escenas (vistas previas) para elegir y para documentar el catálogo.
-- [ ] Exponer los looks propios de la cuenta en el MCP (`list_looks`) y aceptar `custom_look_id`.
-- [ ] Poder borrar y renombrar los looks propios guardados.
+- [x] Looks propios en el MCP: `list_looks` (integrados + propios), `custom_look_id` en `create_stock_video` y `rename_custom_look` / `delete_custom_look`. Cambio #35.
+- [x] Borrar y renombrar los looks propios: página `/app/looks` (con confirmación al borrar) y funciones `renameCustomLook` / `deleteCustomLook` con comprobación de cuenta. Si un look se borra con un video en cola, el worker sigue con el look base. Cambio #35.
 
 ### Fase 8 — Profundidad y consolidación
 - [ ] Blend modes, grano, viñeta animada, cortes en beat (`@remotion/media-utils`).
@@ -357,6 +357,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 32 | 1 | Modo guiado para `motion`: se quitó el rechazo en `enqueueStockVideo` y el selector `autoOnly` de la web. `ScriptReviewForm` muestra, para escenas con `type`, selector de tipo, rótulo y textarea JSON de `data`; `sceneDraftFromForm` los lee (JSON inválido da error claro). El worker pasa las escenas por `normalizeMotionScene` antes de voz y render. Probado: parseo del form, normalización y error de JSON; typecheck y `next build`. Sin probar con servicios reales. | `packages/shared/src/jobs.ts`, `apps/web/src/{components/{CreateProjectHub,ScriptReviewForm}.tsx,server/review-forms.ts}`, `apps/worker/src/pipeline/produce.ts`, `apps/mcp/src/index.ts` |
 | 33 | 8 | Primeras pruebas automáticas con `node:test` + tsx (sin dependencias nuevas): 17 casos sobre `normalizeMotionScene` (caídas a `title`, recortes, split/gallery con imágenes), `fallbackMotionScript` y `sanitizeTheme` (contraste, valores de catálogo, radio, accent2). Comando `npm test -w @agc/worker`. | `apps/worker/src/pipeline/{script-motion,theme-from-image}.test.ts`, `apps/worker/package.json` |
 | 34 | 3 | Subtítulos con palabra activa: `groupCaptions` conserva el tiempo de cada palabra de ElevenLabs (`words`), `fitSpeechToClip` los reescala con `scaleSpan` al acelerar el audio, `voice-render.ts` los pasa a Remotion en frames y `CaptionCueView` pinta la activa con el acento del look (con un salto de escala de 5 frames), las dichas en blanco y las pendientes al 62 %. Nueva opción `highlight` en `captionLook` (por defecto encendida; casilla en el editor de subtítulos; los videos sin tiempos muestran la frase entera). Verificado con stills (encendido y apagado), typecheck y 3 pruebas nuevas (20 en total). | `packages/remotion/src/layers/{Captions,SceneLayer}.tsx`, `packages/remotion/src/types.ts`, `packages/shared/src/captions.ts`, `apps/worker/src/pipeline/{tts,assemble,voice-render,captions.test}.ts`, `apps/web/src/components/CaptionLookEditor.tsx`, `apps/web/src/app/api/videos/[id]/captions/route.ts` |
+| 35 | 7 | Gestión de looks propios: `renameCustomLook` y `deleteCustomLook` en shared (solo de la propia cuenta); página `/app/looks` con muestras de color, renombrar y borrar con confirmación, más rutas `/api/looks/[id]/{rename,delete}`; enlace desde el selector de estilo guardado. MCP: `list_looks`, `rename_custom_look`, `delete_custom_look` y `custom_look_id`. El worker tolera un look borrado con el video en cola. Probado: 4 pruebas nuevas con PocketBase falso (24 en total), typecheck y `next build`. Sin probar contra la base real. | `packages/shared/src/custom-looks.ts`, `apps/web/src/app/{app/looks/page.tsx,api/looks}`, `apps/web/src/components/CreateProjectHub.tsx`, `apps/mcp/src/index.ts`, `apps/worker/src/{pipeline/produce.ts,custom-looks.test.ts}` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

@@ -12,6 +12,7 @@ import {
   STYLE_CATALOG,
   VISUAL_MODE_CATALOG,
   IMPLEMENTED_VISUAL_MODES,
+  VIDEO_LOOK_CATALOG,
   VIDEO_MODEL_CATALOG,
   approveVideoStage,
   assertAccountCanProduce,
@@ -33,6 +34,9 @@ import {
   updateRealEstatePhotos,
   stopVideoProduction,
   deleteVideoProject,
+  deleteCustomLook,
+  listCustomLooks,
+  renameCustomLook,
   AccountError,
   QuotaError,
   ReviewError,
@@ -209,6 +213,12 @@ const stockVideoSchema = {
     .describe(
       'Tipo de video: motion_stock (default, Remotion + clips de stock) o motion (100 % Remotion: todo por código, sin stock; en guiado pausa en el guión y se editan tipo y datos de cada escena). list_visual_modes.',
     ),
+  custom_look_id: z
+    .string()
+    .min(1)
+    .max(40)
+    .optional()
+    .describe('Solo visualMode=motion: id de un look propio guardado (list_looks). Tiene prioridad sobre videoLook.'),
 }
 
 const aiVideoSchema = {
@@ -274,6 +284,7 @@ function createAGCServer(tenant: Tenant) {
     duration_sec?: number
     videoLook?: 'news' | 'social' | 'cinematic' | 'corporate' | 'minimal' | 'peach' | 'editorial'
     visualMode?: 'motion_stock' | 'motion'
+    custom_look_id?: string
   }) => {
     try {
       const created = await enqueueStockVideo(pb, opts, { ...input, kind: 'stock_video' })
@@ -827,6 +838,63 @@ function createAGCServer(tenant: Tenant) {
         items: VIDEO_MODEL_CATALOG,
         hint: 'create_ai_video({ ..., video_model: "bytedance/seedance-2.0-fast" })',
       })
+    },
+  )
+
+  server.registerTool(
+    'list_looks',
+    {
+      description:
+        'Looks disponibles: los integrados (create_stock_video({ videoLook })) y los propios de la cuenta, creados desde una imagen de referencia (create_stock_video({ visualMode: "motion", custom_look_id })).',
+    },
+    async () => {
+      try {
+        const custom = await listCustomLooks(pb, tenant.accountId).catch(() => [])
+        return jsonResult({
+          builtin: VIDEO_LOOK_CATALOG.map((look) => ({ key: look.key, label: look.label, note: look.note })),
+          custom: custom.map((look) => ({
+            id: look.id,
+            name: look.name,
+            tone: look.theme.surface.tone,
+            colors: [look.theme.surface.bg, look.theme.surface.ink, look.theme.accent, look.theme.surface.accent2].filter(Boolean),
+          })),
+          hint: 'Renombrar: rename_custom_look. Borrar: delete_custom_look. Crear uno nuevo: subir una referencia en la web (visualMode motion).',
+        })
+      } catch (err) {
+        return errorResult(err, 'No se pudieron listar los looks.')
+      }
+    },
+  )
+
+  server.registerTool(
+    'rename_custom_look',
+    {
+      description: 'Cambia el nombre de un look propio guardado (id de list_looks).',
+      inputSchema: { id: z.string().min(1).max(40), name: z.string().min(1).max(60) },
+    },
+    async ({ id, name }) => {
+      try {
+        return jsonResult(await renameCustomLook(pb, tenant.accountId, id, name))
+      } catch (err) {
+        return errorResult(err, 'No se pudo renombrar el look.')
+      }
+    },
+  )
+
+  server.registerTool(
+    'delete_custom_look',
+    {
+      description:
+        'Borra un look propio guardado. Los videos ya generados no cambian; uno en cola que lo use sigue con el look base.',
+      inputSchema: { id: z.string().min(1).max(40) },
+    },
+    async ({ id }) => {
+      try {
+        await deleteCustomLook(pb, tenant.accountId, id)
+        return jsonResult({ deleted: id })
+      } catch (err) {
+        return errorResult(err, 'No se pudo borrar el look.')
+      }
     },
   )
 

@@ -109,7 +109,13 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   let themeOverride: ThemeOverride | null = null
   const accountId = String(video.account || '')
   if (motionMode && typeof payload.custom_look_id === 'string' && payload.custom_look_id && accountId) {
-    themeOverride = (await getCustomLook(pb, accountId, payload.custom_look_id)).theme
+    // Si el look se borró o renombró mientras el video esperaba turno, sigue con el look base.
+    themeOverride = await getCustomLook(pb, accountId, payload.custom_look_id)
+      .then((row) => row.theme)
+      .catch((err) => {
+        console.warn('look guardado no disponible; se usa el look base:', err instanceof Error ? err.message : err)
+        return null
+      })
   } else if (motionMode && typeof payload.style_upload_id === 'string' && payload.style_upload_id) {
     const upload = await getUpload(pb, payload.style_upload_id)
     const { bytes, contentType } = await fetchUploadBytes(pb, upload)
