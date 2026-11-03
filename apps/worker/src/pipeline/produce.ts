@@ -22,7 +22,7 @@ import {
   resolveVideoLook,
 } from '@agc/shared'
 import { writeScript } from './script.js'
-import { writeMotionScript } from './script-motion.js'
+import { normalizeMotionScene, writeMotionScript } from './script-motion.js'
 import { themeFromImage } from './theme-from-image.js'
 import { describeImages, toVisionDataUrl, type ImageNote } from './image-notes.js'
 import { downloadStockClip } from './stock.js'
@@ -316,6 +316,18 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     }
 
     const assetsDraft = assetsDraftSchema.parse({ ...draft, captionLook, bumperLook, videoLook: videoLook.key })
+    if (motionMode) {
+      // El usuario pudo editar tipo y datos en la revisión: se dejan en algo que Remotion sabe dibujar.
+      // split/gallery ya guardan rutas de archivo (no números), así que se respetan tal cual.
+      assetsDraft.scenes = assetsDraft.scenes.map((scene) => {
+        if (!scene.type || scene.type === 'split' || scene.type === 'gallery') return scene
+        const fixed = normalizeMotionScene(
+          { narration: scene.narration, type: scene.type, label: scene.label, data: scene.data },
+          assetsDraft.title,
+        )
+        return { ...scene, type: fixed.type, label: fixed.label, data: fixed.data }
+      })
+    }
     await voiceAndRender({
       pb,
       logger,

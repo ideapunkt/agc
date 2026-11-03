@@ -106,30 +106,18 @@ export function CreateProjectHub({ catalog }: { catalog: HubCatalog }) {
   )
 }
 
-function ModeField({
-  defaultValue = 'guided',
-  autoOnly = false,
-}: {
-  defaultValue?: string
-  autoOnly?: boolean
-}) {
+function ModeField({ defaultValue = 'guided' }: { defaultValue?: string }) {
   return (
     <label className="block">
       <span className={labelClass}>Modo</span>
       <select
-        key={autoOnly ? 'auto' : 'any'}
         name="mode"
-        defaultValue={autoOnly ? 'auto' : defaultValue}
+        defaultValue={defaultValue}
         className={fieldClass}
       >
-        {autoOnly ? null : <option value="guided">Guiado (revisar etapas)</option>}
+        <option value="guided">Guiado (revisar etapas)</option>
         <option value="auto">Auto (sin pausas)</option>
       </select>
-      {autoOnly ? (
-        <span className="mt-1 block text-xs text-muted">
-          El modo guiado todavía no está disponible con 100 % Remotion.
-        </span>
-      ) : null}
     </label>
   )
 }
@@ -485,7 +473,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <VisualModeField value={visualMode} onChange={setVisualMode} />
-        <ModeField autoOnly={motionOnly} />
+        <ModeField />
         <OrientationField value={orientation} onChange={setOrientation} />
         <DurationField
           value={durationSec}

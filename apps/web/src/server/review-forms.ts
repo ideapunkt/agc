@@ -18,6 +18,23 @@ function text(form: FormData, key: string, fallback = '') {
   return value === null ? fallback : String(value).trim()
 }
 
+/** Escena gráfica del modo `motion`: tipo, etiqueta y datos (JSON editable) de la escena `i`. */
+function motionSceneFromForm(form: FormData, i: number) {
+  const type = text(form, `scene_${i}_type`)
+  if (!type) return {}
+  const raw = text(form, `scene_${i}_data`)
+  let data: Record<string, unknown> | undefined
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed as Record<string, unknown>
+    } catch {
+      throw new Error(`Escena ${i + 1}: los datos no son un JSON válido.`)
+    }
+  }
+  return { type, label: text(form, `scene_${i}_label`), ...(data ? { data } : {}) }
+}
+
 /** Escenas de guión/clips/imágenes: mismos campos, distintos gates. */
 export function sceneDraftFromForm(form: FormData) {
   const sceneCount = Number(form.get('scene_count') || 0)
@@ -27,6 +44,7 @@ export function sceneDraftFromForm(form: FormData) {
       narration: text(form, `scene_${i}_narration`),
       visualQuery: text(form, `scene_${i}_visualQuery`),
       onScreenTitle: text(form, `scene_${i}_onScreenTitle`),
+      ...motionSceneFromForm(form, i),
       ...(form.has(`scene_${i}_imagePrompt`)
         ? { imagePrompt: text(form, `scene_${i}_imagePrompt`) }
         : {}),

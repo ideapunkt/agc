@@ -207,7 +207,7 @@ const stockVideoSchema = {
     .enum(['motion_stock', 'motion'])
     .optional()
     .describe(
-      'Tipo de video: motion_stock (default, Remotion + clips de stock) o motion (100 % Remotion: todo por código, sin stock; solo mode=auto). list_visual_modes.',
+      'Tipo de video: motion_stock (default, Remotion + clips de stock) o motion (100 % Remotion: todo por código, sin stock; en guiado pausa en el guión y se editan tipo y datos de cada escena). list_visual_modes.',
     ),
 }
 

@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #31):**
+**Avance (actualizado tras el cambio #32):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -195,7 +195,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [x] Comprobar al arrancar el worker que ffmpeg existe, que el Chrome fijado por variable es ejecutable y que hay disco libre (`apps/worker/src/preflight.ts`; error si falta ffmpeg, el Chrome fijado o hay menos de 512 MB; aviso si quedan menos de 2 GB o no hay Chrome fijado). Cambio #28.
 - [x] Limpiar carpetas de trabajo viejas: `cleanup.ts` borra las de `/tmp/agc-work` con más de 6 h (`WORK_DIR_MAX_AGE_HOURS`) al arrancar y cada hora. El bundle de Remotion es una sola carpeta que se reemplaza en cada render, así que no se acumula. Cambio #31.
 - [x] Un solo render de Remotion a la vez por worker (`withRenderSlot` en `render.ts`; cambio #28). Cubre el video y las placas sociales; el job avisa cada 15 s mientras espera turno.
-- [ ] Modo guiado para `motion` (hoy se rechaza): pausa para revisar escenas gráficas y editar sus datos antes de la voz.
+- [x] Modo guiado para `motion`: pausa tras el guión (gate `script`); en la revisión se edita por escena el tipo, el rótulo y los datos (JSON), y al aprobar el worker sanea los datos (cifra sin valor o lista de un ítem caen a título; split/gallery se respetan) antes de la voz. Cambio #32. Falta una edición de datos con campos por tipo en vez de JSON.
 
 ### Fase 2 — Transiciones y cortes
 - [x] Transiciones reales entre escenas, sin depender de `@remotion/transitions`: la escena entrante cubre la cola visual de la anterior (video continúa, sin audio), así el audio y los subtítulos **no se desfasan**.
@@ -354,6 +354,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 29 | 1 | Métricas por render persistentes: nueva colección `render_metrics` (migración 018, aplicar con `npm run db:migrate`). `voice-render.ts` registra cada montaje (motor remotion/ffmpeg, intentos, si hubo fallback, segundos de render, duración del video, escenas, MB, modo, look, error). `renderStats(pb, días)` resume tasa de fallback, tiempo medio y segundos de render por segundo de video. | `pocketbase/migrations/018_render_metrics.js`, `packages/shared/src/render-metrics.ts`, `apps/worker/src/pipeline/voice-render.ts` |
 | 30 | 1 | Comando `render:stats` en el worker: imprime montajes correctos/fallidos, tasa de fallback a ffmpeg, reintentos, tiempo medio y segundos de render por segundo de video, agrupado por motor · modo · orientación. Carga `.env.local` como `dev`. Probado contra PocketBase real (0 montajes por ahora). | `apps/worker/src/render-stats.ts`, `apps/worker/package.json` |
 | 31 | 1 | Limpieza de carpetas de trabajo: `startWorkDirCleanup` (arranque + cada hora) borra `/tmp/agc-work/<video>` sin tocar en más de 6 h, que son de jobs que murieron. Probado con una carpeta de 10 h (borrada) y una reciente (conservada). | `apps/worker/src/{cleanup,index}.ts` |
+| 32 | 1 | Modo guiado para `motion`: se quitó el rechazo en `enqueueStockVideo` y el selector `autoOnly` de la web. `ScriptReviewForm` muestra, para escenas con `type`, selector de tipo, rótulo y textarea JSON de `data`; `sceneDraftFromForm` los lee (JSON inválido da error claro). El worker pasa las escenas por `normalizeMotionScene` antes de voz y render. Probado: parseo del form, normalización y error de JSON; typecheck y `next build`. Sin probar con servicios reales. | `packages/shared/src/jobs.ts`, `apps/web/src/{components/{CreateProjectHub,ScriptReviewForm}.tsx,server/review-forms.ts}`, `apps/worker/src/pipeline/produce.ts`, `apps/mcp/src/index.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

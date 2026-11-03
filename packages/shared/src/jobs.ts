@@ -104,9 +104,6 @@ export async function enqueueStockVideo(
   const brand = brandFields(input)
   const durationSec = parseDurationSec(input.duration_sec ?? DEFAULT_DURATION_SEC)
   const videoLook = findVideoLook(input.videoLook)
-  if (input.visualMode === 'motion' && mode === 'guided') {
-    throw new Error('El modo guiado todavía no está disponible con 100 % Remotion')
-  }
   const uploadIds = input.visualMode === 'motion' ? input.upload_ids || [] : []
   const styleUploadId = input.visualMode === 'motion' ? input.style_upload_id : undefined
   const customLookId = input.visualMode === 'motion' && !styleUploadId ? input.custom_look_id : undefined
