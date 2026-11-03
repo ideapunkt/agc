@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { bundle } from '@remotion/bundler'
 import { makeCancelSignal, renderMedia, renderStill, selectComposition } from '@remotion/renderer'
 import { fileURLToPath } from 'node:url'
+import { runIsolated } from './isolated.js'
 import { basename, dirname, extname, join } from 'node:path'
 
 const exec = promisify(execFile)
@@ -127,7 +128,7 @@ export async function bundleRemotion(publicDir: string) {
   })
 }
 
-async function renderAgcVideoNow(opts: {
+export async function renderAgcVideoNow(opts: {
   props: RenderProps
   outputPath: string
   publicDir: string
@@ -240,17 +241,37 @@ async function renderAgcVideoNow(opts: {
   }
 }
 
+/** Límites del render aislado; `RENDER_ISOLATED=0` vuelve a renderizar dentro del propio worker. */
+export function isolatedLimits(totalFrames: number) {
+  const seconds = totalFrames / VIDEO_FPS
+  return {
+    // Mismo cálculo que el tiempo máximo de `renderMedia`, más margen para el bundle y la codificación.
+    timeoutMs: Math.max(12 * 60 * 1000, Math.round(seconds * 8000) + 8 * 60 * 1000) + 3 * 60 * 1000,
+    maxRssMb: Number(process.env.RENDER_MAX_RSS_MB || 0),
+    maxHeapMb: Number(process.env.RENDER_MAX_HEAP_MB || 3072),
+  }
+}
+
 export function renderAgcVideo(opts: Parameters<typeof renderAgcVideoNow>[0]) {
+  const onWait = () =>
+    opts.onProgress?.({
+      percent: 1,
+      etaSec: null,
+      renderedFrames: 0,
+      encodedFrames: 0,
+      stitchStage: 'queued',
+    })
+  if (process.env.RENDER_ISOLATED === '0') return withRenderSlot(() => renderAgcVideoNow(opts), onWait)
+  const totalFrames = opts.props.scenes.reduce((sum, scene) => sum + scene.durationInFrames, 0) + 600
   return withRenderSlot(
-    () => renderAgcVideoNow(opts),
     () =>
-      opts.onProgress?.({
-        percent: 1,
-        etaSec: null,
-        renderedFrames: 0,
-        encodedFrames: 0,
-        stitchStage: 'queued',
+      runIsolated({
+        script: fileURLToPath(new URL('./render-child.ts', import.meta.url)),
+        payload: { props: opts.props, outputPath: opts.outputPath, publicDir: opts.publicDir },
+        onProgress: opts.onProgress,
+        ...isolatedLimits(totalFrames),
       }),
+    onWait,
   )
 }
 
