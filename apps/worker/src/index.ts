@@ -1,5 +1,6 @@
 import http from 'node:http'
 import { appendProgress, authAsSuperuser, createServiceClient } from '@agc/shared'
+import { startWorkDirCleanup } from './cleanup.js'
 import { preflight } from './preflight.js'
 import { claimNextJob, releaseOrphanClaims, releaseStaleClaims } from './queue.js'
 import { produceVideo } from './pipeline/produce.js'
@@ -31,6 +32,8 @@ if (checks.errors.length) {
   console.error('[preflight] El worker no arranca hasta resolver lo anterior.')
   process.exit(1)
 }
+
+startWorkDirCleanup()
 
 const pb = createServiceClient()
 await authAsSuperuser(pb)

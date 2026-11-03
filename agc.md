@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #30):**
+**Avance (actualizado tras el cambio #31):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -193,7 +193,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Evaluar render por segmentos.
 - [x] Métricas por render (motor, intentos, fallback, segundos, MB, escenas) guardadas en la colección `render_metrics` (migración 018, `recordRenderMetric` y `renderStats` en `packages/shared/src/render-metrics.ts`). Es best-effort: sin la migración solo avisa en el log. Se consulta con `npm run render:stats -w @agc/worker -- --days 7` (cambio #30); falta un panel en la web. Cambio #29.
 - [x] Comprobar al arrancar el worker que ffmpeg existe, que el Chrome fijado por variable es ejecutable y que hay disco libre (`apps/worker/src/preflight.ts`; error si falta ffmpeg, el Chrome fijado o hay menos de 512 MB; aviso si quedan menos de 2 GB o no hay Chrome fijado). Cambio #28.
-- [ ] Limpiar carpetas de trabajo y caché de bundles de renders viejos (hoy se acumulan).
+- [x] Limpiar carpetas de trabajo viejas: `cleanup.ts` borra las de `/tmp/agc-work` con más de 6 h (`WORK_DIR_MAX_AGE_HOURS`) al arrancar y cada hora. El bundle de Remotion es una sola carpeta que se reemplaza en cada render, así que no se acumula. Cambio #31.
 - [x] Un solo render de Remotion a la vez por worker (`withRenderSlot` en `render.ts`; cambio #28). Cubre el video y las placas sociales; el job avisa cada 15 s mientras espera turno.
 - [ ] Modo guiado para `motion` (hoy se rechaza): pausa para revisar escenas gráficas y editar sus datos antes de la voz.
 
@@ -353,6 +353,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 28 | 1 | Cola de render: `withRenderSlot` hace que solo haya un render de Remotion a la vez por worker. Motivo: `WORKER_CONCURRENCY` vale 2 por defecto y `bundleRemotion` reemplaza una carpeta compartida (`agc-remotion-public`), así que dos renders simultáneos se pisaban, además de duplicar el uso de memoria con Chrome. Envuelve `renderAgcVideo` y el bloque de bundle + placas de `produce-social.ts`; el watchdog de 90 s solo cuenta desde que el render tiene turno; mientras espera se emite un avance `queued` cada 15 s. Probado con 3 trabajos simultáneos (orden y sin solape, y el turno se libera si uno falla). Además `preflight.ts` comprueba ffmpeg, Chrome fijado y disco al arrancar el worker y sale con un mensaje claro si falta algo esencial. | `apps/worker/src/pipeline/{render,produce-social}.ts`, `apps/worker/src/{preflight,index}.ts` |
 | 29 | 1 | Métricas por render persistentes: nueva colección `render_metrics` (migración 018, aplicar con `npm run db:migrate`). `voice-render.ts` registra cada montaje (motor remotion/ffmpeg, intentos, si hubo fallback, segundos de render, duración del video, escenas, MB, modo, look, error). `renderStats(pb, días)` resume tasa de fallback, tiempo medio y segundos de render por segundo de video. | `pocketbase/migrations/018_render_metrics.js`, `packages/shared/src/render-metrics.ts`, `apps/worker/src/pipeline/voice-render.ts` |
 | 30 | 1 | Comando `render:stats` en el worker: imprime montajes correctos/fallidos, tasa de fallback a ffmpeg, reintentos, tiempo medio y segundos de render por segundo de video, agrupado por motor · modo · orientación. Carga `.env.local` como `dev`. Probado contra PocketBase real (0 montajes por ahora). | `apps/worker/src/render-stats.ts`, `apps/worker/package.json` |
+| 31 | 1 | Limpieza de carpetas de trabajo: `startWorkDirCleanup` (arranque + cada hora) borra `/tmp/agc-work/<video>` sin tocar en más de 6 h, que son de jobs que murieron. Probado con una carpeta de 10 h (borrada) y una reciente (conservada). | `apps/worker/src/{cleanup,index}.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.
