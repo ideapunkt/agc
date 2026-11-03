@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #52):**
+**Avance (actualizado tras el cambio #53):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -260,7 +260,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Blend modes, grano, viñeta animada, cortes en beat (`@remotion/media-utils`).
 - [ ] Decidir el rol final de ffmpeg (fallback o retiro) y limpiar código muerto.
 - [ ] Documentar el pipeline y los pasos para crear una plantilla nueva.
-- [ ] Pruebas visuales de regresión: renders de referencia (stills) de cada escena y look con comparación automática.
+- [x] Pruebas visuales de regresión: `npm run gallery:check -w @agc/worker` renderiza otra vez la imagen final de cada escena y look (91) y la compara con la galería guardada en la web, que hace de línea base. Cambio #53.
 - [x] Pruebas unitarias: `normalizeMotionScene`, `fallbackMotionScript`, `sanitizeTheme` (#33), planificador (#39) y transiciones (#40). `npm test` en la raíz corre el worker (46) y Remotion (8).
 
 ### Fase 9 — Presentador (talking head) con motion graphics *(futura)*
@@ -375,6 +375,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 50 | 3 | Ken Burns variado: `cameraMove(index, offset)` y `cameraPose` en `motion.ts` (deterministas) sustituyen el zoom centrado y fijo. Punto focal (`transform-origin`) entre 6 posiciones, multiplicador de velocidad, deriva lateral/vertical proporcional al zoom y alternancia entrar/salir; `MotionFill` (video) y `KenBurns` (foto, 1,04→1,16) lo usan, y el segundo clip de una escena parte de otra pose. 3 pruebas nuevas (16 en remotion); still de 3 escenas de foto sin bordes. Sin render completo con video real. | `packages/remotion/src/motion.ts`, `packages/remotion/src/layers/Footage.tsx`, `packages/remotion/src/camera.test.ts` |
 | 51 | 3 | Presets de movimiento por look: `MotionPreset` en `motion.ts` reescribe los tres resortes (editorial, snappy, bouncy) y su duración; `setMotionPreset(look.motion)` se fija al montar `NewsVideo`, así los ~40 usos de `revealStyle`/`springIn` lo heredan sin tocarlos (valor de módulo, válido porque cada página de render monta una sola composición). `motion` viaja en `remotionLookProps` solo si el look lo define. 3 pruebas nuevas (62 en el worker, 18 en remotion); still de social con preset `lively` renderiza bien. El efecto es de movimiento, no se aprecia en stills; falta verlo en un video. | `packages/remotion/src/{motion,types}.ts`, `packages/remotion/src/compositions/NewsVideo.tsx`, `packages/shared/src/looks.ts`, `packages/remotion/src/motion-preset.test.ts`, `apps/worker/src/look-transitions.test.ts` |
 | 52 | 3 | Texto cinético en los títulos de video: `KineticTitle` en `TitleCard.tsx` parte el título en palabras y cada una entra con su resorte, escalonadas por `titleStagger` (de 1 a 4 fotogramas según el número de palabras, de modo que el título entero entra en unos 16). Los tres estilos (`headline` con rebote y escala, `whisper` y `lower-third` con deslizamiento) conservan posición, salida y composición; las palabras son `inline-block` con `white-space: pre` para que el salto de línea siga igual. Prueba nueva (19 en remotion). Revisado con stills de `social` en los fotogramas 14 y 60. | `packages/remotion/src/layers/TitleCard.tsx`, `packages/remotion/src/title-stagger.test.ts` |
+| 53 | 5 | Pruebas visuales de regresión: `gallery:check` renderiza las imágenes finales (`render.ts --final`, vertical) en una carpeta temporal, las decodifica con ffmpeg a RGB y las compara con `apps/web/public/gallery` (`compare.ts`: diferencia media y fracción de píxeles que cambian más de 32/255). Dos renders iguales dieron 0,000 % de diferencia, así que los umbrales son estrictos (0,05 %): un cambio del radio de tarjeta de social (30→4) dio 0,17 % y lo habría detectado (comprobado a mano; se revirtió). Si el cambio es intencionado se regenera la galería y se sube con él. Tarda ~70 s. 4 pruebas unitarias de la comparación (66 en el worker). Se corre a mano, no está en `npm test`; sin ffmpeg no funciona. | `apps/worker/src/gallery/{check,compare,render}.ts`, `apps/worker/src/gallery/compare.test.ts`, `apps/worker/package.json` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

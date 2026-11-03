@@ -13,6 +13,8 @@ import { bundleRemotion, chromeExecutable, compositorLimits, type RenderProps } 
 
 const outFlag = process.argv.indexOf('--out')
 const OUT_DIR = resolve((outFlag >= 0 && process.argv[outFlag + 1]) || '../web/public/gallery')
+/** Solo la imagen final en vertical: lo que compara `gallery:check` contra la galería guardada. */
+const FINAL_ONLY = process.argv.includes('--final')
 const SCENE_FRAMES = 96
 /** Frame dentro de la escena donde ya terminó de entrar. */
 const SHOT_FRAME = 72
@@ -43,7 +45,7 @@ async function main() {
     const serveUrl = await bundleRemotion(publicDir)
     let count = 0
     for (const look of VIDEO_LOOK_CATALOG) {
-     for (const orientation of ['vertical', 'horizontal'] as const) {
+     for (const orientation of FINAL_ONLY ? (['vertical'] as const) : (['vertical', 'horizontal'] as const)) {
       const horizontal = orientation === 'horizontal'
       const props: RenderProps = {
         title: 'Galería',
@@ -76,7 +78,7 @@ async function main() {
       await mkdir(dir, { recursive: true })
       for (const [index, sample] of GALLERY_SAMPLES.entries()) {
         // La vista horizontal solo guarda la imagen final.
-        const shots = horizontal ? [SHOT_FRAME] : [...PREVIEW_FRAMES, SHOT_FRAME]
+        const shots = horizontal || FINAL_ONLY ? [SHOT_FRAME] : [...PREVIEW_FRAMES, SHOT_FRAME]
         for (const [n, shot] of shots.entries()) {
           await renderStill({
             composition,
