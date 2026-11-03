@@ -90,9 +90,16 @@ test('bg: title, cta, kinetic, quote y stat pueden llevar foto de fondo por núm
 test('bg: sin imágenes, número inválido o tipo que no admite fondo se ignora', () => {
   assert.equal(norm({ narration: 'a', type: 'title', data: { title: 'Hola', bg: 1 } }).data.bg, undefined)
   assert.equal(norm({ narration: 'a', type: 'title', data: { title: 'Hola', bg: 7 } }, ['a.jpg']).data.bg, undefined)
+  const term = norm({ narration: 'a', type: 'terminal', data: { lines: ['$ ls'], bg: 1 } }, ['a.jpg'])
+  assert.equal(term.type, 'terminal')
+  assert.equal(term.data.bg, undefined)
+})
+
+test('bg: las escenas de datos (lista, gráfica, comparativa…) también aceptan foto', () => {
   const list = norm({ narration: 'a', type: 'list', data: { items: ['uno', 'dos'], bg: 1 } }, ['a.jpg'])
-  assert.equal(list.type, 'list')
-  assert.equal(list.data.bg, undefined)
+  assert.equal(list.data.bg, 'a.jpg')
+  const chart = norm({ narration: 'a', type: 'chart', data: { bars: [{ label: 'A', value: 1 }], bg: 1 } }, ['a.jpg'])
+  assert.equal(chart.data.bg, 'a.jpg')
 })
 
 test('bg: al volver a normalizar tras la revisión, el nombre de archivo se conserva', () => {

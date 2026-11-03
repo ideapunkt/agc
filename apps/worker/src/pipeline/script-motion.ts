@@ -60,8 +60,11 @@ function pickImageFile(value: unknown, imageFiles: string[]): string {
   return Number.isInteger(n) && n >= 1 && n <= imageFiles.length ? imageFiles[n - 1]! : ''
 }
 
-/** Escenas de texto que pueden llevar una foto propia de fondo (`data.bg`). */
-export const BACKGROUND_SCENE_TYPES: SceneType[] = ['title', 'cta', 'kinetic', 'quote', 'stat']
+/** Escenas que pueden llevar una foto propia de fondo (`data.bg`). */
+export const BACKGROUND_SCENE_TYPES: SceneType[] = [
+  'title', 'cta', 'kinetic', 'quote', 'stat',
+  'list', 'compare', 'chart', 'timeline', 'progress', 'highlight', 'badge',
+]
 
 export function normalizeMotionScene(
   raw: Partial<MotionScene> | undefined,
@@ -310,7 +313,7 @@ export async function writeMotionScript(input: {
 
 ${SCENE_TYPE_DOCS}
 
-${imageFiles.length ? `Imágenes del cliente (numeradas, usa su número en "split" y "gallery"):\n${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label ? `${input.imageNotes[i]!.label} · ${input.imageNotes[i]!.notes}` : 'sin descripción'}`).join('\n')}\nPon cada imagen en la escena cuya narración trate de lo que muestra; si la narración no tiene relación con la imagen, no la uses. Máximo una escena "split" por imagen y una "gallery".\nOpcional: en las escenas "title", "cta", "kinetic", "quote" o "stat" puedes añadir "bg": número de una imagen que ilustre esa escena, para usarla de fondo (máximo 2 escenas con fondo, no repitas la imagen de un "split").\n\n` : ''}Reglas:
+${imageFiles.length ? `Imágenes del cliente (numeradas, usa su número en "split" y "gallery"):\n${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label ? `${input.imageNotes[i]!.label} · ${input.imageNotes[i]!.notes}` : 'sin descripción'}`).join('\n')}\nPon cada imagen en la escena cuya narración trate de lo que muestra; si la narración no tiene relación con la imagen, no la uses. Máximo una escena "split" por imagen y una "gallery".\nOpcional: en las escenas "title", "cta", "kinetic", "quote", "stat", "list", "compare", "chart", "timeline", "progress", "highlight" o "badge" puedes añadir "bg": número de una imagen que ilustre esa escena, para usarla de fondo (máximo 2 escenas con fondo, no repitas la imagen de un "split").\n\n` : ''}Reglas:
 - Idioma de salida: ${input.language}
 - EXACTAMENTE ${budget.sceneCount} escenas. Cada narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras, frases naturales para voz.
 - Primera escena "title" (gancho). Última escena "cta".

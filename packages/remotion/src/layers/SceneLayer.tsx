@@ -132,7 +132,9 @@ export const SceneLayer: React.FC<{
         <AbsoluteFill
           style={{
             background:
-              'linear-gradient(180deg, rgba(6,6,8,0.5) 0%, rgba(6,6,8,0.62) 55%, rgba(6,6,8,0.74) 100%)',
+              ['list', 'compare', 'chart', 'timeline', 'progress', 'highlight', 'badge'].includes(scene.type ?? '')
+                ? 'linear-gradient(180deg, rgba(6,6,8,0.7) 0%, rgba(6,6,8,0.8) 55%, rgba(6,6,8,0.88) 100%)'
+                : 'linear-gradient(180deg, rgba(6,6,8,0.5) 0%, rgba(6,6,8,0.62) 55%, rgba(6,6,8,0.74) 100%)',
           }}
         />
       ) : null}
