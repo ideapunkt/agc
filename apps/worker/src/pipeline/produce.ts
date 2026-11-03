@@ -27,6 +27,7 @@ import { rewriteStockScene, writeScript } from './script.js'
 import { normalizeMotionScene, rewriteMotionScene, writeMotionScript } from './script-motion.js'
 import { themeFromImage } from './theme-from-image.js'
 import { describeImages, toVisionDataUrl, type ImageNote } from './image-notes.js'
+import { wantsBroll } from './broll.js'
 import { downloadStockClip } from './stock.js'
 import {
   createLogger,
@@ -485,7 +486,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
             publicDir,
             index,
           )
-          const alt = videoLook.broll
+          const alt = wantsBroll(scene.narration, videoLook.broll)
             ? scene.stockOptions?.find((row) => row.id !== scene.stock?.id)
             : undefined
           let videoSrcB: string | undefined
