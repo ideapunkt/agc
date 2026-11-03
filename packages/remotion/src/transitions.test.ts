@@ -51,3 +51,12 @@ test('flip gira sobre X en vertical y sobre Y en horizontal, y la saliente gira 
   assert.ok(inV * outV < 0, `entrante ${inV}° y saliente ${outV}° deben girar en sentidos opuestos`)
   assert.equal(Number(tailStyle('flip', 1, false).opacity), 0)
 })
+
+test('entre plano de video y escena gráfica se funde, y entre iguales manda el look', () => {
+  const look = { transition: 'wipe' as const, transitionPool: ['iris' as const, 'flip' as const] }
+  assert.equal(pairTransition(look, 1, { prev: 'footage', next: 'stat' }), 'dissolve')
+  assert.equal(pairTransition(look, 1, { prev: undefined, next: 'title' }), 'dissolve')
+  assert.equal(pairTransition(look, 1, { prev: 'stat', next: 'chart' }), 'iris')
+  assert.equal(pairTransition(look, 1, { prev: 'footage', next: 'footage' }), 'iris')
+  assert.equal(pairTransition({ transition: 'cut' }, 1, { prev: 'footage', next: 'stat' }), 'cut')
+})

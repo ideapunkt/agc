@@ -70,7 +70,7 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
         const from = cursor
         cursor += scene.durationInFrames
         const prev = index > 0 ? scenes[index - 1] : undefined
-        const kind = pairTransition(look, index)
+        const kind = pairTransition(look, index, { prev: prev?.type, next: scene.type })
         const overlap =
           prev && isOverlapTransition(kind)
             ? Math.min(fadeFrames, prev.durationInFrames, Math.floor(scene.durationInFrames / 2))

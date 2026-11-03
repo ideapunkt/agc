@@ -24,6 +24,8 @@ export function isOverlapTransition(kind: LookTransition) {
   )
 }
 
+const isFootage = (type?: string) => !type || type === 'footage'
+
 /**
  * Transición con la que entra la escena `index` (la que la une con la anterior). Un look con
  * `transitionPool` alterna sus transiciones de entrada para que el video no repita siempre la misma;
@@ -32,7 +34,14 @@ export function isOverlapTransition(kind: LookTransition) {
 export function pairTransition(
   look: { transition: LookTransition; transitionPool?: LookTransition[] },
   index: number,
+  /** Tipos de la escena anterior y de la nueva (`undefined` = `footage`). */
+  types?: { prev?: string; next?: string },
 ): LookTransition {
+  // Entre un plano de video/foto y una escena gráfica las formas llamativas (giro, iris, reloj) rompen
+  // el ritmo: se funde suave. Entre dos escenas del mismo tipo manda el look.
+  if (types && index >= 1 && isOverlapTransition(look.transition) && isFootage(types.prev) !== isFootage(types.next)) {
+    return 'dissolve'
+  }
   const pool = (look.transitionPool || []).filter(isOverlapTransition)
   if (!pool.length || !isOverlapTransition(look.transition) || index < 1) return look.transition
   return pool[(index - 1) % pool.length]!
