@@ -275,7 +275,7 @@ function textSceneFrom(scene: MotionScene, type: SceneType): MotionScene {
 }
 
 /** Catálogo de tipos que se le explica al modelo, común al guión completo y a regenerar una escena. */
-const SCENE_TYPE_DOCS = `Tipos permitidos (campo "type") y su "data":
+export const SCENE_TYPE_DOCS = `Tipos permitidos (campo "type") y su "data":
 - "title": { "title": string (máx 9 palabras), "subtitle": string opcional }   ← apertura, cambio de tema, idea central
 - "stat": { "value": número o texto corto, "prefix": string opcional, "suffix": string opcional (ej. "%", " €/m²"), "caption": string (qué mide) }   ← SOLO si el pedido trae esa cifra
 - "list": { "heading": string, "items": [2 a 5 frases de máx 6 palabras] }   ← pasos, requisitos, ventajas
