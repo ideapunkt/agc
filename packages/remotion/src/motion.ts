@@ -5,10 +5,60 @@ import { VIDEO_FPS } from './config'
 /** Curvas de spring con carácter. `editorial` es suave, `snappy` entra rápido con poco rebote. */
 export type MotionKind = 'editorial' | 'snappy' | 'bouncy'
 
-const SPRING: Record<MotionKind, { damping: number; stiffness: number; mass: number }> = {
-  editorial: { damping: 22, stiffness: 120, mass: 0.9 },
-  snappy: { damping: 20, stiffness: 220, mass: 0.7 },
-  bouncy: { damping: 11, stiffness: 160, mass: 0.8 },
+type SpringConfig = { damping: number; stiffness: number; mass: number }
+
+/** Carácter de movimiento de un look: reescribe los tres resortes y la duración de cada uno. */
+export type MotionPreset = 'standard' | 'crisp' | 'smooth' | 'lively'
+
+const SPRING_PRESETS: Record<MotionPreset, { springs: Record<MotionKind, SpringConfig>; frames: Record<MotionKind, number> }> = {
+  standard: {
+    springs: {
+      editorial: { damping: 22, stiffness: 120, mass: 0.9 },
+      snappy: { damping: 20, stiffness: 220, mass: 0.7 },
+      bouncy: { damping: 11, stiffness: 160, mass: 0.8 },
+    },
+    frames: { editorial: 22, snappy: 22, bouncy: 30 },
+  },
+  // Seco y rápido, sin rebote: titulares de prensa, minimalismo.
+  crisp: {
+    springs: {
+      editorial: { damping: 28, stiffness: 200, mass: 0.8 },
+      snappy: { damping: 30, stiffness: 300, mass: 0.7 },
+      bouncy: { damping: 20, stiffness: 200, mass: 0.8 },
+    },
+    frames: { editorial: 16, snappy: 14, bouncy: 20 },
+  },
+  // Lento y amortiguado: corporativo, cine.
+  smooth: {
+    springs: {
+      editorial: { damping: 26, stiffness: 90, mass: 1 },
+      snappy: { damping: 24, stiffness: 150, mass: 0.9 },
+      bouncy: { damping: 18, stiffness: 110, mass: 0.9 },
+    },
+    frames: { editorial: 28, snappy: 24, bouncy: 32 },
+  },
+  // Rebote visible: redes sociales.
+  lively: {
+    springs: {
+      editorial: { damping: 15, stiffness: 150, mass: 0.8 },
+      snappy: { damping: 13, stiffness: 240, mass: 0.7 },
+      bouncy: { damping: 8, stiffness: 170, mass: 0.8 },
+    },
+    frames: { editorial: 24, snappy: 22, bouncy: 34 },
+  },
+}
+
+/**
+ * Preset activo de la composición. Remotion renderiza una composición por página, así que un valor
+ * de módulo fijado al montar `NewsVideo` evita pasar el look por los ~40 puntos que usan `revealStyle`.
+ */
+let activePreset: MotionPreset = 'standard'
+export function setMotionPreset(preset?: MotionPreset) {
+  activePreset = preset && preset in SPRING_PRESETS ? preset : 'standard'
+}
+export function motionTiming(kind: MotionKind, preset: MotionPreset = activePreset) {
+  const p = SPRING_PRESETS[preset]
+  return { config: p.springs[kind], durationInFrames: p.frames[kind] }
 }
 
 /** Curva ease in-out para movimientos largos (Ken Burns) en lugar de interpolación lineal. */
@@ -22,8 +72,8 @@ export function springIn(frame: number, delay = 0, kind: MotionKind = 'editorial
   return spring({
     frame: Math.max(0, frame - delay),
     fps: VIDEO_FPS,
-    config: SPRING[kind],
-    durationInFrames: kind === 'bouncy' ? 30 : 22,
+    config: motionTiming(kind).config,
+    durationInFrames: motionTiming(kind).durationInFrames,
   })
 }
 

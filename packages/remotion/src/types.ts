@@ -8,6 +8,7 @@ export type VideoLookProps = {
   transitionPool?: ('dissolve' | 'slide' | 'wipe' | 'zoom' | 'flip' | 'clock' | 'iris')[]
   transitionSec?: number
   kenBurns?: 'off' | 'subtle' | 'medium'
+  motion?: 'standard' | 'crisp' | 'smooth' | 'lively'
   ducking?: number
   letterbox?: boolean
   vignette?: number

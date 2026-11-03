@@ -6,6 +6,7 @@ import { ContactStrip, CornerLogo } from '../layers/Overlays'
 import { TitleCard } from '../layers/TitleCard'
 import { INTRO_FRAMES, OUTRO_FRAMES, bumperExtra, resolveLook } from '../look'
 import { fontStack } from '../fonts'
+import { setMotionPreset } from '../motion'
 import { transitionOverlapFrames, isOverlapTransition, pairTransition } from '../transitions'
 import type { NewsVideoProps } from '../types'
 import { mediaSrc } from '../util'
@@ -39,6 +40,8 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
   scenes,
 }) => {
   const look = resolveLook(videoLook)
+  // Antes de montar las escenas: los resortes de entrada leen el preset del look.
+  setMotionPreset(look.motion)
   const vertical = orientation === 'vertical'
   const bumper = bumperRaw === 'in_out' || bumperRaw === 'out' ? bumperRaw : 'none'
   const hasIntro = bumper === 'in_out'

@@ -55,6 +55,8 @@ export type VideoLook = {
   transitionSec: number
   broll: boolean
   kenBurns: VideoLookKenBurns
+  /** Carácter de los resortes de entrada: `crisp` seco, `smooth` suave, `lively` con rebote; sin valor, el estándar. */
+  motion?: 'standard' | 'crisp' | 'smooth' | 'lively'
   ducking: number
   letterbox: boolean
   vignette: number
@@ -82,6 +84,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     transitionSec: 0.22,
     broll: true,
     kenBurns: 'subtle',
+    motion: 'crisp',
     ducking: 0.38,
     letterbox: false,
     vignette: 0.28,
@@ -107,6 +110,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     transitionSec: 0.3,
     broll: true,
     kenBurns: 'medium',
+    motion: 'lively',
     ducking: 0.32,
     letterbox: false,
     vignette: 0.22,
@@ -132,6 +136,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     transitionSec: 0.5,
     broll: true,
     kenBurns: 'subtle',
+    motion: 'smooth',
     ducking: 0.42,
     letterbox: true,
     vignette: 0.45,
@@ -157,6 +162,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     transitionSec: 0.4,
     broll: false,
     kenBurns: 'off',
+    motion: 'smooth',
     ducking: 0.36,
     letterbox: false,
     vignette: 0.18,
@@ -182,6 +188,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     transitionSec: 0,
     broll: false,
     kenBurns: 'off',
+    motion: 'crisp',
     ducking: 0.5,
     letterbox: false,
     vignette: 0.12,
@@ -290,6 +297,7 @@ export function remotionLookProps(look: VideoLook) {
     ...(look.transitionPool ? { transitionPool: look.transitionPool } : {}),
     transitionSec: look.transitionSec,
     kenBurns: look.kenBurns,
+    ...(look.motion ? { motion: look.motion } : {}),
     ducking: look.ducking,
     letterbox: look.letterbox,
     vignette: look.vignette,

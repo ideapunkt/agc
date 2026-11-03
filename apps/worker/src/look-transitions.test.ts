@@ -31,3 +31,11 @@ test('los cinco looks clásicos tienen cada uno su propia firma de formas', () =
   assert.equal(new Set(keys.map(sig)).size, keys.length)
   for (const key of keys) assert.ok(findVideoLook(key).surface.radius !== undefined, key)
 })
+
+test('los cinco looks clásicos llevan su preset de movimiento y viaja al render', () => {
+  const expected = { news: 'crisp', social: 'lively', cinematic: 'smooth', corporate: 'smooth', minimal: 'crisp' } as const
+  for (const [key, motion] of Object.entries(expected)) {
+    assert.equal(remotionLookProps(findVideoLook(key)).motion, motion, key)
+  }
+  assert.equal('motion' in remotionLookProps(findVideoLook('peach')), false)
+})
