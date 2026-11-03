@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #32):**
+**Avance (actualizado tras el cambio #33):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -261,7 +261,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Decidir el rol final de ffmpeg (fallback o retiro) y limpiar código muerto.
 - [ ] Documentar el pipeline y los pasos para crear una plantilla nueva.
 - [ ] Pruebas visuales de regresión: renders de referencia (stills) de cada escena y look con comparación automática.
-- [ ] Pruebas unitarias de `normalizeMotionScene`, `sanitizeTheme` y las transiciones.
+- [~] Pruebas unitarias: hechas para `normalizeMotionScene`, `fallbackMotionScript` y `sanitizeTheme` (17 casos, `npm test -w @agc/worker`, cambio #33). Faltan las transiciones.
 
 ### Fase 9 — Presentador (talking head) con motion graphics *(futura)*
 Requisito previo: fase 5 estable (escenas gráficas y planificador funcionando con servicios reales). Ver el diseño en 4.7.
@@ -355,6 +355,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 30 | 1 | Comando `render:stats` en el worker: imprime montajes correctos/fallidos, tasa de fallback a ffmpeg, reintentos, tiempo medio y segundos de render por segundo de video, agrupado por motor · modo · orientación. Carga `.env.local` como `dev`. Probado contra PocketBase real (0 montajes por ahora). | `apps/worker/src/render-stats.ts`, `apps/worker/package.json` |
 | 31 | 1 | Limpieza de carpetas de trabajo: `startWorkDirCleanup` (arranque + cada hora) borra `/tmp/agc-work/<video>` sin tocar en más de 6 h, que son de jobs que murieron. Probado con una carpeta de 10 h (borrada) y una reciente (conservada). | `apps/worker/src/{cleanup,index}.ts` |
 | 32 | 1 | Modo guiado para `motion`: se quitó el rechazo en `enqueueStockVideo` y el selector `autoOnly` de la web. `ScriptReviewForm` muestra, para escenas con `type`, selector de tipo, rótulo y textarea JSON de `data`; `sceneDraftFromForm` los lee (JSON inválido da error claro). El worker pasa las escenas por `normalizeMotionScene` antes de voz y render. Probado: parseo del form, normalización y error de JSON; typecheck y `next build`. Sin probar con servicios reales. | `packages/shared/src/jobs.ts`, `apps/web/src/{components/{CreateProjectHub,ScriptReviewForm}.tsx,server/review-forms.ts}`, `apps/worker/src/pipeline/produce.ts`, `apps/mcp/src/index.ts` |
+| 33 | 8 | Primeras pruebas automáticas con `node:test` + tsx (sin dependencias nuevas): 17 casos sobre `normalizeMotionScene` (caídas a `title`, recortes, split/gallery con imágenes), `fallbackMotionScript` y `sanitizeTheme` (contraste, valores de catálogo, radio, accent2). Comando `npm test -w @agc/worker`. | `apps/worker/src/pipeline/{script-motion,theme-from-image}.test.ts`, `apps/worker/package.json` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

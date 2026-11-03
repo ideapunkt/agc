@@ -8,6 +8,7 @@
     "start": "node --import tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "bench:render": "node --import tsx src/bench/render.ts",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "render:stats": "node --env-file=../../.env.local --import tsx src/render-stats.ts"
   },
   "dependencies": {
