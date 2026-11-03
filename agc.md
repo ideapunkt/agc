@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #45):**
+**Avance (actualizado tras el cambio #46):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -368,6 +368,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 43 | 4 | Formas propias para los cinco looks clásicos: radio y estilo de tarjeta por look (news 6 px contorno, social 30 px tinte, cinematic 2 px contorno, corporate 14 px tinte, minimal 10 px tinte) y cuatro motivos de fondo nuevos en `Backdrop` dibujados en SVG a píxeles reales: `rule` (doble filete de periódico, news), `diagonal` (bandas inclinadas, social), `frame` (esquinas de visor dentro del letterbox, cinematic) y `dots` (retícula de puntos, corporate); minimal queda sin motivo. Verificado con stills de la galería (91 regenerados) y typecheck; prueba nueva de firmas distintas (64 en total). | `packages/remotion/src/scenes/Backdrop.tsx`, `packages/remotion/src/types.ts`, `packages/shared/src/looks.ts`, `apps/worker/src/look-transitions.test.ts`, `apps/web/public/gallery/**` |
 | 44 | 4 | Fondos de foto en escenas de datos: `BACKGROUND_SCENE_TYPES` suma list, compare, chart, timeline, progress, highlight y badge (antes solo title, cta, kinetic, quote, stat); el prompt del planificador lo indica. `SceneLayer` usa un velo más denso (0,70–0,88 frente a 0,50–0,74) en estas escenas para que barras y tarjetas se lean sobre la foto. Verificado con un still de `chart` sobre foto en `news`; prueba nueva (53 en el worker). | `apps/worker/src/pipeline/script-motion.ts`, `packages/remotion/src/layers/SceneLayer.tsx`, `apps/worker/src/pipeline/script-motion.test.ts` |
 | 45 | 4 | Transiciones según el tipo de escena: `pairTransition` recibe el tipo de la escena anterior y de la nueva; si una es plano (`footage`) y la otra gráfica, entra con `dissolve` aunque el look pida giro, iris o reloj (útil para los modos híbridos de la fase 6). Entre escenas del mismo tipo manda el look; `cut`/`dip` no cambian. Prueba nueva (13 en remotion). Sin render completo de video con mezcla real. | `packages/remotion/src/transitions.ts`, `packages/remotion/src/compositions/NewsVideo.tsx`, `packages/remotion/src/transitions.test.ts` |
+| 46 | 4 | Vistas previas animadas en la galería: `gallery:render` genera 4 fotogramas intermedios por escena (`<tipo>-1…4.jpg`, cuadros 8, 20, 34 y 52) además de la imagen final y lo anota en `manifest.previewFrames`; el componente cliente `GalleryPreview` los recorre cada 280 ms al pasar el ratón o enfocar, precargándolos. Sin `previewFrames` en el manifest se comporta como antes. Galería regenerada: 455 imágenes, 4,1 MB. Sigue en vertical; queda la vista horizontal. | `apps/worker/src/gallery/render.ts`, `apps/web/src/components/GalleryPreview.tsx`, `apps/web/src/app/app/galeria/page.tsx`, `apps/web/public/gallery/**` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

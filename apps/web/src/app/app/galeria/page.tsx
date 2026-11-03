@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { findSceneType, VIDEO_LOOK_CATALOG } from '@agc/shared'
 import { requireAccount } from '@/server/auth'
+import { GalleryPreview } from '@/components/GalleryPreview'
 
 export const dynamic = 'force-dynamic'
 
-type Manifest = { generatedAt: string; looks: string[]; types: string[] }
+type Manifest = { generatedAt: string; looks: string[]; types: string[]; previewFrames?: number }
 
 /** Lo que `npm run gallery:render -w @agc/worker` dejó en public/gallery. */
 async function loadManifest(): Promise<Manifest | null> {
@@ -56,14 +57,10 @@ export default async function GalleryPage() {
             <ul className="mt-4 flex gap-4 overflow-x-auto pb-3">
               {manifest!.types.map((type) => (
                 <li key={type} className="w-40 shrink-0">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/gallery/${look.key}/${type}.jpg`}
+                  <GalleryPreview
+                    base={`/gallery/${look.key}/${type}`}
+                    frames={manifest!.previewFrames ?? 0}
                     alt={`${look.label}: ${findSceneType(type).label}`}
-                    loading="lazy"
-                    width={180}
-                    height={320}
-                    className="aspect-[9/16] w-full border border-line bg-surface object-cover"
                   />
                   <p className="mt-2 text-xs font-semibold">{findSceneType(type).label}</p>
                   <p className="text-xs text-muted">{findSceneType(type).note}</p>

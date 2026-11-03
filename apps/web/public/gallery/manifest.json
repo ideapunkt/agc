@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-03T02:27:36.406Z",
+ "generatedAt": "2026-11-03T08:16:51.696Z",
  "looks": [
   "news",
   "social",
@@ -23,5 +23,6 @@
   "progress",
   "highlight",
   "cta"
- ]
+ ],
+ "previewFrames": 4
 }

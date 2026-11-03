@@ -16,6 +16,8 @@ const OUT_DIR = resolve((outFlag >= 0 && process.argv[outFlag + 1]) || '../web/p
 const SCENE_FRAMES = 96
 /** Frame dentro de la escena donde ya terminó de entrar. */
 const SHOT_FRAME = 72
+/** Fotogramas intermedios (`<tipo>-1.jpg`…) que la galería recorre al pasar el ratón; el último es `<tipo>.jpg`. */
+const PREVIEW_FRAMES = [8, 20, 34, 52]
 
 type Sample = { type: string; label?: string; data: Record<string, unknown> }
 
@@ -70,25 +72,28 @@ async function main() {
       })
       await mkdir(join(OUT_DIR, look.key), { recursive: true })
       for (const [index, sample] of GALLERY_SAMPLES.entries()) {
-        await renderStill({
-          composition,
-          serveUrl,
-          inputProps: props,
-          frame: index * SCENE_FRAMES + SHOT_FRAME,
-          output: join(OUT_DIR, look.key, `${sample.type}.jpg`),
-          imageFormat: 'jpeg',
-          jpegQuality: 72,
-          scale: 0.5,
-          ...compositorLimits,
-          ...chromeExecutable(),
-        })
-        count += 1
+        const shots = [...PREVIEW_FRAMES, SHOT_FRAME]
+        for (const [n, shot] of shots.entries()) {
+          await renderStill({
+            composition,
+            serveUrl,
+            inputProps: props,
+            frame: index * SCENE_FRAMES + shot,
+            output: join(OUT_DIR, look.key, n === shots.length - 1 ? `${sample.type}.jpg` : `${sample.type}-${n + 1}.jpg`),
+            imageFormat: 'jpeg',
+            jpegQuality: 68,
+            scale: 0.5,
+            ...compositorLimits,
+            ...chromeExecutable(),
+          })
+          count += 1
+        }
       }
       console.log(`✓ ${look.key} · ${GALLERY_SAMPLES.length} escenas`)
     }
     await writeFile(
       join(OUT_DIR, 'manifest.json'),
-      JSON.stringify({ generatedAt: new Date().toISOString(), looks: VIDEO_LOOK_CATALOG.map((l) => l.key), types: GALLERY_SAMPLES.map((s) => s.type) }, null, 1),
+      JSON.stringify({ generatedAt: new Date().toISOString(), looks: VIDEO_LOOK_CATALOG.map((l) => l.key), types: GALLERY_SAMPLES.map((s) => s.type), previewFrames: PREVIEW_FRAMES.length }, null, 1),
     )
     console.log(`\n${count} imágenes en ${OUT_DIR}`)
   } finally {
