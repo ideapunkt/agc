@@ -44,7 +44,7 @@ export type RenderableScene = {
     audioPath: string
     durationSec: number
     characters: number
-    captions: { text: string; startMs: number; endMs: number }[]
+    captions: Caption[]
   }
 }
 
@@ -353,6 +353,15 @@ export async function voiceAndRender(opts: {
               text: cue.text,
               startFrame: Math.max(0, Math.round((cue.startMs / 1000) * 24)),
               endFrame: Math.max(1, Math.round((cue.endMs / 1000) * 24)),
+              ...(cue.words?.length
+                ? {
+                    words: cue.words.map((word) => ({
+                      text: word.text,
+                      startFrame: Math.max(0, Math.round((word.startMs / 1000) * 24)),
+                      endFrame: Math.max(1, Math.round((word.endMs / 1000) * 24)),
+                    })),
+                  }
+                : {}),
             })),
           })),
         },

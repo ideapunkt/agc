@@ -36,10 +36,11 @@ export function CaptionLookEditor({
   const [font, setFont] = useState(initial.font)
   const [sizePct, setSizePct] = useState(initial.sizePct)
   const [placement, setPlacement] = useState(initial.placement)
+  const [highlight, setHighlight] = useState(initial.highlight)
 
   const look: CaptionLook = useMemo(
-    () => parseCaptionLook({ font, sizePct, placement }),
-    [font, sizePct, placement],
+    () => parseCaptionLook({ font, sizePct, placement, highlight }),
+    [font, sizePct, placement, highlight],
   )
   const canvas = canvasSize(orientation)
   const fontPx = captionFontPx(look, orientation)
@@ -176,6 +177,22 @@ export function CaptionLookEditor({
               })}
             </div>
           </fieldset>
+
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <input type="hidden" name="caption_highlight" value={highlight ? '1' : '0'} />
+            <input
+              type="checkbox"
+              checked={highlight}
+              onChange={(event) => setHighlight(event.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              Resaltar la palabra que se dice
+              <span className="mt-0.5 block text-xs text-muted">
+                Solo en videos con voz generada después de este cambio; los anteriores muestran la frase entera.
+              </span>
+            </span>
+          </label>
 
           {showSubmit ? (
             <button

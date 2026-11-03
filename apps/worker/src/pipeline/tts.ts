@@ -7,7 +7,10 @@ import { jobFetchSignal } from './common.js'
 
 const exec = promisify(execFile)
 
-export type Caption = { text: string; startMs: number; endMs: number }
+export type CaptionWord = { text: string; startMs: number; endMs: number }
+
+/** Una línea de subtítulo; `words` trae el tiempo de cada palabra para resaltar la activa. */
+export type Caption = CaptionWord & { words?: CaptionWord[] }
 
 export type TtsResult = {
   audioPath: string
@@ -87,11 +90,11 @@ function wordsFromAlignment(alignment?: {
   characters?: string[]
   character_start_times_seconds?: number[]
   character_end_times_seconds?: number[]
-}): Caption[] {
+}): CaptionWord[] {
   const chars = alignment?.characters ?? []
   const starts = alignment?.character_start_times_seconds ?? []
   const ends = alignment?.character_end_times_seconds ?? []
-  const captions: Caption[] = []
+  const captions: CaptionWord[] = []
   let word = ''
   let start = 0
   let end = 0
@@ -115,7 +118,7 @@ function wordsFromAlignment(alignment?: {
   return captions
 }
 
-function groupCaptions(words: Caption[], maxWords = 8): Caption[] {
+export function groupCaptions(words: CaptionWord[], maxWords = 8): Caption[] {
   if (words.length === 0) return []
   const groups: Caption[] = []
   for (let i = 0; i < words.length; i += maxWords) {
@@ -124,6 +127,7 @@ function groupCaptions(words: Caption[], maxWords = 8): Caption[] {
       text: chunk.map((w) => w.text).join(' '),
       startMs: chunk[0]!.startMs,
       endMs: chunk[chunk.length - 1]!.endMs,
+      words: chunk,
     })
   }
   return groups

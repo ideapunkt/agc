@@ -17,6 +17,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         font: String(form.get('caption_font') || ''),
         sizePct: String(form.get('caption_size_pct') || ''),
         placement: String(form.get('caption_placement') || ''),
+        highlight: String(form.get('caption_highlight') || ''),
       }),
     )
     const q = !result.queued ? 'saved=1' : result.restyle ? 'captions=1' : 'resumed=1'

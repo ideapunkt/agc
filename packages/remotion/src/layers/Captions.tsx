@@ -1,7 +1,7 @@
 import React from 'react'
 import { layoutFor } from '../layout'
 import { revealStyle } from '../motion'
-import type { NewsVideoProps } from '../types'
+import type { CaptionWord, NewsVideoProps } from '../types'
 
 const CAPTION_FONTS: Record<string, string> = {
   sans: 'ui-sans-serif, system-ui, sans-serif',
@@ -18,7 +18,11 @@ export const CaptionCueView: React.FC<{
   letterbox: boolean
   /** Subtítulo en tinta oscura sobre fondos claros sin metraje. */
   ink?: string
-}> = ({ text, localFrame, vertical, look, liftForContact, letterbox, ink }) => {
+  /** Frame dentro de la escena y tiempos por palabra: con ambos se resalta la palabra activa. */
+  sceneFrame?: number
+  words?: CaptionWord[]
+  accent?: string
+}> = ({ text, localFrame, vertical, look, liftForContact, letterbox, ink, sceneFrame, words, accent }) => {
   const short = 720
   const sizePct = Math.min(10, Math.max(2, Number(look?.sizePct) || 4))
   const fontSize = Math.max(16, Math.round(short * (sizePct / 100)))
@@ -50,7 +54,50 @@ export const CaptionCueView: React.FC<{
         ...box,
       }}
     >
-      <div style={revealStyle(localFrame, { kind: 'snappy', dy: 10, scale: 0.97 })}>{text}</div>
+      <div style={revealStyle(localFrame, { kind: 'snappy', dy: 10, scale: 0.97 })}>
+        {look?.highlight !== false && words?.length && sceneFrame !== undefined ? (
+          <ActiveWords words={words} frame={sceneFrame} accent={accent || '#ffd84d'} ink={ink} />
+        ) : (
+          text
+        )}
+      </div>
     </div>
+  )
+}
+
+/** Palabras ya dichas en blanco pleno, la activa con el acento y un salto breve, las que faltan atenuadas. */
+const ActiveWords: React.FC<{ words: CaptionWord[]; frame: number; accent: string; ink?: string }> = ({
+  words,
+  frame,
+  accent,
+  ink,
+}) => {
+  // La activa es la última que ya empezó: se mantiene en los silencios entre palabras.
+  let active = -1
+  for (let i = 0; i < words.length; i++) if (frame >= words[i]!.startFrame) active = i
+  return (
+    <>
+      {words.map((word, i) => {
+        const isActive = i === active
+        const since = frame - word.startFrame
+        const pop = isActive ? 1 + 0.08 * Math.max(0, 1 - since / 5) : 1
+        return (
+          <React.Fragment key={i}>
+            {i > 0 ? ' ' : null}
+            <span
+              style={{
+                display: 'inline-block',
+                color: isActive ? accent : undefined,
+                opacity: i > active ? 0.62 : 1,
+                transform: `scale(${pop.toFixed(3)})`,
+                textShadow: ink ? 'none' : undefined,
+              }}
+            >
+              {word.text}
+            </span>
+          </React.Fragment>
+        )
+      })}
+    </>
   )
 }

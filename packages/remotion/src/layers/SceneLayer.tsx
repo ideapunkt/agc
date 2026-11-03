@@ -132,6 +132,9 @@ export const SceneLayer: React.FC<{
       {showCaptions && active ? (
         <CaptionCueView
           text={active.text}
+          words={active.words}
+          sceneFrame={frame}
+          accent={look.accent}
           localFrame={frame - active.startFrame}
           vertical={vertical}
           look={captionLook}

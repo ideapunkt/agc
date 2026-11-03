@@ -2,6 +2,7 @@ import { access, copyFile, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { spawn, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import type { Caption } from './tts.js'
 import {
   INTRO_SEC,
   OUTRO_SEC,
@@ -203,13 +204,19 @@ function atempoFilter(rate: number) {
   return parts.join(',')
 }
 
+/** Reescala un tramo (cue o palabra) cuando se acelera el audio; nunca pasa del final ni queda de 0 ms. */
+export function scaleSpan(span: { startMs: number; endMs: number }, factor: number, maxMs: number) {
+  const startMs = Math.min(maxMs, Math.round(span.startMs * factor))
+  return { startMs, endMs: Math.min(maxMs, Math.max(Math.round(span.endMs * factor), startMs + 40)) }
+}
+
 /** Encaja la locución en el clip. Si sobra, se acelera; si falta, silencio. */
 export async function fitSpeechToClip(opts: {
   input: string
   output: string
   targetSec: number
-  captions: { text: string; startMs: number; endMs: number }[]
-}): Promise<{ durationSec: number; captions: typeof opts.captions }> {
+  captions: Caption[]
+}): Promise<{ durationSec: number; captions: Caption[] }> {
   const target = Math.max(0.4, opts.targetSec)
   const audioSec = (await probeDuration(opts.input)) || target
   const maxMs = Math.round(target * 1000)
@@ -238,8 +245,8 @@ export async function fitSpeechToClip(opts: {
       durationSec: target,
       captions: opts.captions.map((row) => ({
         ...row,
-        startMs: Math.min(maxMs, Math.round(row.startMs * factor)),
-        endMs: Math.min(maxMs, Math.max(Math.round(row.endMs * factor), Math.round(row.startMs * factor) + 40)),
+        ...scaleSpan(row, factor, maxMs),
+        ...(row.words ? { words: row.words.map((word) => ({ ...word, ...scaleSpan(word, factor, maxMs) })) } : {}),
       })),
     }
   }

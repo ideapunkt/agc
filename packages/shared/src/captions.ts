@@ -40,6 +40,8 @@ export const captionLookSchema = z.object({
   /** Porcentaje del lado corto del cuadro (2–10). 4 ≈ subtítulo de redes. */
   sizePct: z.number().min(2).max(10).default(4),
   placement: captionPlacementKeySchema.default('bottom'),
+  /** Resalta la palabra que se está diciendo (necesita tiempos por palabra; si no los hay, se ignora). */
+  highlight: z.boolean().default(true),
 })
 
 export type CaptionLook = z.infer<typeof captionLookSchema>
@@ -50,6 +52,7 @@ export const DEFAULT_CAPTION_LOOK: CaptionLook = {
   font: 'sans',
   sizePct: 4,
   placement: 'bottom',
+  highlight: true,
 }
 
 export function parseCaptionLook(raw: unknown): CaptionLook {
@@ -59,6 +62,7 @@ export function parseCaptionLook(raw: unknown): CaptionLook {
     font: parsed.data.font,
     sizePct: parsed.data.sizePct,
     placement: parsed.data.placement,
+    highlight: parsed.data.highlight,
   }
 }
 
@@ -66,12 +70,15 @@ export function captionLookFromFields(fields: {
   font?: string
   sizePct?: string | number
   placement?: string
+  /** '0' apaga el resaltado; cualquier otro valor (o vacío) lo deja encendido. */
+  highlight?: string | boolean
 }): CaptionLook {
   const size = typeof fields.sizePct === 'number' ? fields.sizePct : Number(fields.sizePct)
   return parseCaptionLook({
     font: fields.font || DEFAULT_CAPTION_LOOK.font,
     sizePct: Number.isFinite(size) && size > 0 ? size : DEFAULT_CAPTION_LOOK.sizePct,
     placement: fields.placement || DEFAULT_CAPTION_LOOK.placement,
+    highlight: !(fields.highlight === false || fields.highlight === '0'),
   })
 }
 

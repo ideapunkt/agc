@@ -1,4 +1,5 @@
-export type CaptionCue = { text: string; startFrame: number; endFrame: number }
+export type CaptionWord = { text: string; startFrame: number; endFrame: number }
+export type CaptionCue = { text: string; startFrame: number; endFrame: number; words?: CaptionWord[] }
 
 export type VideoLookProps = {
   key?: string
@@ -76,7 +77,7 @@ export type NewsVideoProps = {
   bumperLook?: { bgColor?: string; logoSizePct?: number; contactSizePct?: number }
   videoLook?: VideoLookProps
   showCaptions?: boolean
-  captionLook?: { font?: 'sans' | 'serif' | 'mono'; sizePct?: number; placement?: 'bottom' | 'center' | 'top' }
+  captionLook?: { font?: 'sans' | 'serif' | 'mono'; sizePct?: number; placement?: 'bottom' | 'center' | 'top'; highlight?: boolean }
   musicSrc?: string
   musicVolume?: number
   musicCredit?: string

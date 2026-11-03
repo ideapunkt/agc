@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #33):**
+**Avance (actualizado tras el cambio #34):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -212,7 +212,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [x] Ken Burns con ease in-out en vez de lineal.
 - [ ] Texto cinético palabra por palabra en títulos.
 - [ ] Ken Burns variado por escena (velocidad y punto focal).
-- [ ] Palabra activa resaltada en los subtítulos (hoy aparece la frase entera).
+- [x] Palabra activa resaltada en los subtítulos: la palabra que se dice va en el acento del look con un salto breve, las dichas en blanco y las que faltan atenuadas (cambio #34). Se apaga desde el editor de subtítulos. Falta resaltar también en el requemado con ffmpeg y en las placas.
 - [ ] Presets de movimiento por look (resorte suave en corporate, rebote en social).
 
 ### Fase 4 — Fundamentos de plantillas
@@ -267,7 +267,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 Requisito previo: fase 5 estable (escenas gráficas y planificador funcionando con servicios reales). Ver el diseño en 4.7.
 - [x] 9.0 Desglosar la referencia (<https://youtube.com/shorts/V0PzEBcnAdk>): hecho con la grabación de pantalla de Sergio (ver 4.7: tabla de modos con tiempos, ritmo, estilos de subtítulo, paleta y elementos recurrentes). Pendiente solo reunir 3–5 referencias más para no sobreajustar a un único estilo.
 - [ ] 9.1 Modelo `OverlaySpec` y capa de overlays en Remotion sobre cualquier video base (zona fija, delante de la persona). Primer valor entregable.
-- [ ] 9.2 Transcripción con tiempos por palabra y subtítulos con palabra activa resaltada.
+- [~] 9.2 Transcripción con tiempos por palabra y subtítulos con palabra activa resaltada: los subtítulos con palabra activa ya existen (#34) para voz de ElevenLabs; falta transcribir la grabación de un presentador.
 - [ ] 9.3 Seguimiento de cabeza y anclas "encima de la cabeza" / laterales, con zonas seguras.
 - [ ] 9.4 Máscara de persona (**imprescindible** para el efecto de la referencia: la cabeza sobresale de la ventana). Segmentación de video en el servidor propio; validar método, calidad en pelo y costo de cómputo sobre muestras reales. Generar un video-máscara o alfa por grabación.
 - [ ] 9.4b Modos de composición (`full`, `window`, `cutout`) con ventana de fondo real recortada por una forma y transiciones animadas entre modos.
@@ -356,6 +356,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 31 | 1 | Limpieza de carpetas de trabajo: `startWorkDirCleanup` (arranque + cada hora) borra `/tmp/agc-work/<video>` sin tocar en más de 6 h, que son de jobs que murieron. Probado con una carpeta de 10 h (borrada) y una reciente (conservada). | `apps/worker/src/{cleanup,index}.ts` |
 | 32 | 1 | Modo guiado para `motion`: se quitó el rechazo en `enqueueStockVideo` y el selector `autoOnly` de la web. `ScriptReviewForm` muestra, para escenas con `type`, selector de tipo, rótulo y textarea JSON de `data`; `sceneDraftFromForm` los lee (JSON inválido da error claro). El worker pasa las escenas por `normalizeMotionScene` antes de voz y render. Probado: parseo del form, normalización y error de JSON; typecheck y `next build`. Sin probar con servicios reales. | `packages/shared/src/jobs.ts`, `apps/web/src/{components/{CreateProjectHub,ScriptReviewForm}.tsx,server/review-forms.ts}`, `apps/worker/src/pipeline/produce.ts`, `apps/mcp/src/index.ts` |
 | 33 | 8 | Primeras pruebas automáticas con `node:test` + tsx (sin dependencias nuevas): 17 casos sobre `normalizeMotionScene` (caídas a `title`, recortes, split/gallery con imágenes), `fallbackMotionScript` y `sanitizeTheme` (contraste, valores de catálogo, radio, accent2). Comando `npm test -w @agc/worker`. | `apps/worker/src/pipeline/{script-motion,theme-from-image}.test.ts`, `apps/worker/package.json` |
+| 34 | 3 | Subtítulos con palabra activa: `groupCaptions` conserva el tiempo de cada palabra de ElevenLabs (`words`), `fitSpeechToClip` los reescala con `scaleSpan` al acelerar el audio, `voice-render.ts` los pasa a Remotion en frames y `CaptionCueView` pinta la activa con el acento del look (con un salto de escala de 5 frames), las dichas en blanco y las pendientes al 62 %. Nueva opción `highlight` en `captionLook` (por defecto encendida; casilla en el editor de subtítulos; los videos sin tiempos muestran la frase entera). Verificado con stills (encendido y apagado), typecheck y 3 pruebas nuevas (20 en total). | `packages/remotion/src/layers/{Captions,SceneLayer}.tsx`, `packages/remotion/src/types.ts`, `packages/shared/src/captions.ts`, `apps/worker/src/pipeline/{tts,assemble,voice-render,captions.test}.ts`, `apps/web/src/components/CaptionLookEditor.tsx`, `apps/web/src/app/api/videos/[id]/captions/route.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.
