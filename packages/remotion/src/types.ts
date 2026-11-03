@@ -12,6 +12,10 @@ export type VideoLookProps = {
   ducking?: number
   letterbox?: boolean
   vignette?: number
+  /** Intensidad del grano de película (0 a 1); sin valor, sin grano. */
+  grain?: number
+  /** La viñeta respira lentamente en vez de quedar fija. */
+  vignettePulse?: boolean
   scrim?: 'none' | 'soft' | 'heavy'
   grade?: { contrast?: number; saturate?: number; brightness?: number; temperature?: number }
   titleStyle?: 'lower-third' | 'headline' | 'whisper' | 'none'

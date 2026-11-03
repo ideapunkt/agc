@@ -1,6 +1,7 @@
 import React from 'react'
 import { AbsoluteFill, Audio, interpolate, useCurrentFrame } from 'remotion'
 import { layoutFor } from '../layout'
+import { Grain, vignetteAmount } from './Grain'
 import type { ResolvedLook } from '../look'
 import { EASE_OUT, EASE_SLOW, revealStyle } from '../motion'
 import { fontStack } from '../fonts'
@@ -100,10 +101,11 @@ export const SceneLayer: React.FC<{
       {look.vignette > 0 && !lightBackdrop ? (
         <AbsoluteFill
           style={{
-            background: `radial-gradient(ellipse at center, transparent ${Math.round((1 - look.vignette) * 55)}%, rgba(0,0,0,${look.vignette}) 100%)`,
+            background: `radial-gradient(ellipse at center, transparent ${Math.round((1 - look.vignette) * 55)}%, rgba(0,0,0,${vignetteAmount(look.vignette, frame, look.vignettePulse).toFixed(3)}) 100%)`,
           }}
         />
       ) : null}
+      {look.grain && look.grain > 0 ? <Grain amount={look.grain} /> : null}
       {look.letterbox ? (
         <>
           <div

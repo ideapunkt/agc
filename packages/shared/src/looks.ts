@@ -60,6 +60,9 @@ export type VideoLook = {
   ducking: number
   letterbox: boolean
   vignette: number
+  /** Grano de película (0 a 1) y viñeta que respira; opcionales, sin valor no hay grano ni pulso. */
+  grain?: number
+  vignettePulse?: boolean
   scrim: VideoLookScrim
   grade: VideoLookGrade
   titleStyle: VideoLookTitleStyle
@@ -85,6 +88,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     broll: true,
     kenBurns: 'subtle',
     motion: 'crisp',
+    grain: 0.05,
     ducking: 0.38,
     letterbox: false,
     vignette: 0.28,
@@ -137,6 +141,8 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     broll: true,
     kenBurns: 'subtle',
     motion: 'smooth',
+    grain: 0.14,
+    vignettePulse: true,
     ducking: 0.42,
     letterbox: true,
     vignette: 0.45,
@@ -301,6 +307,8 @@ export function remotionLookProps(look: VideoLook) {
     ducking: look.ducking,
     letterbox: look.letterbox,
     vignette: look.vignette,
+    ...(look.grain ? { grain: look.grain } : {}),
+    ...(look.vignettePulse ? { vignettePulse: true } : {}),
     scrim: look.scrim,
     grade: look.grade,
     titleStyle: look.titleStyle,
