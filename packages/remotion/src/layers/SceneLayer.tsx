@@ -2,7 +2,7 @@ import React from 'react'
 import { AbsoluteFill, Audio, interpolate, useCurrentFrame } from 'remotion'
 import { layoutFor } from '../layout'
 import { Grain, vignetteAmount } from './Grain'
-import type { ResolvedLook } from '../look'
+import { lookOverMedia, type ResolvedLook } from '../look'
 import { EASE_OUT, EASE_SLOW, revealStyle } from '../motion'
 import { fontStack } from '../fonts'
 import { enterStyle, isOverlapTransition, tailStyle, type LookTransition } from '../transitions'
@@ -49,10 +49,7 @@ export const SceneLayer: React.FC<{
   const lightBackdrop = content && !hasMedia && look.surface.tone === 'light'
   // Gráfico sobre foto: siempre texto claro sobre velo oscuro, aunque el look sea claro.
   const photoGraphic = content && hasMedia
-  const graphicLook: typeof look =
-    photoGraphic && look.surface.tone === 'light'
-      ? { ...look, surface: { ...look.surface, tone: 'dark', ink: '#f7f4ee', bg: '#101010' } }
-      : look
+  const graphicLook: typeof look = photoGraphic ? lookOverMedia(look) : look
   const active = tail ? undefined : scene.captions.find((c) => frame >= c.startFrame && frame < c.endFrame)
   const edge = transition === 'dip' ? Math.max(1, Math.round(fadeFrames * 0.7)) : fadeFrames
   const clampOpts = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const

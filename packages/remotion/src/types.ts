@@ -92,3 +92,23 @@ export type NewsVideoProps = {
   scenes: SceneProps[]
 }
 
+
+/** Momento gráfico sobre un video base (ver `OverlaySpec` en shared): fotogramas y zona fija. */
+export type OverlayProps = {
+  startFrame: number
+  endFrame: number
+  type: MotionSceneType
+  label?: string
+  data?: Record<string, unknown>
+  anchor?: 'top' | 'middle' | 'bottom'
+}
+
+/** Video base con overlays gráficos encima. Sin `videoSrc` se usa `imageSrc` (útil para pruebas). */
+export type OverlayVideoProps = {
+  orientation: 'horizontal' | 'vertical'
+  videoSrc?: string
+  imageSrc?: string
+  durationInFrames: number
+  overlays: OverlayProps[]
+  videoLook?: VideoLookProps
+}

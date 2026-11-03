@@ -57,3 +57,10 @@ export function bumperExtra(mode?: string) {
 }
 
 export type ResolvedLook = ReturnType<typeof resolveLook>
+
+/** Look de un gráfico que va sobre foto o video: siempre tinta clara sobre fondo oscuro, aunque el look sea claro. */
+export function lookOverMedia(look: ResolvedLook): ResolvedLook {
+  return look.surface.tone === 'light'
+    ? { ...look, surface: { ...look.surface, tone: 'dark', ink: '#f7f4ee', bg: '#101010' } }
+    : look
+}

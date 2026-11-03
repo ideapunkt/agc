@@ -2,6 +2,7 @@ import React from 'react'
 import { Composition } from 'remotion'
 import { VIDEO_FPS, VIDEO_SIZE } from './config'
 import { NewsVideo, videoDurationFrames, type NewsVideoProps } from './compositions/NewsVideo'
+import { OverlayVideo } from './compositions/OverlayVideo'
 import { PostCard, type PostCardProps } from './compositions/PostCard'
 
 const preview: NewsVideoProps = {
@@ -72,6 +73,23 @@ export const RemotionRoot: React.FC = () => {
           ...VIDEO_SIZE.vertical,
         })}
       />
+      {(['horizontal', 'vertical'] as const).map((orientation) => (
+        <Composition
+          key={orientation}
+          id={orientation === 'vertical' ? 'AgcOverlaysVertical' : 'AgcOverlaysHorizontal'}
+          component={OverlayVideo}
+          durationInFrames={120}
+          fps={VIDEO_FPS}
+          width={VIDEO_SIZE[orientation].width}
+          height={VIDEO_SIZE[orientation].height}
+          defaultProps={{ orientation, durationInFrames: 120, overlays: [] }}
+          calculateMetadata={({ props }) => ({
+            durationInFrames: Math.max(1, props.durationInFrames),
+            fps: VIDEO_FPS,
+            ...VIDEO_SIZE[orientation],
+          })}
+        />
+      ))}
       <Composition
         id="AgcPost"
         component={PostCard}
