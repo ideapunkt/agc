@@ -79,7 +79,7 @@ export type NewsVideoProps = {
   bumperLook?: { bgColor?: string; logoSizePct?: number; contactSizePct?: number }
   videoLook?: VideoLookProps
   showCaptions?: boolean
-  captionLook?: { font?: 'sans' | 'serif' | 'mono'; sizePct?: number; placement?: 'bottom' | 'center' | 'top'; highlight?: boolean }
+  captionLook?: { font?: 'look' | 'sans' | 'serif' | 'mono'; sizePct?: number; placement?: 'bottom' | 'center' | 'top'; highlight?: boolean }
   musicSrc?: string
   musicVolume?: number
   musicCredit?: string

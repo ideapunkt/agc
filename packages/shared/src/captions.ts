@@ -7,6 +7,13 @@ export const VIDEO_CANVAS = {
 
 export const CAPTION_FONTS = [
   {
+    key: 'look',
+    label: 'Como el look',
+    /** El montaje con Remotion usa la tipografía del look; el requemado con ffmpeg no puede y cae a sans. */
+    assName: 'sans-serif',
+    css: 'ui-sans-serif, system-ui, sans-serif',
+  },
+  {
     key: 'sans',
     label: 'Sans',
     assName: 'sans-serif',
@@ -32,11 +39,11 @@ export const CAPTION_PLACEMENTS = [
   { key: 'top', label: 'Arriba', alignment: 8 as const },
 ] as const
 
-export const captionFontKeySchema = z.enum(['sans', 'serif', 'mono'])
+export const captionFontKeySchema = z.enum(['look', 'sans', 'serif', 'mono'])
 export const captionPlacementKeySchema = z.enum(['bottom', 'center', 'top'])
 
 export const captionLookSchema = z.object({
-  font: captionFontKeySchema.default('sans'),
+  font: captionFontKeySchema.default('look'),
   /** Porcentaje del lado corto del cuadro (2–10). 4 ≈ subtítulo de redes. */
   sizePct: z.number().min(2).max(10).default(4),
   placement: captionPlacementKeySchema.default('bottom'),
@@ -49,7 +56,7 @@ export type CaptionFontKey = z.infer<typeof captionFontKeySchema>
 export type CaptionPlacementKey = z.infer<typeof captionPlacementKeySchema>
 
 export const DEFAULT_CAPTION_LOOK: CaptionLook = {
-  font: 'sans',
+  font: 'look',
   sizePct: 4,
   placement: 'bottom',
   highlight: true,

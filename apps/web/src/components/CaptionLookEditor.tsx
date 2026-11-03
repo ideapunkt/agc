@@ -107,7 +107,7 @@ export function CaptionLookEditor({
         <div className="space-y-5">
           <fieldset>
             <legend className={labelClass}>Fuente</legend>
-            <div className="mt-2 grid grid-cols-3 gap-2">
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {CAPTION_FONTS.map((item) => {
                 const active = look.font === item.key
                 return (
@@ -176,6 +176,12 @@ export function CaptionLookEditor({
                 )
               })}
             </div>
+            {look.font === 'look' ? (
+              <p className="mt-2 text-xs text-muted">
+                Usa la tipografía del look del video (en el preview se ve en sans). El requemado con ffmpeg no puede
+                y usa sans.
+              </p>
+            ) : null}
           </fieldset>
 
           <label className="flex cursor-pointer items-start gap-3 text-sm">

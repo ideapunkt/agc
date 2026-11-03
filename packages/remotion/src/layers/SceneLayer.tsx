@@ -168,6 +168,7 @@ export const SceneLayer: React.FC<{
           words={active.words}
           sceneFrame={frame}
           accent={look.accent}
+          lookDisplay={look.surface.display}
           localFrame={frame - active.startFrame}
           vertical={vertical}
           look={captionLook}

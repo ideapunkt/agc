@@ -1,5 +1,6 @@
 import React from 'react'
 import { layoutFor } from '../layout'
+import { captionTypography } from '../fonts'
 import { revealStyle } from '../motion'
 import type { CaptionWord, NewsVideoProps } from '../types'
 
@@ -22,10 +23,14 @@ export const CaptionCueView: React.FC<{
   sceneFrame?: number
   words?: CaptionWord[]
   accent?: string
-}> = ({ text, localFrame, vertical, look, liftForContact, letterbox, ink, sceneFrame, words, accent }) => {
+  /** `surface.display` del look: la tipografía cuando los subtítulos van «como el look». */
+  lookDisplay?: string
+}> = ({ text, localFrame, vertical, look, liftForContact, letterbox, ink, sceneFrame, words, accent, lookDisplay }) => {
   const short = 720
   const sizePct = Math.min(10, Math.max(2, Number(look?.sizePct) || 4))
-  const fontSize = Math.max(16, Math.round(short * (sizePct / 100)))
+  const useLookFont = (look?.font ?? 'look') === 'look'
+  const typo = useLookFont ? captionTypography(lookDisplay) : null
+  const fontSize = Math.max(16, Math.round(short * (sizePct / 100) * (typo?.scale ?? 1)))
   const placement = look?.placement === 'top' || look?.placement === 'center' ? look.placement : 'bottom'
   const { caption } = layoutFor(vertical)
   const side = caption.side
@@ -45,10 +50,11 @@ export const CaptionCueView: React.FC<{
         left: side,
         right: side,
         textAlign: 'center',
-        fontFamily: CAPTION_FONTS[look?.font || 'sans'] || CAPTION_FONTS.sans,
+        fontFamily: typo ? typo.family : CAPTION_FONTS[look?.font || 'sans'] || CAPTION_FONTS.sans,
+        textTransform: typo?.upper ? 'uppercase' : undefined,
         fontSize,
         lineHeight: 1.25,
-        fontWeight: 650,
+        fontWeight: typo ? typo.weight : 650,
         color: ink || '#fff',
         textShadow: ink ? 'none' : '0 2px 14px rgba(0,0,0,0.88)',
         ...box,

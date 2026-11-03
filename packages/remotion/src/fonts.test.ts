@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fontStack, isUppercaseFont, SANS } from './fonts'
+import { captionTypography, fontStack, isUppercaseFont, SANS } from './fonts'
 
 test('sans y los valores desconocidos usan la fuente del sistema', () => {
   assert.equal(fontStack('sans'), SANS)
@@ -27,4 +27,16 @@ test('solo condensed y elegant llevan los titulares en mayúsculas', () => {
     isUppercaseFont(fontStack(display)),
   )
   assert.deepEqual(upper, ['condensed', 'elegant'])
+})
+
+test('subtítulos «como el look»: mayúsculas, peso y escala según la familia', () => {
+  const condensed = captionTypography('condensed')
+  assert.equal(condensed.upper, true)
+  assert.equal(condensed.weight, 400)
+  assert.ok(condensed.scale > 1)
+  const mono = captionTypography('mono')
+  assert.equal(mono.upper, false)
+  assert.ok(mono.scale < 1)
+  const plain = captionTypography(undefined)
+  assert.deepEqual({ upper: plain.upper, scale: plain.scale, weight: plain.weight, family: plain.family }, { upper: false, scale: 1, weight: 650, family: SANS })
 })
