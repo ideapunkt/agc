@@ -13,7 +13,29 @@ export type LookTransition = NonNullable<VideoLookProps['transition']>
 /** Transiciones que entran sobre la cola visual de la escena anterior (sin mover el audio). */
 
 export function isOverlapTransition(kind: LookTransition) {
-  return kind === 'dissolve' || kind === 'slide' || kind === 'wipe' || kind === 'zoom'
+  return (
+    kind === 'dissolve' ||
+    kind === 'slide' ||
+    kind === 'wipe' ||
+    kind === 'zoom' ||
+    kind === 'flip' ||
+    kind === 'clock' ||
+    kind === 'iris'
+  )
+}
+
+/**
+ * Transición con la que entra la escena `index` (la que la une con la anterior). Un look con
+ * `transitionPool` alterna sus transiciones de entrada para que el video no repita siempre la misma;
+ * si su transición base no se solapa (cut, dip) o no hay pool, manda la base.
+ */
+export function pairTransition(
+  look: { transition: LookTransition; transitionPool?: LookTransition[] },
+  index: number,
+): LookTransition {
+  const pool = (look.transitionPool || []).filter(isOverlapTransition)
+  if (!pool.length || !isOverlapTransition(look.transition) || index < 1) return look.transition
+  return pool[(index - 1) % pool.length]!
 }
 
 /** Estilo de la escena entrante según el progreso `p` (0→1) de la transición. */
@@ -30,6 +52,22 @@ export function enterStyle(kind: LookTransition, p: number, vertical: boolean): 
   if (kind === 'zoom') {
     return { opacity: p, transform: `scale(${(1 + (1 - p) * 0.18).toFixed(4)})` }
   }
+  if (kind === 'flip') {
+    // Entra girando sobre su eje (Y en horizontal, X en vertical) mientras la anterior termina de girar.
+    const angle = ((1 - p) * -80).toFixed(2)
+    const axis = vertical ? 'rotateX' : 'rotateY'
+    return { opacity: Math.min(1, p * 2.2), transform: `perspective(1400px) ${axis}(${vertical ? -Number(angle) : angle}deg)` }
+  }
+  if (kind === 'clock') {
+    // Barrido de reloj: una máscara cónica abre la escena desde las 12 en sentido horario.
+    const deg = (p * 360).toFixed(2)
+    const mask = `conic-gradient(from 0deg at 50% 50%, #000 ${deg}deg, transparent ${deg}deg)`
+    return { WebkitMaskImage: mask, maskImage: mask }
+  }
+  if (kind === 'iris') {
+    // Iris: un círculo crece desde el centro hasta cubrir las esquinas (72 % del lado de referencia).
+    return { clipPath: `circle(${(p * 72).toFixed(2)}% at 50% 50%)` }
+  }
   return { opacity: p }
 }
 
@@ -41,5 +79,9 @@ export function tailStyle(kind: LookTransition, p: number, vertical: boolean): R
     return { transform: vertical ? `translateY(${shift}%)` : `translateX(${shift}%)` }
   }
   if (kind === 'zoom') return { transform: `scale(${(1 - p * 0.05).toFixed(4)})` }
+  if (kind === 'flip') {
+    const axis = vertical ? 'rotateX' : 'rotateY'
+    return { opacity: Math.max(0, 1 - p * 1.2), transform: `perspective(1400px) ${axis}(${(vertical ? -1 : 1) * p * 80}deg)` }
+  }
   return {}
 }

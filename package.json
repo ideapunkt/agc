@@ -20,6 +20,7 @@
     "dev:worker": "npm run dev -w @agc/worker",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
     "db:migrate": "npm run migrate -w @agc/pocketbase",
     "db:status": "npm run status -w @agc/pocketbase"
   },

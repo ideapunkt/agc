@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #39):**
+**Avance (actualizado tras el cambio #40):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -201,10 +201,10 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [x] Transiciones reales entre escenas, sin depender de `@remotion/transitions`: la escena entrante cubre la cola visual de la anterior (video continúa, sin audio), así el audio y los subtítulos **no se desfasan**.
 - [x] Nuevas transiciones: `slide` (con parallax de la escena saliente), `wipe`, `zoom`; `dissolve` pasó de "fade por negro" a crossfade real. `dip` y `cut` se conservan.
 - [x] Looks retocados: `news` → wipe 0.22 s, `social` → slide 0.3 s, `cinematic` → crossfade 0.5 s (sin cambio de parámetros), `corporate` → dip, `minimal` → cut.
-- [ ] Más transiciones: flip, clock-wipe, formas animadas.
+- [x] Más transiciones: `flip` (giro 3D), `clock` (barrido de reloj con máscara cónica) e `iris` (círculo que crece). Cambio #40. Quedan otras formas animadas (persianas, mosaico).
 - [ ] Ritmo: 2 clips por línea narrada en frases largas; duración de plano según contenido.
 - [~] La cola de video con `trimBefore` se probó en la demo con un clip de ejemplo de Remotion; falta probarla con clips reales de stock.
-- [ ] Transición elegida por tipo de escena (gráfica→gráfica empuja, gráfica→plano disuelve) en lugar de una sola por look.
+- [~] Una sola transición por look: ahora un look puede tener `transitionPool` y sus escenas alternan transiciones en orden (`peach`: empuje/iris/giro; `editorial`: barrido/reloj/iris); los demás looks no cambian. Cambio #40. Falta elegir por tipo de escena (gráfica→plano disuelve), que solo importará con los modos híbridos de la Fase 6.
 - [ ] Cortes guiados por la voz: partir un plano largo en cuanto cambie la idea, usando los tiempos de palabra.
 
 ### Fase 3 — Animación con spring
@@ -261,7 +261,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [ ] Decidir el rol final de ffmpeg (fallback o retiro) y limpiar código muerto.
 - [ ] Documentar el pipeline y los pasos para crear una plantilla nueva.
 - [ ] Pruebas visuales de regresión: renders de referencia (stills) de cada escena y look con comparación automática.
-- [~] Pruebas unitarias: hechas para `normalizeMotionScene`, `fallbackMotionScript` y `sanitizeTheme` (17 casos, `npm test -w @agc/worker`, cambio #33). Faltan las transiciones.
+- [x] Pruebas unitarias: `normalizeMotionScene`, `fallbackMotionScript`, `sanitizeTheme` (#33), planificador (#39) y transiciones (#40). `npm test` en la raíz corre el worker (46) y Remotion (8).
 
 ### Fase 9 — Presentador (talking head) con motion graphics *(futura)*
 Requisito previo: fase 5 estable (escenas gráficas y planificador funcionando con servicios reales). Ver el diseño en 4.7.
@@ -362,6 +362,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 37 | 5 | Regenerar una sola escena: `rewriteMotionScene` (worker) pide al LLM una escena nueva con el guion completo como contexto, la indicación del usuario y las reglas de rol/tipo; se descarta si cae a `title` sin ser lo pedido. `regenerateMotionScene` (shared) marca `resume_from: 'scene'` + `regen_scene`/`regen_hint` en el job; `produce.ts` reescribe, anota el gasto en el ledger y vuelve a pausar en el guión. Web: ruta `/api/videos/[id]/scene` (guarda el borrador primero), botón por escena y botón oculto por defecto para que Enter no regenere. MCP `regenerate_scene`. El catálogo de tipos del prompt pasó a una constante compartida. Probado: 5 pruebas con fetch simulado (29 en total), typecheck y `next build`. Sin probar con OpenRouter ni PocketBase reales. | `apps/worker/src/pipeline/{script-motion,produce,rewrite-scene.test}.ts`, `packages/shared/src/review.ts`, `apps/web/src/app/api/videos/[id]/scene/route.ts`, `apps/web/src/components/ScriptReviewForm.tsx`, `apps/mcp/src/index.ts` |
 | 38 | 5 | Fondos de foto detrás de escenas gráficas: `SceneLayer` pinta un velo oscuro (50-74 %) y fuerza texto claro cuando una escena gráfica lleva `imageSrc`, aunque el look sea claro. `normalizeMotionScene` acepta `data.bg` en title/cta/kinetic/quote/stat (número o nombre de archivo, así sobrevive a la re-normalización tras la revisión; se conserva si la escena cae a title), el prompt del planificador lo explica (máx. 2 fondos) y `produce.ts` lo convierte en `imageSrc`. Verificado con stills en `news` (oscuro) y `peach` (claro), 4 pruebas nuevas (33 en total) y typecheck. Sin probar con imágenes ni LLM reales. | `packages/remotion/src/layers/SceneLayer.tsx`, `apps/worker/src/pipeline/{script-motion,produce,script-motion.test}.ts` |
 | 39 | 5 | El planificador del modo `motion` impone en código lo que el prompt solo pedía: `shapeMotionScenes` (recorte al máximo, descarta escenas sin narración, primera `title`, última `cta`, rompe rachas de tres tipos iguales) y `writeMotionScript` reintenta una vez si hay menos del 70 % de escenas, quedándose con la mejor respuesta; si no hay al menos 2 escenas cae al guion local. 12 pruebas nuevas (45 en total); comprobado que las de variedad fallan si se desactiva la regla. Sin probar con el LLM real. | `apps/worker/src/pipeline/{script-motion,planner.test}.ts` |
+| 40 | 2 | Transiciones nuevas `flip`, `clock` e `iris` en `transitions.ts` (se solapan con la escena anterior, así que no cambia el audio) y `pairTransition`, que elige la transición de entrada de cada escena: un look con `transitionPool` las alterna en orden; si su base no se solapa (cut, dip) o no hay pool, manda la base. `SceneLayer` recibe la transición por prop y `NewsVideo` la resuelve por pareja. Pools solo en `peach` y `editorial` (los demás looks y los videos de stock no cambian). El editor de looks mostraba «undefined» para slide/wipe/zoom: corregido y muestra el pool. Verificado con stills a mitad de transición entre dos fotos de colores distintos y 8 pruebas nuevas (54 en total, `npm test` en la raíz). Sin probar en un render completo. | `packages/remotion/src/{transitions,types}.ts`, `packages/remotion/src/{layers/SceneLayer,compositions/NewsVideo}.tsx`, `packages/shared/src/looks.ts`, `apps/web/src/components/VideoLookEditor.tsx`, `packages/remotion/src/transitions.test.ts`, `apps/worker/src/look-transitions.test.ts`, `package.json` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

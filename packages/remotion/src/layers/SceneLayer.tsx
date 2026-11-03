@@ -3,7 +3,7 @@ import { AbsoluteFill, Audio, interpolate, useCurrentFrame } from 'remotion'
 import { layoutFor } from '../layout'
 import type { ResolvedLook } from '../look'
 import { EASE_OUT, EASE_SLOW, revealStyle } from '../motion'
-import { enterStyle, isOverlapTransition, tailStyle } from '../transitions'
+import { enterStyle, isOverlapTransition, tailStyle, type LookTransition } from '../transitions'
 import type { NewsVideoProps, SceneProps } from '../types'
 import { mediaSrc } from '../util'
 import { CaptionCueView } from './Captions'
@@ -24,7 +24,20 @@ export const SceneLayer: React.FC<{
   enterFrames?: number
   /** Si se define, la capa es la cola visual (sin audio ni textos) de una escena que ya terminó. */
   tailFrames?: number
-}> = ({ scene, vertical, index, look, fadeFrames, showCaptions, captionLook, enterFrames = 0, tailFrames }) => {
+  /** Transición de esta escena (entrada, o la de la escena que la cubre si es cola). Por defecto la del look. */
+  transition?: LookTransition
+}> = ({
+  scene,
+  vertical,
+  index,
+  look,
+  fadeFrames,
+  showCaptions,
+  captionLook,
+  enterFrames = 0,
+  tailFrames,
+  transition = look.transition,
+}) => {
   const frame = useCurrentFrame()
   const duration = scene.durationInFrames
   const tail = tailFrames !== undefined
@@ -39,24 +52,24 @@ export const SceneLayer: React.FC<{
       ? { ...look, surface: { ...look.surface, tone: 'dark', ink: '#f7f4ee', bg: '#101010' } }
       : look
   const active = tail ? undefined : scene.captions.find((c) => frame >= c.startFrame && frame < c.endFrame)
-  const edge = look.transition === 'dip' ? Math.max(1, Math.round(fadeFrames * 0.7)) : fadeFrames
+  const edge = transition === 'dip' ? Math.max(1, Math.round(fadeFrames * 0.7)) : fadeFrames
   const clampOpts = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
   let opacity = 1
   let motion: React.CSSProperties = {}
   if (tail) {
     const p = interpolate(frame, [0, tailFrames], [0, 1], { ...clampOpts, easing: EASE_OUT })
-    motion = tailStyle(look.transition, p, vertical)
-  } else if (isOverlapTransition(look.transition) && enterFrames > 0) {
+    motion = tailStyle(transition, p, vertical)
+  } else if (isOverlapTransition(transition) && enterFrames > 0) {
     const p = interpolate(frame, [0, enterFrames], [0, 1], {
       ...clampOpts,
-      easing: look.transition === 'dissolve' ? EASE_SLOW : EASE_OUT,
+      easing: transition === 'dissolve' ? EASE_SLOW : EASE_OUT,
     })
-    motion = enterStyle(look.transition, p, vertical)
-  } else if (look.transition === 'dip' && edge > 0) {
+    motion = enterStyle(transition, p, vertical)
+  } else if (transition === 'dip' && edge > 0) {
     const fadeIn = interpolate(frame, [0, edge], [0, 1], clampOpts)
     const fadeOut = interpolate(frame, [duration - edge, duration], [1, 0], clampOpts)
     opacity = fadeIn * fadeOut
-  } else if (look.transition === 'dissolve' && index === 0 && edge > 0) {
+  } else if (transition === 'dissolve' && index === 0 && edge > 0) {
     opacity = interpolate(frame, [0, edge], [0, 1], clampOpts)
   }
 

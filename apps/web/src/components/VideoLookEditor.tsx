@@ -11,8 +11,14 @@ import {
 
 const transitionLabel: Record<string, string> = {
   cut: 'corte seco',
-  dissolve: 'dissolve',
+  dissolve: 'disolvencia',
   dip: 'dip a negro',
+  slide: 'empuje',
+  wipe: 'barrido',
+  zoom: 'zoom',
+  flip: 'giro',
+  clock: 'reloj',
+  iris: 'iris',
 }
 
 export function VideoLookEditor({
@@ -74,7 +80,9 @@ export function VideoLookEditor({
       <p className="mt-4 font-mono text-xs text-muted">
         {look.clipSec}s por toma
         {' · '}
-        {transitionLabel[look.transition]}
+        {look.transitionPool?.length
+          ? `transiciones: ${[...new Set(look.transitionPool)].map((kind) => transitionLabel[kind] || kind).join(' / ')}`
+          : transitionLabel[look.transition] || look.transition}
         {look.broll ? ' · B-roll' : ''}
         {look.kenBurns !== 'off' ? ` · zoom ${look.kenBurns}` : ''}
         {look.letterbox ? ' · letterbox' : ''}

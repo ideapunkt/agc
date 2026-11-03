@@ -5,7 +5,7 @@ import { SceneLayer } from '../layers/SceneLayer'
 import { ContactStrip, CornerLogo } from '../layers/Overlays'
 import { TitleCard } from '../layers/TitleCard'
 import { INTRO_FRAMES, OUTRO_FRAMES, bumperExtra, resolveLook } from '../look'
-import { transitionOverlapFrames, isOverlapTransition } from '../transitions'
+import { transitionOverlapFrames, isOverlapTransition, pairTransition } from '../transitions'
 import type { NewsVideoProps } from '../types'
 import { mediaSrc } from '../util'
 import { isContentScene } from '../scenes/ContentScenes'
@@ -69,8 +69,9 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
         const from = cursor
         cursor += scene.durationInFrames
         const prev = index > 0 ? scenes[index - 1] : undefined
+        const kind = pairTransition(look, index)
         const overlap =
-          prev && isOverlapTransition(look.transition)
+          prev && isOverlapTransition(kind)
             ? Math.min(fadeFrames, prev.durationInFrames, Math.floor(scene.durationInFrames / 2))
             : 0
         return (
@@ -85,6 +86,7 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
                   fadeFrames={fadeFrames}
                   showCaptions={false}
                   tailFrames={overlap}
+                  transition={kind}
                 />
               </Sequence>
             ) : null}
@@ -96,6 +98,7 @@ export const NewsVideo: React.FC<NewsVideoProps> = ({
                 look={look}
                 fadeFrames={fadeFrames}
                 enterFrames={overlap}
+                transition={kind}
                 showCaptions={showCaptions}
                 captionLook={captionLook}
               />
