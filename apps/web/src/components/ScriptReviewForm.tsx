@@ -52,6 +52,12 @@ export function ScriptReviewForm({
       <input type="hidden" name="targetDurationSec" value={draft.targetDurationSec || ''} />
       <input type="hidden" name="videoLook" value={draft.videoLook || editorial?.key || ''} />
       <input type="hidden" name="cast_json" value={JSON.stringify(draft.cast || [])} />
+      {/* Enter en un campo usa el primer botón del formulario: que sea "Guardar", no "Regenerar escena 1". */}
+      {draft.scenes.some((scene) => scene.type) ? (
+        <button type="submit" tabIndex={-1} aria-hidden className="sr-only">
+          Guardar cambios
+        </button>
+      ) : null}
 
       <section className="border border-line bg-surface p-6">
         <p className="font-mono text-xs tracking-[0.16em] text-accent uppercase">1 · Pedido</p>
@@ -376,6 +382,26 @@ export function ScriptReviewForm({
                       className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-xs"
                     />
                   </label>
+                  <div className="mt-3 flex flex-wrap items-end gap-3">
+                    <label className="block min-w-60 flex-1">
+                      <span className="font-mono text-xs text-muted">Indicación para reescribirla (opcional)</span>
+                      <input
+                        name={`scene_${index}_hint`}
+                        maxLength={300}
+                        placeholder="Ej. hazla una lista de tres pasos"
+                        className="mt-2 w-full border border-line bg-surface px-3 py-2 text-sm"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      name="scene"
+                      value={index}
+                      formAction={`/api/videos/${videoId}/scene`}
+                      className="border border-line px-4 py-2 text-sm transition-transform duration-150 ease-out hover:border-muted active:scale-[0.97]"
+                    >
+                      Regenerar esta escena
+                    </button>
+                  </div>
                 </>
               ) : (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">

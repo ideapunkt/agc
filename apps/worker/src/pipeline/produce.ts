@@ -3,6 +3,8 @@ import { basename, join } from 'node:path'
 import type PocketBase from 'pocketbase'
 import {
   assetsDraftSchema,
+  videoDraftSchema,
+  type SceneType,
   countWords,
   resumeWithoutCaptionMaster,
   findStockCandidates,
@@ -22,7 +24,7 @@ import {
   resolveVideoLook,
 } from '@agc/shared'
 import { writeScript } from './script.js'
-import { normalizeMotionScene, writeMotionScript } from './script-motion.js'
+import { normalizeMotionScene, rewriteMotionScene, writeMotionScript } from './script-motion.js'
 import { themeFromImage } from './theme-from-image.js'
 import { describeImages, toVisionDataUrl, type ImageNote } from './image-notes.js'
 import { downloadStockClip } from './stock.js'
@@ -57,7 +59,9 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     contact_phone?: string
     bumper?: string
     mode?: 'auto' | 'guided'
-    resume_from?: 'start' | 'assets' | 'tts' | 'captions'
+    resume_from?: 'start' | 'assets' | 'tts' | 'captions' | 'scene'
+    regen_scene?: number
+    regen_hint?: string
     assemble?: 'remotion' | 'ffmpeg'
     target_duration_sec?: number
     captionLook?: unknown
@@ -149,6 +153,59 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   }
 
     let draft: VideoDraft | AssetsDraft
+
+    if (resumeFrom === 'scene' && motionMode && video.draft) {
+      // Regenerar una sola escena: se reescribe y se vuelve a pausar en el guión.
+      const current = videoDraftSchema.parse(video.draft)
+      const index = Number(payload.regen_scene)
+      const target = current.scenes[index]
+      if (!target) throw new Error(`No existe la escena ${index + 1}`)
+      await log({
+        status: 'script',
+        phase: 'script',
+        percent: 10,
+        etaSec: 15,
+        message: `Reescribiendo la escena ${index + 1}`,
+        line: `openrouter · escena ${index + 1}${payload.regen_hint ? ` · ${String(payload.regen_hint).slice(0, 60)}` : ''}`,
+      })
+      const rewritten = await rewriteMotionScene({
+        prompt,
+        language,
+        title: current.title,
+        scenes: current.scenes.map((scene) => ({
+          narration: scene.narration,
+          type: (scene.type || 'title') as SceneType,
+          label: scene.label || '',
+          data: scene.data || {},
+        })),
+        index,
+        hint: payload.regen_hint,
+        imageFiles,
+        imageNotes,
+      })
+      if (rewritten) {
+        current.scenes[index] = {
+          ...target,
+          narration: rewritten.narration,
+          type: rewritten.type,
+          label: rewritten.label,
+          data: rewritten.data,
+          visualQuery: rewritten.label || rewritten.type,
+          onScreenTitle: rewritten.label,
+        }
+        await ledger(pb, video.user, videoId, 'openrouter', 1, { model: process.env.OPENROUTER_MODEL, scene: index })
+      }
+      await log({
+        phase: 'script',
+        percent: 16,
+        etaSec: 5,
+        message: rewritten ? `Escena ${index + 1} reescrita` : `No se pudo reescribir la escena ${index + 1}; queda como estaba`,
+        line: rewritten ? `escena ${index + 1} → ${rewritten.type}` : `escena ${index + 1} sin cambios`,
+      })
+      await pb.collection('videos').update(videoId, { draft: current, progress: logger.snapshot() })
+      await pauseReview(pb, job.id, videoId, 'script')
+      return { paused: true, gate: 'script' }
+    }
 
     if (resumeFrom === 'tts' && video.draft) {
       draft = assetsDraftSchema.parse(video.draft)

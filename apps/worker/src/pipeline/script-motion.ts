@@ -194,6 +194,25 @@ export function normalizeMotionScene(
  * Guión para el modo 100 % Remotion: además de la narración, el modelo elige el tipo
  * de cada escena gráfica y sus datos. No hay clips ni stock.
  */
+/** Catálogo de tipos que se le explica al modelo, común al guión completo y a regenerar una escena. */
+const SCENE_TYPE_DOCS = `Tipos permitidos (campo "type") y su "data":
+- "title": { "title": string (máx 9 palabras), "subtitle": string opcional }   ← apertura, cambio de tema, idea central
+- "stat": { "value": número o texto corto, "prefix": string opcional, "suffix": string opcional (ej. "%", " €/m²"), "caption": string (qué mide) }   ← SOLO si el pedido trae esa cifra
+- "list": { "heading": string, "items": [2 a 5 frases de máx 6 palabras] }   ← pasos, requisitos, ventajas
+- "quote": { "text": string, "author": string opcional }   ← frase destacada o promesa del pedido
+- "compare": { "heading": string opcional, "left": { "title": string, "points": [2 a 4 frases de máx 5 palabras] }, "right": { "title": string, "points": [...] } }   ← dos opciones, antes/después
+- "chart": { "heading": string, "unit": string opcional (ej. "%"), "items": [{ "label": string, "value": número }] (2 a 5) }   ← SOLO si el pedido trae esos valores
+- "timeline": { "heading": string, "steps": [{ "label": string (máx 3 palabras), "text": string opcional (máx 4 palabras) }] (2 a 5) }   ← proceso o etapas
+- "kinetic": { "text": string (máx 14 palabras), "emphasis": [1 a 3 palabras del texto] }   ← frase clave que se quiere grabar
+- "terminal": { "title": string opcional, "lines": [2 a 5 líneas cortas, máx 60 caracteres; empieza con "$" o ">" una orden, con "✓" un resultado bueno] }   ← cómo funciona algo técnico, pasos de un proceso, ejemplo de uso
+- "badge": { "kicker": string (ej. "La primera", máx 3 palabras), "title": string (máx 4 palabras), "icon": uno de bolt|star|heart|shield|flame|clock|chart|lock|check }   ← presentar una función, ventaja o capítulo numerado
+- "progress": { "value": 0 a 100, "style": "ring" | "bar", "heading": string, "caption": string }   ← SOLO si el pedido trae ese porcentaje
+- "highlight": { "text": frase o mensaje de 10 a 30 palabras tomado del pedido, "source": string opcional (quién lo dice), "marks": [1 a 3 palabras o frases del text a subrayar] }   ← cita textual o dato clave que se subraya
+- "split": { "title": string (máx 6 palabras), "body": string opcional, "image": número de imagen, "side": "left" | "right" }   ← presentar un producto, lugar o persona con su imagen. SOLO si hay imágenes del cliente
+- "gallery": { "heading": string, "images": [2 a 4 números de imagen distintos] }   ← mostrar varias imágenes juntas. SOLO si hay imágenes del cliente
+- "cta": { "title": string, "button": string (máx 3 palabras) }   ← cierre con llamado a la acción
+`
+
 export async function writeMotionScript(input: {
   prompt: string
   language: string
@@ -212,22 +231,7 @@ export async function writeMotionScript(input: {
   const wordsPerScene = budget.wordsPerScene
   const prompt = `Eres guionista y director de arte de videos animados SIN metraje: todo se dibuja por código (texto, cifras, listas). Cada escena tiene un tipo gráfico (13 disponibles).
 
-Tipos permitidos (campo "type") y su "data":
-- "title": { "title": string (máx 9 palabras), "subtitle": string opcional }   ← apertura, cambio de tema, idea central
-- "stat": { "value": número o texto corto, "prefix": string opcional, "suffix": string opcional (ej. "%", " €/m²"), "caption": string (qué mide) }   ← SOLO si el pedido trae esa cifra
-- "list": { "heading": string, "items": [2 a 5 frases de máx 6 palabras] }   ← pasos, requisitos, ventajas
-- "quote": { "text": string, "author": string opcional }   ← frase destacada o promesa del pedido
-- "compare": { "heading": string opcional, "left": { "title": string, "points": [2 a 4 frases de máx 5 palabras] }, "right": { "title": string, "points": [...] } }   ← dos opciones, antes/después
-- "chart": { "heading": string, "unit": string opcional (ej. "%"), "items": [{ "label": string, "value": número }] (2 a 5) }   ← SOLO si el pedido trae esos valores
-- "timeline": { "heading": string, "steps": [{ "label": string (máx 3 palabras), "text": string opcional (máx 4 palabras) }] (2 a 5) }   ← proceso o etapas
-- "kinetic": { "text": string (máx 14 palabras), "emphasis": [1 a 3 palabras del texto] }   ← frase clave que se quiere grabar
-- "terminal": { "title": string opcional, "lines": [2 a 5 líneas cortas, máx 60 caracteres; empieza con "$" o ">" una orden, con "✓" un resultado bueno] }   ← cómo funciona algo técnico, pasos de un proceso, ejemplo de uso
-- "badge": { "kicker": string (ej. "La primera", máx 3 palabras), "title": string (máx 4 palabras), "icon": uno de bolt|star|heart|shield|flame|clock|chart|lock|check }   ← presentar una función, ventaja o capítulo numerado
-- "progress": { "value": 0 a 100, "style": "ring" | "bar", "heading": string, "caption": string }   ← SOLO si el pedido trae ese porcentaje
-- "highlight": { "text": frase o mensaje de 10 a 30 palabras tomado del pedido, "source": string opcional (quién lo dice), "marks": [1 a 3 palabras o frases del text a subrayar] }   ← cita textual o dato clave que se subraya
-- "split": { "title": string (máx 6 palabras), "body": string opcional, "image": número de imagen, "side": "left" | "right" }   ← presentar un producto, lugar o persona con su imagen. SOLO si hay imágenes del cliente
-- "gallery": { "heading": string, "images": [2 a 4 números de imagen distintos] }   ← mostrar varias imágenes juntas. SOLO si hay imágenes del cliente
-- "cta": { "title": string, "button": string (máx 3 palabras) }   ← cierre con llamado a la acción
+${SCENE_TYPE_DOCS}
 
 ${imageFiles.length ? `Imágenes del cliente (numeradas, usa su número en "split" y "gallery"):\n${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label ? `${input.imageNotes[i]!.label} · ${input.imageNotes[i]!.notes}` : 'sin descripción'}`).join('\n')}\nPon cada imagen en la escena cuya narración trate de lo que muestra; si la narración no tiene relación con la imagen, no la uses. Máximo una escena "split" por imagen y una "gallery".\n\n` : ''}Reglas:
 - Idioma de salida: ${input.language}
@@ -284,4 +288,61 @@ export function fallbackMotionScript(prompt: string, sceneCount: number, wordsPe
   }
   if (!scenes.length) scenes.push({ narration: title, type: 'title', label: '', data: { title } })
   return { title, summary: `Video breve sobre ${clip(prompt, 220)}.`, scenes, fallback: true }
+}
+
+/**
+ * Reescribe una sola escena del guión: mismo hilo que sus vecinas, otro tipo gráfico por defecto
+ * (o el que pida la indicación del usuario). Devuelve null si el modelo no responde o no sirve.
+ */
+export async function rewriteMotionScene(input: {
+  prompt: string
+  language: string
+  title: string
+  scenes: MotionScene[]
+  index: number
+  hint?: string
+  imageFiles?: string[]
+  imageNotes?: { label: string; notes: string }[]
+}): Promise<MotionScene | null> {
+  const imageFiles = input.imageFiles || []
+  const current = input.scenes[input.index]
+  if (!current) return null
+  const around = input.scenes
+    .map((scene, i) => `${i + 1}. [${scene.type}] ${scene.narration}${i === input.index ? '   ← ESTA' : ''}`)
+    .join('\n')
+  const role =
+    input.index === 0
+      ? 'Es la primera escena: tiene que ser "title" (gancho).'
+      : input.index === input.scenes.length - 1
+        ? 'Es la última escena: tiene que ser "cta".'
+        : `Elige un tipo distinto de "${current.type}"${input.scenes[input.index - 1] ? ` y de "${input.scenes[input.index - 1]!.type}"` : ''}, salvo que la indicación pida otro.`
+  const prompt = `Eres guionista y director de arte de videos animados SIN metraje. Reescribe UNA escena de este guion para que quede mejor, sin cambiar de tema.
+
+${SCENE_TYPE_DOCS}
+${imageFiles.length ? `Imágenes del cliente (numeradas): ${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label || 'imagen'}`).join(' · ')}\n` : '- Sin imágenes del cliente: no uses "split" ni "gallery".\n'}
+Guion completo (la escena a reescribir está marcada):
+${around}
+
+Pedido original del cliente:
+${input.prompt.slice(0, 3000)}
+
+Reglas:
+- Idioma de salida: ${input.language}
+- ${role}
+- La narración debe tener un largo parecido al de la actual (${current.narration.split(/\s+/).filter(Boolean).length} palabras) y encajar entre la anterior y la siguiente.
+- No inventes cifras ni promesas que el pedido no mencione.
+${input.hint?.trim() ? `- Indicación del usuario (tiene prioridad): ${clip(input.hint, 300)}\n` : ''}
+Responde SOLO JSON: { "narration": string, "type": string, "label": string, "data": object }`
+  try {
+    const raw = await chatJson<Partial<MotionScene>>({ prompt, temperature: 0.7, timeoutMs: 25_000 })
+    const scene = normalizeMotionScene(raw, input.title, imageFiles)
+    if (!scene.narration) return null
+    // Si el modelo se quedó sin datos válidos y cayó a title, no vale como mejora: se descarta.
+    if (scene.type === 'title' && raw.type && raw.type !== 'title' && input.index !== 0) return null
+    return scene
+  } catch (err) {
+    if (isJobStoppedError(err)) throw err
+    console.warn('regenerar escena falló:', err instanceof Error ? err.message : err)
+    return null
+  }
 }

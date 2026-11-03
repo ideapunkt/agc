@@ -577,6 +577,31 @@ export async function regenerateSceneImage(
   return requeueWaitingJob(pb, video.id as string, 'images')
 }
 
+/**
+ * Pide reescribir una sola escena del guión de un video 100 % Remotion (gate=script).
+ * El worker la regenera con el LLM y vuelve a pausar en el guión; el resto queda igual.
+ */
+export async function regenerateMotionScene(
+  pb: PocketBase,
+  accountId: string,
+  videoId: string,
+  sceneIndex: number,
+  hint?: string,
+) {
+  const video = await loadGateVideo(pb, accountId, videoId, 'script')
+  const draft = videoDraftSchema.parse(video.draft)
+  if (!Number.isInteger(sceneIndex) || sceneIndex < 0 || sceneIndex >= draft.scenes.length) {
+    throw new ReviewError('Escena inválida')
+  }
+  if (!draft.scenes[sceneIndex]!.type) {
+    throw new ReviewError('Solo se pueden regenerar escenas de videos 100 % Remotion.')
+  }
+  return requeueWaitingJob(pb, video.id as string, 'scene', undefined, {
+    regen_scene: sceneIndex,
+    regen_hint: (hint || '').trim().slice(0, 300),
+  })
+}
+
 const PROCESSING_STATUSES = new Set([
   'queued',
   'fetch',
@@ -861,6 +886,7 @@ async function requeueWaitingJob(
   videoId: string,
   resumeFrom: string,
   videoFields?: { video_model?: string },
+  extraPayload?: Record<string, unknown>,
 ) {
   const jobs = await pb.collection('jobs').getList(1, 1, {
     filter: `video = "${videoId}" && status = "waiting"`,
@@ -873,6 +899,7 @@ async function requeueWaitingJob(
     ...((job.payload as Record<string, unknown>) || {}),
     resume_from: resumeFrom,
     ...(videoFields?.video_model ? { video_model: videoFields.video_model } : {}),
+    ...(extraPayload || {}),
   }
 
   await pb.collection('videos').update(videoId, {

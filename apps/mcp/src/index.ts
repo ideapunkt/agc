@@ -29,6 +29,7 @@ import {
   looksLikeApiKey,
   moreSceneStock,
   pickSceneStock,
+  regenerateMotionScene,
   reopenVideoStage,
   selectCopyVariant,
   updateRealEstatePhotos,
@@ -676,6 +677,27 @@ function createAGCServer(tenant: Tenant) {
           ...approved,
           hint: 'Job reencolado. Seguí con get_job hasta done/failed.',
         })
+      } catch (err) {
+        return errorResult(err)
+      }
+    },
+  )
+
+  server.registerTool(
+    'regenerate_scene',
+    {
+      description:
+        'Videos 100 % Remotion en gate=script: pide al LLM reescribir UNA escena (narración, tipo y datos) sin tocar las demás. Vuelve a pausar en el guión; revisa con get_job y aprueba con approve_stage. scene es el número de escena empezando en 1.',
+      inputSchema: {
+        video_id: z.string().min(10),
+        scene: z.number().int().min(1).max(40),
+        hint: z.string().max(300).optional().describe('Indicación opcional, ej. "hazla una lista de tres pasos".'),
+      },
+    },
+    async ({ video_id, scene, hint }) => {
+      try {
+        const result = await regenerateMotionScene(pb, tenant.accountId, video_id, scene - 1, hint)
+        return jsonResult({ ...result, hint: 'Job reencolado. Cuando vuelva a awaiting_review (gate=script) revisa el borrador.' })
       } catch (err) {
         return errorResult(err)
       }
