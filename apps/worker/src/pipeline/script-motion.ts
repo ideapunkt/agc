@@ -212,6 +212,65 @@ function normalizeBase(
  * Guión para el modo 100 % Remotion: además de la narración, el modelo elige el tipo
  * de cada escena gráfica y sus datos. No hay clips ni stock.
  */
+/** Menos escenas que esto cuenta como respuesta corta y se pide otra vez. */
+export function minAcceptableScenes(sceneCount: number) {
+  return Math.min(sceneCount, Math.max(2, Math.ceil(sceneCount * 0.7)))
+}
+
+const dataText = (data: Record<string, unknown>) => data.title ?? data.text ?? data.heading
+
+/**
+ * Convierte lo que devolvió el modelo en el guion final: escenas válidas (máximo `max`), primera
+ * `title`, última `cta` y nunca tres escenas del mismo tipo seguidas.
+ */
+export function shapeMotionScenes(
+  raw: unknown,
+  opts: { title: string; max: number; imageFiles?: string[] },
+): MotionScene[] {
+  const rows = Array.isArray(raw) ? (raw as Partial<MotionScene>[]) : []
+  const scenes = rows
+    .slice(0, opts.max)
+    .map((scene) => normalizeMotionScene(scene, opts.title, opts.imageFiles || []))
+    .filter((scene) => scene.narration)
+  if (scenes.length > 1) {
+    const first = scenes[0]!
+    if (first.type !== 'title') {
+      scenes[0] = { ...first, type: 'title', data: { title: clip(dataText(first.data), MAX_TITLE) || first.label || firstWords(first.narration, 9) } }
+    }
+    const last = scenes[scenes.length - 1]!
+    if (last.type !== 'cta') {
+      scenes[scenes.length - 1] = {
+        ...last,
+        type: 'cta',
+        data: { title: clip(dataText(last.data), MAX_TITLE) || last.label || firstWords(last.narration, 8), button: '' },
+      }
+    }
+  }
+  return breakRuns(scenes)
+}
+
+/** Reemplaza la tercera escena de una racha del mismo tipo por otra de texto que solo necesita la narración. */
+function breakRuns(scenes: MotionScene[]): MotionScene[] {
+  const out = [...scenes]
+  for (let i = 2; i < out.length - 1; i++) {
+    const type = out[i]!.type
+    if (out[i - 1]!.type !== type || out[i - 2]!.type !== type) continue
+    const around = new Set<SceneType>([type, out[i - 1]!.type, out[i + 1]!.type])
+    const options: SceneType[] = ['kinetic', 'highlight', 'quote']
+    const next = options.find((option) => !around.has(option)) || options.find((option) => option !== type)!
+    out[i] = textSceneFrom(out[i]!, next)
+  }
+  return out
+}
+
+function textSceneFrom(scene: MotionScene, type: SceneType): MotionScene {
+  const base = { narration: scene.narration, label: scene.label }
+  if (type === 'highlight') return { ...base, type, data: { text: clip(scene.narration, 200), source: '', marks: [] } }
+  if (type === 'quote') return { ...base, type, data: { text: clip(scene.narration, 160), author: '' } }
+  const longest = scene.narration.split(/\s+/).reduce((best, word) => (word.length > best.length ? word : best), '')
+  return { ...base, type: 'kinetic', data: { text: clip(scene.narration, 120), emphasis: longest.length >= 5 ? [longest.replace(/[.,;:!?¿¡]/g, '')] : [] } }
+}
+
 /** Catálogo de tipos que se le explica al modelo, común al guión completo y a regenerar una escena. */
 const SCENE_TYPE_DOCS = `Tipos permitidos (campo "type") y su "data":
 - "title": { "title": string (máx 9 palabras), "subtitle": string opcional }   ← apertura, cambio de tema, idea central
@@ -268,18 +327,24 @@ Pedido del cliente:
 ${input.prompt.slice(0, 6000)}`
 
   try {
-    const parsed = await chatJson<MotionScriptResult>({ prompt, temperature: 0.4, timeoutMs: 25_000 })
-    const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : []
-    const title = clip(parsed.title, 120) || firstWords(input.prompt, 8) || 'Video'
-    const scenes = rawScenes
-      .slice(0, budget.sceneMax)
-      .map((scene) => normalizeMotionScene(scene, title, imageFiles))
-      .filter((scene) => scene.narration)
-    if (!scenes.length) throw new Error('El modelo no devolvió escenas')
-    const last = scenes[scenes.length - 1]!
-    if (scenes.length > 1 && last.type === 'title') {
-      scenes[scenes.length - 1] = { ...last, type: 'cta', data: { title: clip(last.data.title, MAX_TITLE), button: '' } }
+    let parsed = await chatJson<MotionScriptResult>({ prompt, temperature: 0.4, timeoutMs: 25_000 })
+    let title = clip(parsed.title, 120) || firstWords(input.prompt, 8) || 'Video'
+    let scenes = shapeMotionScenes(parsed.scenes, { title, max: budget.sceneMax, imageFiles })
+    if (scenes.length < minAcceptableScenes(budget.sceneCount)) {
+      // El modelo se quedó corto: una segunda oportunidad diciéndole cuántas escenas dio y cuántas faltan.
+      const again = await chatJson<MotionScriptResult>({
+        prompt: `${prompt}\n\nTu respuesta anterior tuvo ${scenes.length} escenas válidas. Necesito EXACTAMENTE ${budget.sceneCount}. Devuelve el JSON completo otra vez.`,
+        temperature: 0.4,
+        timeoutMs: 25_000,
+      })
+      const retried = shapeMotionScenes(again.scenes, { title: clip(again.title, 120) || title, max: budget.sceneMax, imageFiles })
+      if (retried.length > scenes.length) {
+        parsed = again
+        title = clip(again.title, 120) || title
+        scenes = retried
+      }
     }
+    if (scenes.length < 2 && budget.sceneCount > 1) throw new Error('El modelo no devolvió escenas suficientes')
     return { title, summary: clip(parsed.summary, 1200) || title, scenes }
   } catch (err) {
     if (isJobStoppedError(err)) throw err
