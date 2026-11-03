@@ -4,6 +4,7 @@ import type { ResolvedLook } from '../look'
 import { cameraMove, cameraPose, EASE_SLOW, type CameraMove } from '../motion'
 import type { SceneProps } from '../types'
 import { mediaSrc } from '../util'
+import { pickCutFrame } from '../cut'
 
 const CLAMP = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
@@ -16,9 +17,7 @@ export const Footage: React.FC<{
   frameOffset?: number
 }> = ({ scene, frame: layerFrame, look, index, frameOffset = 0 }) => {
   const frame = layerFrame + frameOffset
-  const cutAt = scene.videoSrcB
-    ? Math.max(12, Math.round(scene.durationInFrames * 0.46))
-    : scene.durationInFrames
+  const cutAt = scene.videoSrcB ? pickCutFrame(scene.captions, scene.durationInFrames) : scene.durationInFrames
   const useB = Boolean(scene.videoSrcB) && frame >= cutAt
   const src = useB ? scene.videoSrcB : scene.videoSrc
   const span = useB ? scene.durationInFrames - cutAt : cutAt
