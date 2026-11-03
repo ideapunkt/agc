@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #57):**
+**Avance (actualizado tras el cambio #58):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -223,7 +223,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [x] Campo `visualMode` (solo `stock_video` por ahora) y desacople parcial de `kind` en `voice-render.ts` vía `usesRemotionAssembly`. Están habilitados `motion_stock` y `motion`; `motion_ai` y `motion_stock_ai` se rechazan al crear con un mensaje claro hasta que existan. Pendiente: extenderlo a `ai_video`/`real_estate`/presenter cuando haya modo `motion_ai`.
 - [~] Tipografía propia para los looks `news` (Playfair Display), `social` (Poppins), `cinematic` (Cormorant Garamond en mayúsculas), `corporate` (Space Grotesk) y `minimal` (Space Mono); cambio #41. Formas propias en el cambio #43.
 - [x] Subtítulos con la tipografía del look: nueva opción «Como el look» (`captionLook.font = 'look'`), ahora la de por defecto; el editor sigue permitiendo sans, serif o mono. Ajusta mayúsculas, peso y tamaño por familia. El requemado con ffmpeg no puede y usa sans. Cambio #42.
-- [ ] Guía "cómo crear una plantilla nueva" con el ejemplo de `peach`.
+- [x] Guía "cómo crear una plantilla nueva" con el ejemplo de `peach`: `docs/pipeline-y-plantillas.md`, sección 2 (cambio #58).
 
 ### Fase 5 — Modo 100 % Remotion (`motion`) — piloto
 - [x] Planificador del modo `motion`: `apps/worker/src/pipeline/script-motion.ts` (`writeMotionScript`) pide al LLM el tipo y los datos de cada escena (`title`, `stat`, `list`, `quote`, `cta`), con reglas anti-invención de cifras, primera escena `title`, última `cta` y alternancia de tipos. `normalizeMotionScene` valida cada escena y cae a `title` si faltan datos; hay guión de respaldo sin LLM.
@@ -259,7 +259,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 ### Fase 8 — Profundidad y consolidación
 - [~] Grano de película y viñeta animada (cambio #55): `grain` y `vignettePulse` por look; hechos. Faltan blend modes en las escenas y cortes en beat (`@remotion/media-utils`).
 - [ ] Decidir el rol final de ffmpeg (fallback o retiro) y limpiar código muerto.
-- [ ] Documentar el pipeline y los pasos para crear una plantilla nueva.
+- [x] Documentar el pipeline y los pasos para crear una plantilla nueva (y un tipo de escena): `docs/pipeline-y-plantillas.md` (cambio #58).
 - [x] Pruebas visuales de regresión: `npm run gallery:check -w @agc/worker` renderiza otra vez la imagen final de cada escena y look (91) y la compara con la galería guardada en la web, que hace de línea base. Cambio #53.
 - [x] Pruebas unitarias: `normalizeMotionScene`, `fallbackMotionScript`, `sanitizeTheme` (#33), planificador (#39) y transiciones (#40). `npm test` en la raíz corre el worker (46) y Remotion (8).
 
@@ -380,6 +380,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 55 | 8 | Grano de película y viñeta que respira: `Grain.tsx` dibuja un mosaico de ruido SVG (`feTurbulence`, 220 px) con `mix-blend-mode: overlay` que salta de posición cada 2 fotogramas en un bucle de 6 (grano que «hierve», sin recalcular el ruido), y `vignetteAmount` modula la viñeta ±20 % con un periodo de 5 s. Looks: `cinematic` con grano 0,14 y viñeta que respira, `news` con grano 0,05; el resto sin cambios. Primera versión con ruido de gris uniforme: `overlay` no lo mostraba y la comprobación visual lo delató (0 % de cambio); se corrigió el contraste del ruido. Sobre fondos negros puros (`overlay`) el grano no se ve; sí en tonos medios y en plano. Galería regenerada (546 imágenes). 2 pruebas nuevas (21 en remotion). Falta verlo en movimiento y medir el coste de render. | `packages/remotion/src/layers/{Grain,SceneLayer}.tsx`, `packages/remotion/src/types.ts`, `packages/shared/src/looks.ts`, `packages/remotion/src/grain.test.ts`, `apps/web/public/gallery/**` |
 | 56 | 2 | Cortes guiados por la voz: `pickCutFrame` (`cut.ts`) sustituye al corte fijo al 46 % entre el clip A y el B de una escena. Candidatos: huecos entre cuñas de subtítulo y finales de palabra; puntuación = distancia al centro menos un bono por cortar tras punto/!/?/… (0,2 de la duración entre cuñas, 0,14 entre palabras) o tras coma/punto y coma (60 % del bono). Márgenes: nunca a menos de 24 fotogramas de los bordes ni del 25 %; si lo mejor queda a más del 22 % del centro, o no hay subtítulos o la escena dura menos de 72 fotogramas, vuelve al 46 %. Determinista, así la cola de transición corta en el mismo punto. 5 pruebas nuevas (26 en remotion). No probado con clips y voz reales. | `packages/remotion/src/cut.ts`, `packages/remotion/src/layers/Footage.tsx`, `packages/remotion/src/cut.test.ts` |
 | 57 | 2 | Ritmo del b-roll: `wantsBroll` (`pipeline/broll.ts`) decide si una escena de stock lleva segundo clip: el look debe permitirlo y la narración tener al menos 14 palabras. Antes, todo look con b-roll descargaba y cortaba un segundo clip en cada escena aunque durara 3 s. Efectos: planos más sostenidos en frases cortas y menos descargas de stock. El umbral es una estimación de ~5 s de voz; se ajustará con videos reales. 2 pruebas nuevas (75 en el worker). | `apps/worker/src/pipeline/{broll,produce}.ts`, `apps/worker/src/broll.test.ts` |
+| 58 | 8 | Documentación: `docs/pipeline-y-plantillas.md` con el recorrido de un video (petición, gates, guion, medios, voz, render aislado, salida), dónde vive cada cosa, cómo verificar (tests, stills, galería, `gallery:check`, bench), los pasos para crear un look nuevo tomando `peach` de ejemplo y los de un tipo de escena nuevo tomando `highlight`, y los límites conocidos. Solo documentación; las rutas y nombres se comprobaron contra el código. | `docs/pipeline-y-plantillas.md` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.
