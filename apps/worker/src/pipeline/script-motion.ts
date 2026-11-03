@@ -53,21 +53,39 @@ function firstWords(value: string, count: number): string {
  * Deja cada escena en un estado que Remotion sabe dibujar: tipo permitido y datos mínimos.
  * Si el modelo devolvió algo incompleto (cifra sin valor, lista de un ítem), cae a `title`.
  */
+function pickImageFile(value: unknown, imageFiles: string[]): string {
+  // Al reanudar tras la revisión los datos ya traen el nombre de archivo en vez del número.
+  if (typeof value === 'string' && imageFiles.includes(value)) return value
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 && n <= imageFiles.length ? imageFiles[n - 1]! : ''
+}
+
+/** Escenas de texto que pueden llevar una foto propia de fondo (`data.bg`). */
+export const BACKGROUND_SCENE_TYPES: SceneType[] = ['title', 'cta', 'kinetic', 'quote', 'stat']
+
 export function normalizeMotionScene(
   raw: Partial<MotionScene> | undefined,
   fallbackTitle: string,
   /** Archivos de imagen propios; el modelo los cita por número (1 = primero). */
   imageFiles: string[] = [],
 ): MotionScene {
+  const scene = normalizeBase(raw, fallbackTitle, imageFiles)
+  const rawData = (raw?.data && typeof raw.data === 'object' ? raw.data : {}) as Record<string, unknown>
+  const bg = BACKGROUND_SCENE_TYPES.includes(scene.type) ? pickImageFile(rawData.bg, imageFiles) : ''
+  return bg ? { ...scene, data: { ...scene.data, bg } } : scene
+}
+
+function normalizeBase(
+  raw: Partial<MotionScene> | undefined,
+  fallbackTitle: string,
+  imageFiles: string[],
+): MotionScene {
   const narration = clip(raw?.narration, 600)
   const label = clip(raw?.label, 40)
   const data = (raw?.data && typeof raw.data === 'object' ? raw.data : {}) as Record<string, unknown>
   const allowed = imageFiles.length ? [...MOTION_SCENE_TYPES, ...IMAGE_SCENE_TYPES] : MOTION_SCENE_TYPES
   const type = allowed.includes(raw?.type as SceneType) ? (raw!.type as SceneType) : 'title'
-  const pick = (value: unknown) => {
-    const n = Number(value)
-    return Number.isInteger(n) && n >= 1 && n <= imageFiles.length ? imageFiles[n - 1]! : ''
-  }
+  const pick = (value: unknown) => pickImageFile(value, imageFiles)
   const asTitle = (): MotionScene => ({
     narration,
     type: 'title',
@@ -233,7 +251,7 @@ export async function writeMotionScript(input: {
 
 ${SCENE_TYPE_DOCS}
 
-${imageFiles.length ? `Imágenes del cliente (numeradas, usa su número en "split" y "gallery"):\n${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label ? `${input.imageNotes[i]!.label} · ${input.imageNotes[i]!.notes}` : 'sin descripción'}`).join('\n')}\nPon cada imagen en la escena cuya narración trate de lo que muestra; si la narración no tiene relación con la imagen, no la uses. Máximo una escena "split" por imagen y una "gallery".\n\n` : ''}Reglas:
+${imageFiles.length ? `Imágenes del cliente (numeradas, usa su número en "split" y "gallery"):\n${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label ? `${input.imageNotes[i]!.label} · ${input.imageNotes[i]!.notes}` : 'sin descripción'}`).join('\n')}\nPon cada imagen en la escena cuya narración trate de lo que muestra; si la narración no tiene relación con la imagen, no la uses. Máximo una escena "split" por imagen y una "gallery".\nOpcional: en las escenas "title", "cta", "kinetic", "quote" o "stat" puedes añadir "bg": número de una imagen que ilustre esa escena, para usarla de fondo (máximo 2 escenas con fondo, no repitas la imagen de un "split").\n\n` : ''}Reglas:
 - Idioma de salida: ${input.language}
 - EXACTAMENTE ${budget.sceneCount} escenas. Cada narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras, frases naturales para voz.
 - Primera escena "title" (gancho). Última escena "cta".

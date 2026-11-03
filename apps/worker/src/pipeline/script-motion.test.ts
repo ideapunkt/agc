@@ -78,3 +78,32 @@ test('fallbackMotionScript con pedido corto devuelve al menos una escena', () =>
   const result = fallbackMotionScript('Hola', 5, 10)
   assert.equal(result.scenes.length, 1)
 })
+
+test('bg: title, cta, kinetic, quote y stat pueden llevar foto de fondo por número', () => {
+  const files = ['casa.jpg', 'patio.jpg']
+  const title = norm({ narration: 'a', type: 'title', data: { title: 'Hola', bg: 2 } }, files)
+  assert.equal(title.data.bg, 'patio.jpg')
+  const cta = norm({ narration: 'a', type: 'cta', data: { title: 'Hablemos', bg: '1' } }, files)
+  assert.equal(cta.data.bg, 'casa.jpg')
+})
+
+test('bg: sin imágenes, número inválido o tipo que no admite fondo se ignora', () => {
+  assert.equal(norm({ narration: 'a', type: 'title', data: { title: 'Hola', bg: 1 } }).data.bg, undefined)
+  assert.equal(norm({ narration: 'a', type: 'title', data: { title: 'Hola', bg: 7 } }, ['a.jpg']).data.bg, undefined)
+  const list = norm({ narration: 'a', type: 'list', data: { items: ['uno', 'dos'], bg: 1 } }, ['a.jpg'])
+  assert.equal(list.type, 'list')
+  assert.equal(list.data.bg, undefined)
+})
+
+test('bg: al volver a normalizar tras la revisión, el nombre de archivo se conserva', () => {
+  const files = ['casa.jpg', 'patio.jpg']
+  const first = norm({ narration: 'a', type: 'title', data: { title: 'Hola', bg: 1 } }, files)
+  const again = norm({ narration: 'a', type: first.type, data: first.data }, files)
+  assert.equal(again.data.bg, 'casa.jpg')
+})
+
+test('bg: una escena que cae a title por datos incompletos conserva su fondo', () => {
+  const scene = norm({ narration: 'Una cifra', type: 'stat', data: { bg: 1 } }, ['casa.jpg'])
+  assert.equal(scene.type, 'title')
+  assert.equal(scene.data.bg, 'casa.jpg')
+})

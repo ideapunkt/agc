@@ -438,7 +438,11 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
             }
           : {}),
         resolveMedia: async (index) => {
-          if (motionMode) return {}
+          if (motionMode) {
+            // Foto propia de fondo (data.bg): el archivo ya está en la carpeta pública.
+            const bg = scene.type && scene.type !== 'split' && scene.type !== 'gallery' ? scene.data?.bg : undefined
+            return typeof bg === 'string' && imageFiles.includes(bg) ? { imageSrc: bg } : {}
+          }
           if (!scene.stock) throw new Error(`Escena ${index + 1} sin stock`)
           const clip = await downloadStockClip(
             {

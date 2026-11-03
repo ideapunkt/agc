@@ -32,6 +32,12 @@ export const SceneLayer: React.FC<{
   const content = isContentScene(scene)
   const hasMedia = Boolean(scene.videoSrc || scene.imageSrc)
   const lightBackdrop = content && !hasMedia && look.surface.tone === 'light'
+  // Gráfico sobre foto: siempre texto claro sobre velo oscuro, aunque el look sea claro.
+  const photoGraphic = content && hasMedia
+  const graphicLook: typeof look =
+    photoGraphic && look.surface.tone === 'light'
+      ? { ...look, surface: { ...look.surface, tone: 'dark', ink: '#f7f4ee', bg: '#101010' } }
+      : look
   const active = tail ? undefined : scene.captions.find((c) => frame >= c.startFrame && frame < c.endFrame)
   const edge = look.transition === 'dip' ? Math.max(1, Math.round(fadeFrames * 0.7)) : fadeFrames
   const clampOpts = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
@@ -108,7 +114,15 @@ export const SceneLayer: React.FC<{
           />
         </>
       ) : null}
-      {content ? <ContentScene scene={scene} vertical={vertical} look={look} /> : null}
+      {photoGraphic ? (
+        <AbsoluteFill
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(6,6,8,0.5) 0%, rgba(6,6,8,0.62) 55%, rgba(6,6,8,0.74) 100%)',
+          }}
+        />
+      ) : null}
+      {content ? <ContentScene scene={scene} vertical={vertical} look={graphicLook} /> : null}
       {scene.audioSrc && !tail ? <Audio src={mediaSrc(scene.audioSrc)} /> : null}
       {look.sceneTitles && scene.onScreenTitle && !tail && !content ? (
         <div
