@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #47):**
+**Avance (actualizado tras el cambio #48):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -370,6 +370,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 45 | 4 | Transiciones según el tipo de escena: `pairTransition` recibe el tipo de la escena anterior y de la nueva; si una es plano (`footage`) y la otra gráfica, entra con `dissolve` aunque el look pida giro, iris o reloj (útil para los modos híbridos de la fase 6). Entre escenas del mismo tipo manda el look; `cut`/`dip` no cambian. Prueba nueva (13 en remotion). Sin render completo de video con mezcla real. | `packages/remotion/src/transitions.ts`, `packages/remotion/src/compositions/NewsVideo.tsx`, `packages/remotion/src/transitions.test.ts` |
 | 46 | 4 | Vistas previas animadas en la galería: `gallery:render` genera 4 fotogramas intermedios por escena (`<tipo>-1…4.jpg`, cuadros 8, 20, 34 y 52) además de la imagen final y lo anota en `manifest.previewFrames`; el componente cliente `GalleryPreview` los recorre cada 280 ms al pasar el ratón o enfocar, precargándolos. Sin `previewFrames` en el manifest se comporta como antes. Galería regenerada: 455 imágenes, 4,1 MB. La vista horizontal llegó en el cambio #47. | `apps/worker/src/gallery/render.ts`, `apps/web/src/components/GalleryPreview.tsx`, `apps/web/src/app/app/galeria/page.tsx`, `apps/web/public/gallery/**` |
 | 47 | 4 | Vista horizontal de la galería: `gallery:render` renderiza también `AgcHorizontal` (solo imagen final, en `<look>/h/<tipo>.jpg`; `manifest.horizontal`), y la página tiene selector Vertical 9:16 / Horizontal 16:9 (`?formato=horizontal`); `GalleryPreview` admite proporción 16:9. Revisados stills de news y cinematic: el filete y las esquinas de visor encajan en 16:9. Galería: 546 imágenes, 5,2 MB. `next build` pasa; sin abrir la página con login. | `apps/worker/src/gallery/render.ts`, `apps/web/src/app/app/galeria/page.tsx`, `apps/web/src/components/GalleryPreview.tsx`, `apps/web/public/gallery/**` |
+| 48 | 4 | Editor por tipo de escena en la revisión del guion: `SCENE_FIELDS` (shared) define los campos de los 13 tipos gráficos y `applyFieldText`/`fieldText` convierten entre texto y datos (listas una por línea, gráfica «Centro: 8», etapas «Visita \| texto», campos anidados de compare). El componente cliente `SceneDataEditor` sustituye al JSON: al cambiar el tipo parte de datos limpios y conserva solo `bg`; split y gallery siguen con JSON. Exportado por `@agc/shared/client` (el barril entero arrastra `node:crypto`). 6 pruebas nuevas (59 en el worker). `next build` y typecheck pasan; no probado en el navegador con login. | `packages/shared/src/{scene-fields,client,index}.ts`, `apps/web/src/components/{SceneDataEditor,ScriptReviewForm}.tsx`, `apps/worker/src/scene-fields.test.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

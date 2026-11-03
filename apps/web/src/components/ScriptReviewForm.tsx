@@ -5,9 +5,9 @@ import {
   formatDurationLabel,
   IMAGE_MODEL_CATALOG,
   narrationBudget,
-  SCENE_TYPE_CATALOG,
   type VideoDraft,
 } from '@agc/shared'
+import { SceneDataEditor } from './SceneDataEditor'
 
 export function ScriptReviewForm({
   videoId,
@@ -343,45 +343,12 @@ export function ScriptReviewForm({
                 <>
                   <input type="hidden" name={`scene_${index}_onScreenTitle`} value={scene.onScreenTitle || ''} />
                   <input type="hidden" name={`scene_${index}_visualQuery`} value={scene.visualQuery} />
-                  <div className="mt-3 grid gap-3 sm:grid-cols-[12rem_1fr]">
-                    <label className="block">
-                      <span className="font-mono text-xs text-muted">Tipo de escena</span>
-                      <select
-                        name={`scene_${index}_type`}
-                        defaultValue={scene.type}
-                        className="mt-2 w-full border border-line bg-surface px-3 py-2"
-                      >
-                        {SCENE_TYPE_CATALOG.filter((row) => row.implemented && row.media !== 'required').map((row) => (
-                          <option key={row.key} value={row.key}>
-                            {row.label}
-                          </option>
-                        ))}
-                        {['split', 'gallery'].includes(scene.type) ? (
-                          <option value={scene.type}>{SCENE_TYPE_CATALOG.find((row) => row.key === scene.type)?.label}</option>
-                        ) : null}
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className="font-mono text-xs text-muted">Rótulo</span>
-                      <input
-                        name={`scene_${index}_label`}
-                        defaultValue={scene.label || ''}
-                        maxLength={40}
-                        className="mt-2 w-full border border-line bg-surface px-3 py-2"
-                      />
-                    </label>
-                  </div>
-                  <label className="mt-3 block">
-                    <span className="font-mono text-xs text-muted">
-                      Datos de la escena (JSON; si cambias el tipo, escribe los datos de ese tipo)
-                    </span>
-                    <textarea
-                      name={`scene_${index}_data`}
-                      rows={5}
-                      defaultValue={JSON.stringify(scene.data || {}, null, 2)}
-                      className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-xs"
-                    />
-                  </label>
+                  <SceneDataEditor
+                    index={index}
+                    type={scene.type}
+                    label={scene.label || ''}
+                    data={(scene.data || {}) as Record<string, unknown>}
+                  />
                   <div className="mt-3 flex flex-wrap items-end gap-3">
                     <label className="block min-w-60 flex-1">
                       <span className="font-mono text-xs text-muted">Indicación para reescribirla (opcional)</span>
