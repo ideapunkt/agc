@@ -293,6 +293,17 @@ export default async function VideoDetailPage({
                 : 'Video listo.'
               : video.error || 'Falló la producción.'}
           </p>
+          {video.status === 'ready' && !isPost ? (
+            <div className="overflow-hidden border border-line bg-black">
+              <video
+                controls
+                playsInline
+                preload="metadata"
+                className="mx-auto max-h-[70vh] w-full"
+                src={`/api/v/${video.slug}/file`}
+              />
+            </div>
+          ) : null}
           {video.summary ? (
             <div>
               <p className="font-mono text-xs text-muted">{isPost ? 'Caption' : 'Resumen'}</p>
