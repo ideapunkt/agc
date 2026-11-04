@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-03T13:04:16.581Z",
+ "generatedAt": "2026-11-04T13:15:14.317Z",
  "looks": [
   "news",
   "social",
@@ -7,7 +7,9 @@
   "corporate",
   "minimal",
   "peach",
-  "editorial"
+  "editorial",
+  "neon",
+  "paper"
  ],
  "types": [
   "title",

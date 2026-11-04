@@ -39,3 +39,17 @@ test('los cinco looks clásicos llevan su preset de movimiento y viaja al render
   }
   assert.equal('motion' in remotionLookProps(findVideoLook('peach')), false)
 })
+
+test('el catálogo tiene 9 looks únicos y los dos nuevos son de 100 % Remotion con identidad propia', async () => {
+  const { VIDEO_LOOK_CATALOG, VIDEO_LOOK_KEYS } = await import('@agc/shared')
+  assert.equal(VIDEO_LOOK_CATALOG.length, VIDEO_LOOK_KEYS.length)
+  assert.equal(new Set(VIDEO_LOOK_CATALOG.map((l) => l.key)).size, 9)
+  const neon = findVideoLook('neon')
+  const paper = findVideoLook('paper')
+  assert.equal(neon.surface.tone, 'dark')
+  assert.equal(paper.surface.tone, 'light')
+  assert.equal(neon.broll, false)
+  assert.equal(paper.broll, false)
+  assert.notEqual(neon.surface.display, paper.surface.display)
+  assert.ok(overlaps(neon.transition) && (neon.transitionPool || []).every(overlaps))
+})
