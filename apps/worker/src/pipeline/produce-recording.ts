@@ -9,6 +9,8 @@ import type PocketBase from 'pocketbase'
 import {
   appendProgress,
   cleanRecordingDraft,
+  cuesToSrt,
+  wordsToCues,
   findVideoLook,
   normalizeOverlays,
   overlaysToFrames,
@@ -31,7 +33,6 @@ import {
   type ProduceResult,
 } from './common.js'
 import { planOverlays } from './plan-overlays.js'
-import { cuesToSrt, wordsToCues } from './recording-captions.js'
 import { renderOverlayVideo } from './render-overlay.js'
 import { transcribeRecording } from './transcribe.js'
 

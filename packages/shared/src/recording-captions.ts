@@ -1,4 +1,4 @@
-import type { TranscriptWord } from './plan-overlays.js'
+export type TranscriptWord = { text: string; startSec: number; endSec: number }
 
 export type RecordingCue = {
   text: string

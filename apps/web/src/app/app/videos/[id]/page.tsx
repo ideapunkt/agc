@@ -247,7 +247,12 @@ export default async function VideoDetailPage({
         </div>
       ) : reviewing && gate === 'overlays' ? (
         <div className="mt-10">
-          <RecordingReviewForm videoId={video.id} draft={recordingDraftSchema.parse(video.draft)} />
+          <RecordingReviewForm
+            videoId={video.id}
+            draft={recordingDraftSchema.parse(video.draft)}
+            look={videoLook.key}
+            vertical={video.orientation !== 'horizontal'}
+          />
         </div>
       ) : reviewing && gate === 'motion' ? (
         <div className="mt-10">

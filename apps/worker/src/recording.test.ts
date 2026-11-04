@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanRecordingDraft, normalizeSegmentSpecs, recordingDraftSchema, segmentsToFrames } from '@agc/shared'
+import { cleanRecordingDraft, cuesToSrt, wordsToCues, normalizeSegmentSpecs, recordingDraftSchema, segmentsToFrames } from '@agc/shared'
 
 test('los tramos se recortan, se ordenan y no se solapan', () => {
   const out = normalizeSegmentSpecs(
@@ -45,7 +45,6 @@ test('el borrador de una grabación se limpia al largo real del video', () => {
   assert.equal(clean.language, 'es')
 })
 
-import { cuesToSrt, wordsToCues } from './pipeline/recording-captions.js'
 
 const w = (text: string, startSec: number, endSec: number) => ({ text, startSec, endSec })
 

@@ -1,5 +1,6 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useMemo, useState } from 'react'
 import {
   applyFieldText,
@@ -15,6 +16,9 @@ import {
   type SegmentSpec,
 } from '@agc/shared/client'
 
+// Remotion solo se carga al abrir la vista previa.
+const RecordingPreview = dynamic(() => import('./RecordingPreview'), { ssr: false })
+
 type Overlay = RecordingDraft['overlays'][number]
 
 const box = 'mt-1 w-full border border-line bg-bg px-2 py-1.5 text-sm'
@@ -28,7 +32,18 @@ const num = (value: string, fallback: number) => (Number.isFinite(Number(value))
  * Revisión de una grabación: línea de tiempo con los gráficos propuestos (arriba) y los tramos de modo
  * (abajo), y edición de cada uno. Se manda entero como JSON; el servidor lo limpia al largo real del video.
  */
-export function RecordingReviewForm({ videoId, draft }: { videoId: string; draft: RecordingDraft }) {
+export function RecordingReviewForm({
+  videoId,
+  draft,
+  look,
+  vertical = true,
+}: {
+  videoId: string
+  draft: RecordingDraft
+  look?: string
+  vertical?: boolean
+}) {
+  const [preview, setPreview] = useState(false)
   const [overlays, setOverlays] = useState<Overlay[]>(draft.overlays)
   const [segments, setSegments] = useState<SegmentSpec[]>(draft.segments)
   const [title, setTitle] = useState(draft.title)
@@ -57,6 +72,17 @@ export function RecordingReviewForm({ videoId, draft }: { videoId: string; draft
           Duración {fmt(total)} · {draft.words.length} palabras transcritas · los subtítulos salen de la transcripción
           y cambian de lugar según el modo del tramo.
         </p>
+
+        {draft.uploadId ? (
+          <div className="mt-5 flex flex-wrap items-start gap-4">
+            <button type="button" onClick={() => setPreview((v) => !v)} className="border border-line px-3 py-1.5 font-mono text-xs">
+              {preview ? 'Ocultar vista previa' : 'Ver vista previa'}
+            </button>
+            {preview ? (
+              <RecordingPreview draft={{ ...draft, title, overlays, segments } as RecordingDraft} look={look} vertical={vertical} />
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-5 space-y-1" aria-label="Línea de tiempo">
           <div className="relative h-9 border border-line bg-bg">

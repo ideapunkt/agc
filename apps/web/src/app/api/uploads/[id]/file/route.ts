@@ -22,16 +22,22 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       token: fileToken,
       ...(thumb ? { thumb } : {}),
     })
-    const res = await fetch(url, { headers: { Origin: origin, Referer: `${origin}/_/` } })
+    // Los videos se reproducen y se buscan en el navegador: hay que reenviar el rango pedido.
+    const range = req.headers.get('range')
+    const res = await fetch(url, { headers: { Origin: origin, Referer: `${origin}/_/`, ...(range ? { Range: range } : {}) } })
     if (!res.ok || !res.body) {
       return NextResponse.json({ error: 'No se pudo leer' }, { status: 502 })
     }
-    return new NextResponse(res.body, {
-      headers: {
-        'Content-Type': res.headers.get('Content-Type') || 'image/jpeg',
-        'Cache-Control': 'private, max-age=3600',
-      },
-    })
+    const headers: Record<string, string> = {
+      'Content-Type': res.headers.get('Content-Type') || 'image/jpeg',
+      'Cache-Control': 'private, max-age=3600',
+      'Accept-Ranges': 'bytes',
+    }
+    for (const name of ['Content-Length', 'Content-Range']) {
+      const value = res.headers.get(name)
+      if (value) headers[name] = value
+    }
+    return new NextResponse(res.body, { status: res.status === 206 ? 206 : 200, headers })
   } catch {
     return NextResponse.json({ error: 'Foto no encontrada' }, { status: 404 })
   }
