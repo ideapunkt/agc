@@ -11,6 +11,7 @@ import {
   parseBumperLook,
   remotionLookProps,
   usesRemotionAssembly,
+  isMotionVisualMode,
   type CaptionLook,
   type BumperLook,
   type ProjectKind,
@@ -122,7 +123,7 @@ export async function voiceAndRender(opts: {
   if (!sceneCount) throw new Error('No hay escenas para renderizar')
   const defaultClipSec = opts.defaultClipSec || nativeClipSec(opts.videoModel)
   // Sin metraje no hay nada que montar con ffmpeg: el modo `motion` siempre usa Remotion.
-  const motionOnly = opts.visualMode === 'motion'
+  const motionOnly = isMotionVisualMode(opts.visualMode)
   const designed = usesRemotionAssembly(opts) && (opts.assemble !== 'ffmpeg' || motionOnly)
   const videoLook = designed ? findVideoLook(opts.videoLook) : null
   const voiceEta = estimateVoiceRenderSec(sceneCount)

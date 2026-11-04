@@ -122,7 +122,7 @@ uploads de hasta 500 MB con mp4/mov/webm); sin ella el formulario falla al crear
 ## 4. Límites conocidos
 
 - El flujo de grabaciones (9.6) no se ha probado con una grabación real, Scribe ni la migración 019 aplicada; los tramos de modo los propone una regla (`proposeSegments`: ventana para lista, gráfica, comparativa, línea de tiempo, terminal, resaltado y diálogo; solo gráfico para frase, cita, texto cinético y título de ≥ 2 s), no el LLM, y no hay seguimiento de cabeza (9.3).
-- Los modos con IA (`motion_ai`, `motion_stock_ai`) no existen todavía.
+- `motion_ai` (cambio #77) funciona como `motion` y, tras el guión, genera con el modelo de imagen hasta `MAX_AI_SCENES` (4) fondos `data.bg` para escenas que admiten foto de fondo (`BACKGROUND_SCENE_TYPES`), con mezcla `soft-light`; si una falla, esa escena queda sin foto. `motion_stock_ai` no existe todavía.
 - El flujo completo con LLM, ElevenLabs y PocketBase reales solo lo ha probado el usuario; los cambios
   recientes de movimiento, grano y cortes se verificaron con stills y pruebas unitarias.
 - El requemado con ffmpeg no soporta la tipografía de los looks.

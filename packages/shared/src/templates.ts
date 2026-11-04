@@ -46,7 +46,7 @@ export const VISUAL_MODE_CATALOG: VisualModeInfo[] = [
   {
     key: 'motion_ai',
     label: 'Remotion + IA',
-    note: 'Gráficos animados sobre clips o imágenes de IA.',
+    note: 'Gráficos animados por código con imágenes de IA de fondo en unas pocas escenas (tope de 4), sin stock.',
     usesStock: false,
     usesAi: true,
     costRank: 3,
@@ -72,25 +72,35 @@ export function findVisualMode(key?: string | null): VisualModeInfo {
  * Estimación orientativa de lo que consume un video según su modo: caracteres de voz (ElevenLabs cobra por
  * carácter; ~15 por segundo en español), minutos de render (en el banco local ~1,4× la duración, más ~5 s
  * por clip de stock descargado) y clips de stock (1 por escena y hasta 4 en las largas). No es un precio:
- * las tarifas dependen del plan de cada cuenta. Los modos con IA no tienen estimación hasta existir.
+ * las tarifas dependen del plan de cada cuenta. Las imágenes de IA se cuentan como máximo (`MAX_AI_SCENES`), sin precio.
  */
 export function estimateVisualMode(
   mode: VisualMode,
   durationSec: number,
   sceneCount: number,
-): { voiceChars: number; renderMinutes: number; stockClips: [number, number] | null } {
-  const stock = findVisualMode(mode).usesStock
+): { voiceChars: number; renderMinutes: number; stockClips: [number, number] | null; aiImages: number } {
+  const info = findVisualMode(mode)
+  const stock = info.usesStock
   const clips: [number, number] | null = stock ? [sceneCount, sceneCount * 2] : null
   const downloadSec = clips ? clips[1] * 5 : 0
   return {
     voiceChars: Math.round(durationSec * 15),
     renderMinutes: Math.max(1, Math.round((durationSec * 1.4 + downloadSec) / 60)),
     stockClips: clips,
+    aiImages: info.usesAi ? Math.min(MAX_AI_SCENES, sceneCount) : 0,
   }
 }
 
 /** Modos que el pipeline ya sabe producir. El resto del contrato está definido pero se rechaza al crear. */
-export const IMPLEMENTED_VISUAL_MODES: readonly VisualMode[] = ['motion_stock', 'motion']
+export const IMPLEMENTED_VISUAL_MODES: readonly VisualMode[] = ['motion_stock', 'motion', 'motion_ai']
+
+/** Tope de escenas con imagen de IA por video: cada imagen es una llamada de pago al modelo de imagen. */
+export const MAX_AI_SCENES = 4
+
+/** Modos sin metraje de stock: todo lo monta Remotion (con o sin imágenes de IA de fondo). */
+export function isMotionVisualMode(mode?: string | null): boolean {
+  return mode === 'motion' || mode === 'motion_ai'
+}
 
 export function isVisualModeImplemented(mode: VisualMode): boolean {
   return IMPLEMENTED_VISUAL_MODES.includes(mode)

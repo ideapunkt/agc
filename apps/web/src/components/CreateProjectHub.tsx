@@ -6,6 +6,7 @@ import {
   DEFAULT_VIDEO_LOOK_KEY,
   DEFAULT_VISUAL_MODE,
   estimateVisualMode,
+  isMotionVisualMode,
   IMPLEMENTED_VISUAL_MODES,
   VIDEO_LOOK_CATALOG,
   VISUAL_MODE_CATALOG,
@@ -200,6 +201,7 @@ function VisualModeField({
       <span className="mt-1 block font-mono text-xs text-muted">
         ~{estimate.voiceChars.toLocaleString('es-ES')} caracteres de voz · render ≈ {estimate.renderMinutes} min
         {estimate.stockClips ? ` · ${estimate.stockClips[0]}–${estimate.stockClips[1]} clips de stock` : ''}
+        {estimate.aiImages ? ` · hasta ${estimate.aiImages} imágenes de IA` : ''}
       </span>
     </label>
   )
@@ -442,7 +444,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
   const [durationSec, setDurationSec] = useState(DEFAULT_DURATION_SEC)
   const [lookKey, setLookKey] = useState<VideoLookKey>(DEFAULT_VIDEO_LOOK_KEY)
   const [visualMode, setVisualMode] = useState<VisualMode>(DEFAULT_VISUAL_MODE)
-  const motionOnly = visualMode === 'motion'
+  const motionOnly = isMotionVisualMode(visualMode)
   const look = findVideoLook(lookKey)
   const plan = scenePlan({ durationSec, bumper, clipSec: look.clipSec })
   return (
@@ -593,7 +595,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
 
       <SubmitBar>
       <button type="submit" className={submitClass}>
-        {motionOnly ? 'Generar video 100 % Remotion' : 'Generar video con stock'}
+        {visualMode === 'motion_ai' ? 'Generar video Remotion + IA' : motionOnly ? 'Generar video 100 % Remotion' : 'Generar video con stock'}
       </button>
       </SubmitBar>
     </form>

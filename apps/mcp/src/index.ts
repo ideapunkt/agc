@@ -209,10 +209,10 @@ const promptVideoSchema = {
 const stockVideoSchema = {
   ...promptVideoSchema,
   visualMode: z
-    .enum(['motion_stock', 'motion'])
+    .enum(['motion_stock', 'motion', 'motion_ai'])
     .optional()
     .describe(
-      'Tipo de video: motion_stock (default, Remotion + clips de stock) o motion (100 % Remotion: todo por código, sin stock; en guiado pausa en el guión y se editan tipo y datos de cada escena). list_visual_modes.',
+      'Tipo de video: motion_stock (default, Remotion + clips de stock) o motion (100 % Remotion: todo por código, sin stock; en guiado pausa en el guión y se editan tipo y datos de cada escena) o motion_ai (como motion, más imágenes de IA de fondo en hasta 4 escenas; cada imagen cuesta una llamada al modelo de imagen). list_visual_modes.',
     ),
   custom_look_id: z
     .string()
@@ -284,7 +284,7 @@ function createAGCServer(tenant: Tenant) {
     mode?: 'auto' | 'guided'
     duration_sec?: number
     videoLook?: 'news' | 'social' | 'cinematic' | 'corporate' | 'minimal' | 'peach' | 'editorial'
-    visualMode?: 'motion_stock' | 'motion'
+    visualMode?: 'motion_stock' | 'motion' | 'motion_ai'
     custom_look_id?: string
   }) => {
     try {
@@ -924,7 +924,7 @@ function createAGCServer(tenant: Tenant) {
     'list_visual_modes',
     {
       description:
-        'Tipos de video para create_stock_video ({ visualMode }): Remotion + stock o 100 % Remotion. Los modos con IA aún no están disponibles.',
+        'Tipos de video para create_stock_video ({ visualMode }): Remotion + stock, 100 % Remotion o Remotion + imágenes de IA (motion_ai). `motion_stock_ai` aún no está disponible.',
     },
     async () => {
       return jsonResult({

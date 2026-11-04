@@ -26,7 +26,7 @@ import { DEFAULT_DURATION_SEC, parseDurationSec } from './duration'
 import { parseCaptionLook, type CaptionLook } from './captions'
 import { findVideoLook, parseVideoLookKey, type VideoLookKey } from './looks'
 import { createRecordingInput, type CreateRecordingInput } from './recording'
-import type { VisualMode } from './templates'
+import { isMotionVisualMode, type VisualMode } from './templates'
 
 type EnqueueOpts = { userId: string; accountId: string }
 
@@ -105,9 +105,10 @@ export async function enqueueStockVideo(
   const brand = brandFields(input)
   const durationSec = parseDurationSec(input.duration_sec ?? DEFAULT_DURATION_SEC)
   const videoLook = findVideoLook(input.videoLook)
-  const uploadIds = input.visualMode === 'motion' ? input.upload_ids || [] : []
-  const styleUploadId = input.visualMode === 'motion' ? input.style_upload_id : undefined
-  const customLookId = input.visualMode === 'motion' && !styleUploadId ? input.custom_look_id : undefined
+  const motionInput = isMotionVisualMode(input.visualMode)
+  const uploadIds = motionInput ? input.upload_ids || [] : []
+  const styleUploadId = motionInput ? input.style_upload_id : undefined
+  const customLookId = motionInput && !styleUploadId ? input.custom_look_id : undefined
   const saveLookAs = styleUploadId ? input.save_look_as : undefined
   if (customLookId) {
     const look = await pb.collection('custom_looks').getOne(customLookId)

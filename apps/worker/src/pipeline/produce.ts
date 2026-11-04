@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type PocketBase from 'pocketbase'
@@ -5,6 +6,8 @@ import {
   assetsDraftSchema,
   videoDraftSchema,
   type SceneType,
+  isMotionVisualMode,
+  MAX_AI_SCENES,
   countWords,
   resumeWithoutCaptionMaster,
   findStockCandidates,
@@ -24,7 +27,8 @@ import {
   resolveVideoLook,
 } from '@agc/shared'
 import { rewriteStockScene, writeScript } from './script.js'
-import { normalizeMotionScene, rewriteMotionScene, writeMotionScript } from './script-motion.js'
+import { generateImage } from './openrouter.js'
+import { BACKGROUND_SCENE_TYPES, normalizeMotionScene, rewriteMotionScene, writeMotionScript } from './script-motion.js'
 import { themeFromImage } from './theme-from-image.js'
 import { describeImages, toVisionDataUrl, type ImageNote } from './image-notes.js'
 import { brollClipCount } from './broll.js'
@@ -69,6 +73,7 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
     bumperLook?: unknown
     videoLook?: unknown
     visualMode?: unknown
+    image_model?: string
     upload_ids?: unknown
     style_upload_id?: unknown
     custom_look_id?: unknown
@@ -110,7 +115,8 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
   const bumperLook = resolveBumperLook(video, payload, brand.bumperLook)
   const videoLook = resolveVideoLook(video, payload)
   const visualMode = parseVisualMode(payload.visualMode)
-  const motionMode = visualMode === 'motion'
+  const motionMode = isMotionVisualMode(visualMode)
+  const aiImages = visualMode === 'motion_ai'
   let themeOverride: ThemeOverride | null = null
   const accountId = String(video.account || '')
   if (motionMode && typeof payload.custom_look_id === 'string' && payload.custom_look_id && accountId) {
@@ -420,6 +426,48 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
         return { ...scene, type: fixed.type, label: fixed.label, data: fixed.data }
       })
     }
+    if (aiImages) {
+      // Imágenes de IA de fondo en unas pocas escenas, con tope de gasto. Si una falla, esa escena queda sin foto.
+      const candidates = assetsDraft.scenes
+        .map((scene, index) => ({ scene, index }))
+        .filter(
+          ({ scene }) =>
+            scene.type && BACKGROUND_SCENE_TYPES.includes(scene.type as SceneType) && typeof scene.data?.bg !== 'string',
+        )
+        .slice(0, MAX_AI_SCENES)
+      for (const [n, { scene, index }] of candidates.entries()) {
+        const stem = `ai-bg-${index + 1}`
+        const existing = ['.jpg', '.png', '.webp'].map((ext) => `${stem}${ext}`).find((f) => existsSync(join(publicDir, f)))
+        if (existing) {
+          imageFiles.push(existing)
+          scene.data = { ...scene.data, bg: existing }
+          continue
+        }
+        await log({
+          status: 'assets',
+          phase: 'assets',
+          percent: 40,
+          etaSec: 20,
+          message: `Imagen de IA ${n + 1} de ${candidates.length}`,
+          line: `imagen IA · escena ${index + 1}`,
+        })
+        try {
+          const generated = await generateImage({
+            prompt: `Fotografía de fondo para un video, sin texto, sin letras ni logotipos, composición limpia con espacio libre para rotular encima. Tema: ${scene.narration}`,
+            model: typeof payload.image_model === 'string' ? payload.image_model : undefined,
+            orientation,
+          })
+          if (!generated) continue
+          const ext = generated.contentType.includes('png') ? '.png' : generated.contentType.includes('webp') ? '.webp' : '.jpg'
+          const file = `${stem}${ext}`
+          await writeFile(join(publicDir, file), generated.bytes)
+          imageFiles.push(file)
+          scene.data = { ...scene.data, bg: file, blend: 'soft-light' }
+        } catch (err) {
+          console.warn(`imagen IA de la escena ${index + 1} no disponible:`, err instanceof Error ? err.message : err)
+        }
+      }
+    }
     await voiceAndRender({
       pb,
       logger,
@@ -470,7 +518,9 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
           if (motionMode) {
             // Foto propia de fondo (data.bg): el archivo ya está en la carpeta pública.
             const bg = scene.type && scene.type !== 'split' && scene.type !== 'gallery' ? scene.data?.bg : undefined
-            return typeof bg === 'string' && imageFiles.includes(bg) ? { imageSrc: bg } : {}
+            return typeof bg === 'string' && (imageFiles.includes(bg) || existsSync(join(publicDir, bg)))
+              ? { imageSrc: bg }
+              : {}
           }
           if (!scene.stock) throw new Error(`Escena ${index + 1} sin stock`)
           const clip = await downloadStockClip(
