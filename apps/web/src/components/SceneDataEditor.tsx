@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import {
   applyFieldText,
+  BLEND_MODES,
   fieldText,
   SCENE_FIELDS,
   SCENE_TYPE_CATALOG,
@@ -12,6 +13,7 @@ import {
 
 type Data = Record<string, unknown>
 
+const BLEND_FIELD: SceneField = { path: 'blend', label: 'Mezcla', kind: 'select' }
 const box = 'mt-2 w-full border border-line bg-surface px-3 py-2'
 
 /**
@@ -38,7 +40,11 @@ export function SceneDataEditor({
   function changeType(next: string) {
     setType(next)
     // Un tipo nuevo empieza limpio; solo se conserva la foto de fondo.
-    setData(typeof data.bg === 'string' ? { bg: data.bg } : {})
+    setData(
+      typeof data.bg === 'string'
+        ? { bg: data.bg, ...(typeof data.blend === 'string' ? { blend: data.blend } : {}) }
+        : {},
+    )
     setRaw({})
   }
 
@@ -113,6 +119,23 @@ export function SceneDataEditor({
                 </label>
               )
             })}
+            {typeof data.bg === 'string' ? (
+              <label className="block">
+                <span className="font-mono text-xs text-muted">Mezcla de la foto de fondo</span>
+                <select
+                  value={typeof data.blend === 'string' ? data.blend : ''}
+                  onChange={(e) => edit(BLEND_FIELD, e.target.value)}
+                  className={box}
+                >
+                  <option value="">Foto tal cual</option>
+                  {BLEND_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {mode}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </div>
         </>
       ) : (
