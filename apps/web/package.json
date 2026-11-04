@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@agc/remotion": "*",
     "@agc/shared": "*",
+    "@remotion/player": "^4.0.297",
     "next": "^15.5.2",
     "pocketbase": "^0.26.2",
     "react": "^19.1.0",

@@ -42,6 +42,7 @@ export {
   DEFAULT_VIDEO_LOOK_KEY,
   findVideoLook,
   parseVideoLookKey,
+  remotionLookProps,
 } from './looks'
 export type { VideoLook, VideoLookKey } from './looks'
 export {

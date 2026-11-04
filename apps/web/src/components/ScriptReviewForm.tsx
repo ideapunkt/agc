@@ -348,6 +348,7 @@ export function ScriptReviewForm({
                     type={scene.type}
                     label={scene.label || ''}
                     data={(scene.data || {}) as Record<string, unknown>}
+                    look={draft.videoLook || editorial?.key}
                   />
                   <div className="mt-3 flex flex-wrap items-end gap-3">
                     <label className="block min-w-60 flex-1">

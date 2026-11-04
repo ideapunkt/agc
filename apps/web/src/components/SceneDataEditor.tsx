@@ -1,5 +1,6 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import {
   applyFieldText,
@@ -10,6 +11,9 @@ import {
   type SceneField,
   type SceneType,
 } from '@agc/shared/client'
+
+// Remotion solo se carga al abrir la vista previa: pesa y no hace falta en el servidor.
+const ScenePreview = dynamic(() => import('./ScenePreview'), { ssr: false })
 
 type Data = Record<string, unknown>
 
@@ -25,12 +29,16 @@ export function SceneDataEditor({
   type: initialType,
   label,
   data: initialData,
+  look,
 }: {
   index: number
   type: string
   label: string
   data: Data
+  /** Clave del look del video, para la vista previa. */
+  look?: string
 }) {
+  const [preview, setPreview] = useState(false)
   const [type, setType] = useState(initialType)
   const [data, setData] = useState<Data>(initialData)
   // Texto en edición por campo: así «Enter» al final de una lista no se pierde al reconvertir.
@@ -82,6 +90,18 @@ export function SceneDataEditor({
       {fields ? (
         <>
           <input type="hidden" name={`scene_${index}_data`} value={JSON.stringify(data)} />
+          <div className="mt-3 flex flex-wrap items-start gap-4">
+            <button
+              type="button"
+              onClick={() => setPreview((v) => !v)}
+              className="border border-line px-3 py-1.5 font-mono text-xs"
+            >
+              {preview ? 'Ocultar vista previa' : 'Ver escena'}
+            </button>
+            {preview ? (
+              <ScenePreview look={look} type={type} label={label} data={data} />
+            ) : null}
+          </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {fields.map((field) => {
               const value = raw[field.path] ?? fieldText(field, data)
