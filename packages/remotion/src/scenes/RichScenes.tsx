@@ -259,3 +259,99 @@ export const HighlightScene: React.FC<ContentProps> = ({ scene, vertical, look }
     </Frame>
   )
 }
+
+/** Frase dentro de un marco que se dibuja solo alrededor del texto (un trazo que recorre el borde). */
+export const FrameScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
+  const frame = useCurrentFrame()
+  const theme = sceneTheme(look)
+  const L = layoutFor(vertical).scene
+  const body = text(scene.data?.text, text(scene.data?.title))
+  const caption = text(scene.data?.caption)
+  const draw = interpolate(frame, [4, 36], [0, 1], { ...clamp, easing: EASE_OUT })
+  return (
+    <Frame vertical={vertical} align="center" ink={look.surface.ink} font={displayFamily(look)}>
+      <Label value={scene.label} theme={theme} vertical={vertical} />
+      <div style={{ position: 'relative', padding: `${L.gap * 1.6}px ${L.gap * 1.8}px`, alignSelf: 'stretch' }}>
+        {/* Cuatro trazos que se dibujan en orden (arriba, derecha, abajo, izquierda) y cierran el marco. */}
+        {(() => {
+          const t = 6
+          const seg = (i: number) => Math.min(1, Math.max(0, draw * 4 - i))
+          const line: React.CSSProperties = { position: 'absolute', background: theme.accent }
+          return (
+            <>
+              <div style={{ ...line, left: 0, top: 0, height: t, width: '100%', transformOrigin: 'left', transform: `scaleX(${seg(0)})` }} />
+              <div style={{ ...line, right: 0, top: 0, width: t, height: '100%', transformOrigin: 'top', transform: `scaleY(${seg(1)})` }} />
+              <div style={{ ...line, right: 0, bottom: 0, height: t, width: '100%', transformOrigin: 'right', transform: `scaleX(${seg(2)})` }} />
+              <div style={{ ...line, left: 0, bottom: 0, width: t, height: '100%', transformOrigin: 'bottom', transform: `scaleY(${seg(3)})` }} />
+            </>
+          )
+        })()}
+        <div
+          style={{
+            fontSize: L.title * 0.8,
+            lineHeight: 1.12,
+            fontWeight: 800,
+            textAlign: 'center',
+            ...revealStyle(frame, { delay: 14, kind: 'editorial', dy: 14 }),
+          }}
+        >
+          {body}
+        </div>
+      </div>
+      {caption ? <SubText value={caption} size={L.body * 0.7} theme={theme} delay={30} /> : null}
+    </Frame>
+  )
+}
+
+/** Pregunta con 2 a 4 opciones que entran una a una; la elegida se rellena y se marca. */
+export const DialogScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
+  const frame = useCurrentFrame()
+  const theme = sceneTheme(look)
+  const L = layoutFor(vertical).scene
+  const question = text(scene.data?.question, text(scene.data?.title))
+  const options = list(scene.data?.options).slice(0, 4)
+  const picked = Math.max(1, Math.min(options.length, Math.round(Number(scene.data?.choice) || 1))) - 1
+  const select = interpolate(frame, [44, 56], [0, 1], { ...clamp, easing: EASE_OUT })
+  return (
+    <Frame vertical={vertical} ink={look.surface.ink} font={displayFamily(look)}>
+      <Label value={scene.label} theme={theme} vertical={vertical} />
+      <div style={{ fontSize: L.body * 1.05, fontWeight: 800, lineHeight: 1.2, ...revealStyle(frame, { delay: 2, kind: 'editorial', dy: 16 }) }}>{question}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: L.gap * 0.7, marginTop: L.gap }}>
+        {options.map((option, i) => {
+          const chosen = i === picked
+          const fill = chosen ? select : 0
+          return (
+            <div
+              key={i}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 18,
+                padding: '20px 26px',
+                borderRadius: look.surface.radius ?? 16,
+                border: `3px solid ${chosen && fill > 0.5 ? theme.accent : `color-mix(in srgb, ${theme.ink} 28%, transparent)`}`,
+                background: `color-mix(in srgb, ${theme.accent} ${Math.round(fill * 90)}%, transparent)`,
+                color: fill > 0.6 ? theme.bg : theme.ink,
+                fontSize: L.body * 0.78,
+                fontWeight: 700,
+                ...revealStyle(frame, { delay: 12 + i * 6, kind: 'snappy', dy: 18 }),
+              }}
+            >
+              <span
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 34,
+                  flexShrink: 0,
+                  border: `3px solid ${fill > 0.6 ? theme.bg : theme.accent}`,
+                  background: chosen ? (fill > 0.6 ? theme.bg : 'transparent') : 'transparent',
+                }}
+              />
+              <span>{option}</span>
+            </div>
+          )
+        })}
+      </div>
+    </Frame>
+  )
+}

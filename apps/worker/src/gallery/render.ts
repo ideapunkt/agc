@@ -41,6 +41,8 @@ export const GALLERY_SAMPLES: Sample[] = [
   { type: 'badge', data: { kicker: 'Capítulo 1', title: 'Primeros pasos', icon: 'star' } },
   { type: 'progress', data: { value: 72, style: 'ring', heading: 'Objetivo anual', caption: 'Vamos por buen camino' } },
   { type: 'highlight', data: { text: 'Lo que importa es decidir con información y con tiempo.', marks: ['información', 'tiempo'], source: 'Guía del comprador' } },
+  { type: 'frame', data: { text: 'La mejor decisión es la que se toma con información', caption: 'Guía del comprador' } },
+  { type: 'dialog', data: { question: '¿Qué te frena para comprar?', options: ['No sé por dónde empezar', 'Me preocupa el precio', 'Necesito asesoría'], choice: 3 } },
   { type: 'cta', data: { title: 'Hablemos de tu próxima casa', button: 'Agenda hoy' } },
   { type: 'title', name: 'blend', photo: true, label: 'Foto fundida', data: { title: 'La luz de tu próximo hogar', subtitle: 'Foto mezclada con el color del look', bg: PHOTO_FILE, blend: 'multiply' } },
 ]

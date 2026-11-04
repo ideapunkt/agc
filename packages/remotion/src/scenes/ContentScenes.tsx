@@ -6,7 +6,7 @@ import type { MotionSceneType, SceneProps } from '../types'
 import { sceneTheme } from './Backdrop'
 import { ChartScene, CompareScene, KineticScene, TimelineScene } from './DataScenes'
 import { GalleryScene, SplitScene } from './MediaScenes'
-import { BadgeScene, HighlightScene, ProgressScene, TerminalScene } from './RichScenes'
+import { BadgeScene, DialogScene, FrameScene, HighlightScene, ProgressScene, TerminalScene } from './RichScenes'
 import { AccentBar, Frame, cardStyle, displayFamily, Label, SubText, Words, list, text, type ContentProps } from './parts'
 
 const TitleScene: React.FC<ContentProps> = ({ scene, vertical, look }) => {
@@ -209,6 +209,8 @@ const REGISTRY: Partial<Record<MotionSceneType, React.FC<ContentProps>>> = {
   badge: BadgeScene,
   progress: ProgressScene,
   highlight: HighlightScene,
+  frame: FrameScene,
+  dialog: DialogScene,
   split: SplitScene,
   gallery: GalleryScene,
 }

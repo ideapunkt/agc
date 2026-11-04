@@ -124,3 +124,17 @@ test('blend: solo se conserva con foto de fondo y con un modo válido', () => {
   const noBg = normalizeMotionScene({ narration: 'a', type: 'title', data: { title: 'Hola', blend: 'screen' } }, 'T', files)
   assert.equal(noBg.data.blend, undefined)
 })
+
+test('frame y dialog: se saneán y caen a title si faltan datos', () => {
+  const frame = normalizeMotionScene({ narration: 'a', type: 'frame', data: { text: 'Una idea con marco' } }, 'T')
+  assert.equal(frame.type, 'frame')
+  assert.equal(normalizeMotionScene({ narration: 'a', type: 'frame', data: {} }, 'T').type, 'title')
+  const dialog = normalizeMotionScene(
+    { narration: 'a', type: 'dialog', data: { question: '¿Cuál?', options: ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco'], choice: 9 } },
+    'T',
+  )
+  assert.equal(dialog.type, 'dialog')
+  assert.deepEqual(dialog.data.options, ['Uno', 'Dos', 'Tres', 'Cuatro'])
+  assert.equal(dialog.data.choice, 4)
+  assert.equal(normalizeMotionScene({ narration: 'a', type: 'dialog', data: { question: '¿?', options: ['Solo una'] } }, 'T').type, 'title')
+})

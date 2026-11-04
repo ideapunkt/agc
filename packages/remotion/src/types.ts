@@ -53,6 +53,8 @@ export type MotionSceneType =
   | 'badge'
   | 'progress'
   | 'highlight'
+  | 'frame'
+  | 'dialog'
   | 'split'
   | 'gallery'
 
@@ -117,4 +119,7 @@ export type OverlayVideoProps = {
   /** Modos de composición en el tiempo (`full`, `window`, `graphic`); sin ellos, todo en `full`. */
   segments?: { startFrame: number; endFrame: number; mode: 'full' | 'window' | 'graphic'; background?: 'light' | 'dark' }[]
   videoLook?: VideoLookProps
+  /** Subtítulos con fotogramas absolutos del video (y palabras para resaltar la activa). */
+  captions?: CaptionCue[]
+  captionLook?: NewsVideoProps['captionLook']
 }

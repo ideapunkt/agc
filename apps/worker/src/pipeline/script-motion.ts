@@ -207,6 +207,18 @@ function normalizeBase(
     const marks = (Array.isArray(data.marks) ? data.marks : []).map((m) => clip(m, 30)).filter(Boolean)
     return { narration, type, label, data: { text: body, source: clip(data.source, 40), marks: marks.slice(0, 3) } }
   }
+  if (type === 'frame') {
+    const body = clip(data.text, 90)
+    if (!body) return asTitle()
+    return { narration, type, label, data: { text: body, caption: clip(data.caption, 60) } }
+  }
+  if (type === 'dialog') {
+    const question = clip(data.question, 90)
+    const options = (Array.isArray(data.options) ? data.options : []).map((o) => clip(o, 40)).filter(Boolean).slice(0, 4)
+    if (!question || options.length < 2) return asTitle()
+    const choice = Math.min(options.length, Math.max(1, Math.round(Number(data.choice)) || 1))
+    return { narration, type, label, data: { question, options, choice } }
+  }
   if (type === 'cta') {
     const title = clip(data.title, MAX_TITLE) || label || firstWords(narration, 8)
     return { narration, type, label, data: { title, button: clip(data.button, 28) } }
@@ -291,6 +303,8 @@ export const SCENE_TYPE_DOCS = `Tipos permitidos (campo "type") y su "data":
 - "badge": { "kicker": string (ej. "La primera", máx 3 palabras), "title": string (máx 4 palabras), "icon": uno de bolt|star|heart|shield|flame|clock|chart|lock|check }   ← presentar una función, ventaja o capítulo numerado
 - "progress": { "value": 0 a 100, "style": "ring" | "bar", "heading": string, "caption": string }   ← SOLO si el pedido trae ese porcentaje
 - "highlight": { "text": frase o mensaje de 10 a 30 palabras tomado del pedido, "source": string opcional (quién lo dice), "marks": [1 a 3 palabras o frases del text a subrayar] }   ← cita textual o dato clave que se subraya
+- "frame": { "text": frase corta y potente (máx 12 palabras), "caption": string opcional }   ← una idea que merece un marco que se dibuja alrededor
+- "dialog": { "question": string (máx 12 palabras), "options": [2 a 4 respuestas de máx 6 palabras], "choice": número de la opción buena (1 = la primera) }   ← pregunta del espectador o decisión con una respuesta recomendada
 - "split": { "title": string (máx 6 palabras), "body": string opcional, "image": número de imagen, "side": "left" | "right" }   ← presentar un producto, lugar o persona con su imagen. SOLO si hay imágenes del cliente
 - "gallery": { "heading": string, "images": [2 a 4 números de imagen distintos] }   ← mostrar varias imágenes juntas. SOLO si hay imágenes del cliente
 - "cta": { "title": string, "button": string (máx 3 palabras) }   ← cierre con llamado a la acción

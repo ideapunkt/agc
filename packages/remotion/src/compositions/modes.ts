@@ -78,3 +78,17 @@ export function normalizeSegments(raw: ModeSegment[] | undefined, totalFrames: n
   }
   return out.filter((s) => s.endFrame > s.startFrame)
 }
+
+/**
+ * Estilo de subtítulo por modo: en `full` van abajo con sombra sobre la imagen; en `window` suben al
+ * hueco de arriba, sobre el fondo de color y en tinta que contraste con él; en `graphic`, sin persona, se
+ * centran y crecen para ser el contenido.
+ */
+export function captionStyleFor(
+  mode: CompositionMode,
+  background: ModeBackground,
+): { placement: 'bottom' | 'center' | 'top'; sizeScale: number; ink?: string } {
+  if (mode === 'full') return { placement: 'bottom', sizeScale: 1 }
+  const ink = background === 'dark' ? '#f4f1ea' : '#1b1b1f'
+  return mode === 'window' ? { placement: 'top', sizeScale: 1, ink } : { placement: 'center', sizeScale: 1.5, ink }
+}

@@ -78,6 +78,15 @@ export const SCENE_FIELDS: Partial<Record<SceneType, SceneField[]>> = {
     { path: 'source', label: 'Quién lo dice', kind: 'text' },
     { path: 'marks', label: 'Frases a subrayar', kind: 'lines', hint: 'Una por línea' },
   ],
+  frame: [
+    { path: 'text', label: 'Frase', kind: 'longtext' },
+    { path: 'caption', label: 'Leyenda', kind: 'text' },
+  ],
+  dialog: [
+    { path: 'question', label: 'Pregunta', kind: 'text' },
+    { path: 'options', label: 'Opciones', kind: 'lines', hint: 'Una por línea, de 2 a 4' },
+    { path: 'choice', label: 'Opción elegida', kind: 'number', hint: '1 = la primera' },
+  ],
   cta: [
     { path: 'title', label: 'Título', kind: 'text' },
     { path: 'button', label: 'Botón', kind: 'text' },

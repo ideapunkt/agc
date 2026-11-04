@@ -121,6 +121,8 @@ export const SCENE_TYPES = [
   'badge',
   'progress',
   'highlight',
+  'frame',
+  'dialog',
 ] as const
 export type SceneType = (typeof SCENE_TYPES)[number]
 export const sceneTypeSchema = z.enum(SCENE_TYPES)
@@ -151,6 +153,8 @@ export const SCENE_TYPE_CATALOG: SceneTypeInfo[] = [
   { key: 'badge', label: 'Tarjeta con icono', note: 'Icono de app con rótulo de capítulo y título.', media: 'none', implemented: true },
   { key: 'progress', label: 'Progreso', note: 'Anillo o barra de porcentaje que se llena.', media: 'none', implemented: true },
   { key: 'highlight', label: 'Texto resaltado', note: 'Tarjeta de texto con frases subrayadas con marcador.', media: 'none', implemented: true },
+  { key: 'frame', label: 'Marco', note: 'Frase dentro de un marco que se dibuja alrededor del texto.', media: 'none', implemented: true },
+  { key: 'dialog', label: 'Diálogo con opciones', note: 'Pregunta con opciones; una se marca como elegida.', media: 'none', implemented: true },
   { key: 'cta', label: 'Cierre / CTA', note: 'Llamado a la acción con contacto.', media: 'optional', implemented: true },
 ]
 
