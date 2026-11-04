@@ -110,5 +110,7 @@ export type OverlayVideoProps = {
   imageSrc?: string
   durationInFrames: number
   overlays: OverlayProps[]
+  /** Modos de composición en el tiempo (`full`, `window`, `graphic`); sin ellos, todo en `full`. */
+  segments?: { startFrame: number; endFrame: number; mode: 'full' | 'window' | 'graphic'; background?: 'light' | 'dark' }[]
   videoLook?: VideoLookProps
 }
