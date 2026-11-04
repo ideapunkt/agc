@@ -51,3 +51,14 @@ test('lista: ignora líneas vacías y espacios', () => {
   const data = applyFieldText(field('list', 'items'), {}, ' uno \n\n dos ')
   assert.deepEqual(data.items, ['uno', 'dos'])
 })
+
+test('estimateVisualMode: voz y render crecen con la duración y solo el stock descarga clips', async () => {
+  const { estimateVisualMode } = await import('@agc/shared')
+  const motion = estimateVisualMode('motion', 60, 8)
+  assert.equal(motion.voiceChars, 900)
+  assert.equal(motion.stockClips, null)
+  const stock = estimateVisualMode('motion_stock', 60, 8)
+  assert.deepEqual(stock.stockClips, [8, 16])
+  assert.ok(stock.renderMinutes >= motion.renderMinutes)
+  assert.ok(estimateVisualMode('motion', 240, 30).renderMinutes > motion.renderMinutes)
+})

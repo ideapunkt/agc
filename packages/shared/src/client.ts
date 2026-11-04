@@ -10,7 +10,7 @@ export {
   REAL_ESTATE_MAX_TOUR_PHOTOS,
   realEstateTourDurationSec,
 } from './duration'
-export { DEFAULT_VISUAL_MODE, IMPLEMENTED_VISUAL_MODES, VISUAL_MODE_CATALOG } from './templates'
+export { DEFAULT_VISUAL_MODE, estimateVisualMode, IMPLEMENTED_VISUAL_MODES, VISUAL_MODE_CATALOG } from './templates'
 export type { VisualMode } from './templates'
 export { includedTourPhotos } from './real-estate'
 export { MAX_SOCIAL_SLIDES } from './constants'

@@ -164,7 +164,7 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 
 ## 5. Roadmap
 
-**Avance (actualizado tras el cambio #71):**
+**Avance (actualizado tras el cambio #72):**
 
 | Fase | Estado | Resumen |
 |---|---|---|
@@ -242,10 +242,10 @@ Estructura narrativa: gancho → explicación → tres "funciones" numeradas ("T
 - [~] Imagen de referencia de estilo: hecho a mano con 2 imágenes (looks `peach` y `editorial`, #22) y automático por video (#24: se sube una captura y la visión extrae el tema). Guardado como look propio de la cuenta en el cambio #25 (colección `custom_looks`, migración 017).
 
 ### Fase 6 — Modos híbridos
-- [ ] `motion + stock`: fuente por escena (`stock` | `none`).
+- [x] `motion + stock`: ya funciona desde el cambio #17 (`visualMode: motion_stock`); en `motion` las escenas no llevan metraje. Estaba sin marcar.
 - [ ] `motion + ia`: fuente por escena (`ai` | `none`), reutilizando `images.ts` / `produce-ai.ts`.
 - [ ] `motion + stock + ia`: asignación por escena con tope de IA.
-- [ ] Estimación de costo por modo visible para el usuario.
+- [x] Estimación por modo visible al crear (cambio #72): caracteres de voz, minutos de render y clips de stock; orientativa, no un precio (no hay tarifas en el código). Los modos con IA no tienen estimación hasta existir.
 - [ ] Decidir proveedor y tope de gasto por video para los modos con IA antes de construirlos.
 
 ### Fase 7 — Catálogo grande y selector
@@ -394,6 +394,7 @@ Rama de trabajo: `feat/video-animation-templates` (local, sin commit ni push tod
 | 69 | 4 | Reproductor del video final en el detalle del video (`/app/videos/[id]`): con estado `ready` y sin ser un post, se muestra un `<video controls>` sobre `/api/v/<slug>/file` (el mismo endpoint de la página pública), encima del resumen y los botones de descarga. Typecheck limpio; sin probar con un video real. | `apps/web/src/app/app/videos/[id]/page.tsx` |
 | 70 | 4 | Tres looks más hasta 12, todos 100 % Remotion: `brutal` (amarillo plano, negro, titulares condensados, bloques sólidos sin esquinas, bandas diagonales, preset `crisp`, transiciones cortinilla/persianas/empuje), `pastel` (rosa lavanda, tinta ciruela, tipografía geométrica, tarjetas translúcidas muy redondeadas, círculos, preset `smooth`, disolución/iris/zoom) y `sunset` (violeta profundo con naranja y amarillo, grotesca, anillos, grano 0,1 y viñeta que respira, preset `lively`, reloj/disolución/puntos). Galería regenerada (875 imágenes en 12 looks) y revisados a ojo un still de cada uno. Prueba de catálogo ajustada a 12 y una nueva de que no se parecen entre sí ni a neon/paper. Los colores y tipografías son propuesta mía, sin tu criterio. | `packages/shared/src/looks.ts`, `apps/worker/src/look-transitions.test.ts`, `apps/web/public/gallery/**` |
 | 71 | 9 | Piezas gráficas de 9.7. **`frame`**: frase dentro de un marco que se dibuja con cuatro trazos en orden (arriba, derecha, abajo, izquierda); la primera versión con un `rect` SVG y `vector-effect` dejaba el trazo a medias (el guion de `pathLength` no casa con `non-scaling-stroke`) y se vio en la galería, así que se cambió por cuatro `div` con `scale`. **`dialog`**: pregunta con 2–4 opciones que entran una a una y una elegida (`choice`, 1 = la primera) que se rellena. Ambos con editor de campos, normalización (caen a `title` si faltan datos), línea en el prompt del planificador, muestra en la galería (15 tipos, 12 looks) y pruebas. **Subtítulos por modo** en `OverlayVideo` (`captionStyleFor`): `OverlayVideoProps` admite `captions` con palabras y `captionLook`; abajo con sombra en `full`, arriba y con tinta según el fondo en `window`, centrados ×1,5 en `graphic`; comprobado con stills de los tres modos. 2 pruebas nuevas (93 worker, 36 remotion). Sigue sin engancharse a un flujo de subida (9.6). | `packages/remotion/src/scenes/{RichScenes,ContentScenes}.tsx`, `packages/remotion/src/compositions/{OverlayVideo,modes}.ts*`, `packages/remotion/src/types.ts`, `packages/shared/src/{templates,scene-fields}.ts`, `apps/worker/src/pipeline/script-motion.ts`, `apps/worker/src/gallery/render.ts`, `apps/web/public/gallery/**` |
+| 72 | 6 | Estimación por modo en la creación del video: `estimateVisualMode(modo, duración, escenas)` en `templates.ts` devuelve caracteres de voz (~15 por segundo), minutos de render (~1,4× la duración, medido en el banco local, más ~5 s por clip de stock) y el rango de clips de stock (1 a 2 por escena); el selector «Tipo de video» lo muestra bajo la nota del modo y se recalcula al cambiar duración o modo. No es un precio: las tarifas dependen del plan de la cuenta. Sigue sin mostrarse el modo en la revisión: el modo viaja en el payload del job y no se guarda en el video (haría falta un campo y migración). 1 prueba nueva (94 worker). | `packages/shared/src/{templates,client}.ts`, `apps/web/src/components/CreateProjectHub.tsx`, `apps/worker/src/scene-fields.test.ts` |
 
 **Notas para revisar a mano**
 - El look `news` pasa de cortes secos a wipe rápido y `social` de dissolve a slide; si prefieres conservar los anteriores, es un cambio de dos líneas en `looks.ts`.

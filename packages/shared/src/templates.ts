@@ -68,6 +68,27 @@ export function findVisualMode(key?: string | null): VisualModeInfo {
   )
 }
 
+/**
+ * Estimación orientativa de lo que consume un video según su modo: caracteres de voz (ElevenLabs cobra por
+ * carácter; ~15 por segundo en español), minutos de render (en el banco local ~1,4× la duración, más ~5 s
+ * por clip de stock descargado) y clips de stock (1 por escena y hasta 4 en las largas). No es un precio:
+ * las tarifas dependen del plan de cada cuenta. Los modos con IA no tienen estimación hasta existir.
+ */
+export function estimateVisualMode(
+  mode: VisualMode,
+  durationSec: number,
+  sceneCount: number,
+): { voiceChars: number; renderMinutes: number; stockClips: [number, number] | null } {
+  const stock = findVisualMode(mode).usesStock
+  const clips: [number, number] | null = stock ? [sceneCount, sceneCount * 2] : null
+  const downloadSec = clips ? clips[1] * 5 : 0
+  return {
+    voiceChars: Math.round(durationSec * 15),
+    renderMinutes: Math.max(1, Math.round((durationSec * 1.4 + downloadSec) / 60)),
+    stockClips: clips,
+  }
+}
+
 /** Modos que el pipeline ya sabe producir. El resto del contrato está definido pero se rechaza al crear. */
 export const IMPLEMENTED_VISUAL_MODES: readonly VisualMode[] = ['motion_stock', 'motion']
 

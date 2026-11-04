@@ -5,6 +5,7 @@ import {
   DEFAULT_DURATION_SEC,
   DEFAULT_VIDEO_LOOK_KEY,
   DEFAULT_VISUAL_MODE,
+  estimateVisualMode,
   IMPLEMENTED_VISUAL_MODES,
   VISUAL_MODE_CATALOG,
   DURATION_PRESETS,
@@ -125,10 +126,15 @@ function ModeField({ defaultValue = 'guided' }: { defaultValue?: string }) {
 function VisualModeField({
   value,
   onChange,
+  durationSec,
+  sceneCount,
 }: {
   value: VisualMode
   onChange: (value: VisualMode) => void
+  durationSec: number
+  sceneCount: number
 }) {
+  const estimate = estimateVisualMode(value, durationSec, sceneCount)
   const modes = VISUAL_MODE_CATALOG.filter((mode) => IMPLEMENTED_VISUAL_MODES.includes(mode.key))
   const current = modes.find((mode) => mode.key === value)
   return (
@@ -147,6 +153,10 @@ function VisualModeField({
         ))}
       </select>
       {current ? <span className="mt-1 block text-xs text-muted">{current.note}</span> : null}
+      <span className="mt-1 block font-mono text-xs text-muted">
+        ~{estimate.voiceChars.toLocaleString('es-ES')} caracteres de voz · render ≈ {estimate.renderMinutes} min
+        {estimate.stockClips ? ` · ${estimate.stockClips[0]}–${estimate.stockClips[1]} clips de stock` : ''}
+      </span>
     </label>
   )
 }
@@ -475,7 +485,7 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
       ) : null}
 
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <VisualModeField value={visualMode} onChange={setVisualMode} />
+        <VisualModeField value={visualMode} onChange={setVisualMode} durationSec={durationSec} sceneCount={plan.sceneCount} />
         <ModeField />
         <OrientationField value={orientation} onChange={setOrientation} />
         <DurationField
