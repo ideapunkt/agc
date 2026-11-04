@@ -67,7 +67,7 @@ export type {
   SocialPaletteKey,
 } from './social-layouts'
 export type { SocialDraft, ReopenTarget, RealEstateDraft } from './schemas'
-export { applyFieldText, fieldText, SCENE_FIELDS } from './scene-fields'
+export { applyFieldText, BLEND_MODES, fieldText, SCENE_FIELDS } from './scene-fields'
 export type { SceneField } from './scene-fields'
 export { SCENE_TYPE_CATALOG } from './templates'
 export type { SceneType } from './templates'

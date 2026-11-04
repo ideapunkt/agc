@@ -10,6 +10,7 @@ import type { NewsVideoProps, SceneProps } from '../types'
 import { mediaSrc } from '../util'
 import { CaptionCueView } from './Captions'
 import { Backdrop } from '../scenes/Backdrop'
+import { BLEND_MODES } from '@agc/shared/client'
 import { ContentScene, isContentScene } from '../scenes/ContentScenes'
 import { Footage } from './Footage'
 import { GradeLayer, ScrimLayer } from './Overlays'
@@ -49,6 +50,8 @@ export const SceneLayer: React.FC<{
   const lightBackdrop = content && !hasMedia && look.surface.tone === 'light'
   // Gráfico sobre foto: siempre texto claro sobre velo oscuro, aunque el look sea claro.
   const photoGraphic = content && hasMedia
+  const blendRaw = content && hasMedia ? scene.data?.blend : undefined
+  const blend = typeof blendRaw === 'string' && (BLEND_MODES as readonly string[]).includes(blendRaw) ? blendRaw : undefined
   const graphicLook: typeof look = photoGraphic ? lookOverMedia(look) : look
   const active = tail ? undefined : scene.captions.find((c) => frame >= c.startFrame && frame < c.endFrame)
   const edge = transition === 'dip' ? Math.max(1, Math.round(fadeFrames * 0.7)) : fadeFrames
@@ -89,6 +92,13 @@ export const SceneLayer: React.FC<{
       >
         {content && !hasMedia ? (
           <Backdrop look={look} />
+        ) : blend ? (
+          <>
+            <Backdrop look={look} />
+            <AbsoluteFill style={{ mixBlendMode: blend as React.CSSProperties['mixBlendMode'] }}>
+              <Footage scene={scene} frame={frame} look={look} index={index} frameOffset={tail ? duration : 0} />
+            </AbsoluteFill>
+          </>
         ) : (
           <Footage scene={scene} frame={frame} look={look} index={index} frameOffset={tail ? duration : 0} />
         )}

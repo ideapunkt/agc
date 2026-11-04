@@ -70,6 +70,8 @@ export type SceneProps = {
   durationInFrames: number
   onScreenTitle?: string
   captions: CaptionCue[]
+  /** Fotogramas (relativos a la escena) donde cae un pulso de la música; los cortes se pegan a ellos. */
+  beatFrames?: number[]
 }
 
 export type NewsVideoProps = {

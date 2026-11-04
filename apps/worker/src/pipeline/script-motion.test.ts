@@ -114,3 +114,13 @@ test('bg: una escena que cae a title por datos incompletos conserva su fondo', (
   assert.equal(scene.type, 'title')
   assert.equal(scene.data.bg, 'casa.jpg')
 })
+
+test('blend: solo se conserva con foto de fondo y con un modo válido', () => {
+  const files = ['casa.jpg']
+  const ok = normalizeMotionScene({ narration: 'a', type: 'title', data: { title: 'Hola', bg: 1, blend: 'multiply' } }, 'T', files)
+  assert.equal(ok.data.blend, 'multiply')
+  const bad = normalizeMotionScene({ narration: 'a', type: 'title', data: { title: 'Hola', bg: 1, blend: 'explode' } }, 'T', files)
+  assert.equal(bad.data.blend, undefined)
+  const noBg = normalizeMotionScene({ narration: 'a', type: 'title', data: { title: 'Hola', blend: 'screen' } }, 'T', files)
+  assert.equal(noBg.data.blend, undefined)
+})

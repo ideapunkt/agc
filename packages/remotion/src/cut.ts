@@ -8,9 +8,9 @@ const CLAUSE_END = /[,;:—–]$/
  * Con subtítulos se busca una frontera de frase o de palabra cerca de ese punto, para que el
  * plano cambie cuando cambia la idea: pesa más cortar tras un punto, algo menos tras una coma.
  */
-export function pickCutFrame(captions: CaptionCue[] | undefined, duration: number): number {
+export function pickCutFrame(captions: CaptionCue[] | undefined, duration: number, beatFrames?: number[]): number {
   const fallback = Math.max(12, Math.round(duration * 0.46))
-  if (!captions?.length || duration < 72) return fallback
+  if (!captions?.length || duration < 72) return duration < 72 ? fallback : snapToBeat(fallback, beatFrames, Math.max(24, Math.round(duration * 0.25)), duration - 24)
   const target = duration * 0.46
   const lo = Math.max(24, Math.round(duration * 0.25))
   const hi = duration - 24
@@ -34,5 +34,21 @@ export function pickCutFrame(captions: CaptionCue[] | undefined, duration: numbe
     }
   }
   // Si lo mejor cae lejos del centro y no es frontera fuerte, mejor el corte de siempre.
-  return Math.abs(best - target) > duration * 0.22 ? fallback : best
+  const chosen = Math.abs(best - target) > duration * 0.22 ? fallback : best
+  return snapToBeat(chosen, beatFrames, lo, hi)
+}
+
+/** Pega el corte al pulso de la música si hay uno a ≤ 6 fotogramas (0,25 s), sin salirse del rango válido. */
+export function snapToBeat(frame: number, beatFrames: number[] | undefined, lo: number, hi: number): number {
+  if (!beatFrames?.length) return frame
+  let best = frame
+  let bestDist = 7
+  for (const beat of beatFrames) {
+    const dist = Math.abs(beat - frame)
+    if (dist < bestDist && beat >= lo && beat <= hi) {
+      best = beat
+      bestDist = dist
+    }
+  }
+  return best
 }

@@ -42,3 +42,11 @@ test('el corte respeta un margen mínimo de 24 fotogramas por lado', () => {
   const cut = pickCutFrame(cues, 200)
   assert.ok(cut >= 24 && cut <= 176, String(cut))
 })
+
+test('el corte se pega al pulso cercano y respeta el rango', async () => {
+  const { pickCutFrame, snapToBeat } = await import('./cut')
+  assert.equal(snapToBeat(50, [30, 54, 80], 24, 200), 54)
+  assert.equal(snapToBeat(50, [30, 80], 24, 200), 50)
+  assert.equal(snapToBeat(50, [52], 60, 200), 50)
+  assert.equal(pickCutFrame(undefined, 100, [44, 60]), 44)
+})

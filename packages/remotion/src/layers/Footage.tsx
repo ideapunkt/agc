@@ -17,7 +17,7 @@ export const Footage: React.FC<{
   frameOffset?: number
 }> = ({ scene, frame: layerFrame, look, index, frameOffset = 0 }) => {
   const frame = layerFrame + frameOffset
-  const cutAt = scene.videoSrcB ? pickCutFrame(scene.captions, scene.durationInFrames) : scene.durationInFrames
+  const cutAt = scene.videoSrcB ? pickCutFrame(scene.captions, scene.durationInFrames, scene.beatFrames) : scene.durationInFrames
   const useB = Boolean(scene.videoSrcB) && frame >= cutAt
   const src = useB ? scene.videoSrcB : scene.videoSrc
   const span = useB ? scene.durationInFrames - cutAt : cutAt

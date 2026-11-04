@@ -14,6 +14,9 @@ export type SceneField = {
   hint?: string
 }
 
+/** Mezclas de la foto de fondo con el color del look (`data.blend`); vacío = foto tal cual. */
+export const BLEND_MODES = ['multiply', 'screen', 'overlay', 'soft-light'] as const
+
 const ICONS = ['bolt', 'star', 'heart', 'shield', 'flame', 'clock', 'chart', 'lock', 'check']
 
 export const SCENE_FIELDS: Partial<Record<SceneType, SceneField[]>> = {

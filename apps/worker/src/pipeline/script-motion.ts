@@ -4,6 +4,7 @@ import {
   SCENE_TYPE_CATALOG,
   type SceneType,
 } from '@agc/shared'
+import { BLEND_MODES } from '@agc/shared/client'
 import { chatJson } from './openrouter.js'
 import { isJobStoppedError } from './common.js'
 
@@ -75,7 +76,9 @@ export function normalizeMotionScene(
   const scene = normalizeBase(raw, fallbackTitle, imageFiles)
   const rawData = (raw?.data && typeof raw.data === 'object' ? raw.data : {}) as Record<string, unknown>
   const bg = BACKGROUND_SCENE_TYPES.includes(scene.type) ? pickImageFile(rawData.bg, imageFiles) : ''
-  return bg ? { ...scene, data: { ...scene.data, bg } } : scene
+  if (!bg) return scene
+  const blend = (BLEND_MODES as readonly string[]).includes(String(rawData.blend)) ? String(rawData.blend) : ''
+  return { ...scene, data: { ...scene.data, bg, ...(blend ? { blend } : {}) } }
 }
 
 function normalizeBase(
@@ -313,7 +316,7 @@ export async function writeMotionScript(input: {
 
 ${SCENE_TYPE_DOCS}
 
-${imageFiles.length ? `Imágenes del cliente (numeradas, usa su número en "split" y "gallery"):\n${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label ? `${input.imageNotes[i]!.label} · ${input.imageNotes[i]!.notes}` : 'sin descripción'}`).join('\n')}\nPon cada imagen en la escena cuya narración trate de lo que muestra; si la narración no tiene relación con la imagen, no la uses. Máximo una escena "split" por imagen y una "gallery".\nOpcional: en las escenas "title", "cta", "kinetic", "quote", "stat", "list", "compare", "chart", "timeline", "progress", "highlight" o "badge" puedes añadir "bg": número de una imagen que ilustre esa escena, para usarla de fondo (máximo 2 escenas con fondo, no repitas la imagen de un "split").\n\n` : ''}Reglas:
+${imageFiles.length ? `Imágenes del cliente (numeradas, usa su número en "split" y "gallery"):\n${imageFiles.map((_, i) => `${i + 1}. ${input.imageNotes?.[i]?.label ? `${input.imageNotes[i]!.label} · ${input.imageNotes[i]!.notes}` : 'sin descripción'}`).join('\n')}\nPon cada imagen en la escena cuya narración trate de lo que muestra; si la narración no tiene relación con la imagen, no la uses. Máximo una escena "split" por imagen y una "gallery".\nOpcional: en las escenas "title", "cta", "kinetic", "quote", "stat", "list", "compare", "chart", "timeline", "progress", "highlight" o "badge" puedes añadir "bg": número de una imagen que ilustre esa escena, para usarla de fondo (máximo 2 escenas con fondo, no repitas la imagen de un "split"). Con "bg" puedes añadir "blend": "multiply", "screen", "overlay" o "soft-light" para fundir la foto con el color de la marca en vez de mostrarla tal cual (úsalo solo si queda mejor).\n\n` : ''}Reglas:
 - Idioma de salida: ${input.language}
 - EXACTAMENTE ${budget.sceneCount} escenas. Cada narration: ${Math.max(8, wordsPerScene - 3)} a ${wordsPerScene + 2} palabras, frases naturales para voz.
 - Primera escena "title" (gancho). Última escena "cta".

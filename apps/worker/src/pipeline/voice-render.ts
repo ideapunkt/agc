@@ -21,6 +21,7 @@ import { assembleTimeline, fitSpeechToClip, scenePictureDuration } from './assem
 import { assembleDesignedTimeline } from './assemble-designed.js'
 import { captionsToSrt, synthesizeScene, type Caption } from './tts.js'
 import { downloadMusicTrack } from './music.js'
+import { analyzeBeats, beatFramesForScenes } from './beats.js'
 import { recordRenderMetric } from '@agc/shared'
 import { isJobStoppedError, ledger, uploadRenderOutputs, withRetry, type Logger } from './common.js'
 
@@ -308,6 +309,23 @@ export async function voiceAndRender(opts: {
     visualMode: opts.visualMode || 'motion_stock',
     look: videoLook?.key || '',
   }
+  // Pulso de la música: los cortes de plano dentro de una escena se pegan a él (solo con look diseñado).
+  let sceneBeats: number[][] = []
+  if (designed && musicPath) {
+    const grid = await analyzeBeats(musicPath)
+    let start = 0
+    sceneBeats = beatFramesForScenes(
+      grid,
+      24,
+      assembled.map((scene) => {
+        const durationInFrames = Math.max(1, Math.round(scene.audioSec * 24))
+        const entry = { startFrame: start, durationInFrames }
+        start += durationInFrames
+        return entry
+      }),
+    )
+    await log({ status: 'render', phase: 'render', percent: 58, message: 'Montando look editorial', line: grid.beats.length ? `beats · ${grid.bpm} bpm` : 'beats · sin pulso claro', }, { soft: true })
+  }
   const assembledOut = designed
     ? await withRemotionRetry(() => assembleDesignedTimeline({
         workDir: opts.workDir,
@@ -339,7 +357,7 @@ export async function voiceAndRender(opts: {
           musicVolume: music?.volume,
           musicCredit: music?.credit,
           musicLicense: music?.license,
-          scenes: assembled.map((scene) => ({
+          scenes: assembled.map((scene, sceneIndex) => ({
             ...(scene.motion
               ? { type: scene.motion.type, label: scene.motion.label, data: scene.motion.data }
               : {}),
@@ -349,6 +367,7 @@ export async function voiceAndRender(opts: {
             audioSrc: basename(scene.audioPath),
             durationInFrames: Math.max(1, Math.round(scene.audioSec * 24)),
             onScreenTitle: scene.onScreenTitle,
+            ...(sceneBeats[sceneIndex]?.length ? { beatFrames: sceneBeats[sceneIndex] } : {}),
             captions: scene.captions.map((cue) => ({
               text: cue.text,
               startFrame: Math.max(0, Math.round((cue.startMs / 1000) * 24)),
