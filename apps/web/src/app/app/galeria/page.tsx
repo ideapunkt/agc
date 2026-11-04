@@ -6,6 +6,12 @@ import { GalleryPreview } from '@/components/GalleryPreview'
 
 export const dynamic = 'force-dynamic'
 
+/** Variantes de la galería que no son un tipo de escena (foto fundida con el look). */
+const EXTRA_TYPES: Record<string, { label: string; note: string }> = {
+  blend: { label: 'Foto fundida', note: 'Foto de fondo mezclada con el color del look (multiply en looks claros, screen en oscuros).' },
+}
+const sceneInfo = (type: string) => EXTRA_TYPES[type] || findSceneType(type)
+
 type Manifest = { generatedAt: string; looks: string[]; types: string[]; previewFrames?: number; horizontal?: boolean }
 
 /** Lo que `npm run gallery:render -w @agc/worker` dejó en public/gallery. */
@@ -80,10 +86,10 @@ export default async function GalleryPage({ searchParams }: { searchParams: Prom
                     base={`/gallery/${look.key}${horizontal ? '/h' : ''}/${type}`}
                     frames={horizontal ? 0 : (manifest!.previewFrames ?? 0)}
                     horizontal={horizontal}
-                    alt={`${look.label}: ${findSceneType(type).label}`}
+                    alt={`${look.label}: ${sceneInfo(type).label}`}
                   />
-                  <p className="mt-2 text-xs font-semibold">{findSceneType(type).label}</p>
-                  <p className="text-xs text-muted">{findSceneType(type).note}</p>
+                  <p className="mt-2 text-xs font-semibold">{sceneInfo(type).label}</p>
+                  <p className="text-xs text-muted">{sceneInfo(type).note}</p>
                 </li>
               ))}
             </ul>

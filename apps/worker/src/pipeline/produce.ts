@@ -27,7 +27,7 @@ import { rewriteStockScene, writeScript } from './script.js'
 import { normalizeMotionScene, rewriteMotionScene, writeMotionScript } from './script-motion.js'
 import { themeFromImage } from './theme-from-image.js'
 import { describeImages, toVisionDataUrl, type ImageNote } from './image-notes.js'
-import { wantsBroll } from './broll.js'
+import { brollClipCount } from './broll.js'
 import { downloadStockClip } from './stock.js'
 import {
   createLogger,
@@ -486,11 +486,11 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
             publicDir,
             index,
           )
-          const alt = wantsBroll(scene.narration, videoLook.broll)
-            ? scene.stockOptions?.find((row) => row.id !== scene.stock?.id)
-            : undefined
-          let videoSrcB: string | undefined
-          if (alt) {
+          // Escenas largas llevan hasta 4 planos: se descargan tantas alternativas distintas como haga falta.
+          const wanted = brollClipCount(scene.narration, videoLook.broll) - 1
+          const alts = (scene.stockOptions || []).filter((row) => row.id !== scene.stock?.id).slice(0, wanted)
+          const extraSrcs: string[] = []
+          for (const [n, alt] of alts.entries()) {
             const broll = await downloadStockClip(
               {
                 provider: alt.provider,
@@ -503,13 +503,15 @@ export async function produceVideo(pb: PocketBase, job: JobRow): Promise<Produce
               },
               publicDir,
               index,
-              'b',
+              n === 0 ? 'b' : `b${n + 1}`,
             )
-            videoSrcB = basename(broll.path)
+            extraSrcs.push(basename(broll.path))
           }
+          const videoSrcB = extraSrcs[0]
           return {
             videoSrc: basename(clip.path),
             videoSrcB,
+            ...(extraSrcs.length > 1 ? { videoSrcExtra: extraSrcs.slice(1) } : {}),
             stock: {
               provider: scene.stock.provider,
               id: scene.stock.id,

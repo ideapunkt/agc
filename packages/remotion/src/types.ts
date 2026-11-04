@@ -65,6 +65,8 @@ export type SceneProps = {
   label?: string
   videoSrc?: string
   videoSrcB?: string
+  /** Planos tercero y cuarto de una escena larga (tras `videoSrcB`). */
+  videoSrcExtra?: string[]
   imageSrc?: string
   audioSrc: string
   durationInFrames: number

@@ -61,6 +61,7 @@ export type RenderScene = {
   data?: Record<string, unknown>
   videoSrc?: string
   videoSrcB?: string
+  videoSrcExtra?: string[]
   imageSrc?: string
   audioSrc: string
   durationInFrames: number
@@ -154,6 +155,9 @@ export async function renderAgcVideoNow(opts: {
         ...scene,
         videoSrc: await chromeSafeMp4(opts.publicDir, scene.videoSrc),
         videoSrcB: await chromeSafeMp4(opts.publicDir, scene.videoSrcB),
+        ...(scene.videoSrcExtra?.length
+          ? { videoSrcExtra: (await Promise.all(scene.videoSrcExtra.map((src) => chromeSafeMp4(opts.publicDir, src)))).filter((src): src is string => Boolean(src)) }
+          : {}),
       })),
     ),
   }

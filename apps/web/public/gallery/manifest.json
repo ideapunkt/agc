@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-04T13:15:14.317Z",
+ "generatedAt": "2026-11-04T16:47:23.288Z",
  "looks": [
   "news",
   "social",
@@ -24,7 +24,8 @@
   "badge",
   "progress",
   "highlight",
-  "cta"
+  "cta",
+  "blend"
  ],
  "previewFrames": 4,
  "horizontal": true

@@ -50,3 +50,18 @@ test('el corte se pega al pulso cercano y respeta el rango', async () => {
   assert.equal(snapToBeat(50, [52], 60, 200), 50)
   assert.equal(pickCutFrame(undefined, 100, [44, 60]), 44)
 })
+
+test('pickCutFrames reparte 3 y 4 planos con cortes separados', async () => {
+  const { pickCutFrames } = await import('./cut')
+  const two = pickCutFrames(undefined, 240, 2)
+  assert.deepEqual(two, [pickCutFrame(undefined, 240)])
+  const three = pickCutFrames(undefined, 240, 3)
+  assert.equal(three.length, 2)
+  assert.ok(three[0]! < three[1]!)
+  assert.ok(three[1]! - three[0]! >= 30)
+  const four = pickCutFrames(undefined, 288, 4)
+  assert.equal(four.length, 3)
+  // escena corta: los cortes que no caben se descartan, nunca se solapan
+  const tight = pickCutFrames(undefined, 80, 4)
+  for (let i = 1; i < tight.length; i++) assert.ok(tight[i]! - tight[i - 1]! >= 30)
+})

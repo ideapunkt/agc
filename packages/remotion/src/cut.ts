@@ -8,11 +8,11 @@ const CLAUSE_END = /[,;:—–]$/
  * Con subtítulos se busca una frontera de frase o de palabra cerca de ese punto, para que el
  * plano cambie cuando cambia la idea: pesa más cortar tras un punto, algo menos tras una coma.
  */
-export function pickCutFrame(captions: CaptionCue[] | undefined, duration: number, beatFrames?: number[]): number {
-  const fallback = Math.max(12, Math.round(duration * 0.46))
-  if (!captions?.length || duration < 72) return duration < 72 ? fallback : snapToBeat(fallback, beatFrames, Math.max(24, Math.round(duration * 0.25)), duration - 24)
-  const target = duration * 0.46
-  const lo = Math.max(24, Math.round(duration * 0.25))
+export function pickCutFrame(captions: CaptionCue[] | undefined, duration: number, beatFrames?: number[], ratio = 0.46): number {
+  const fallback = Math.max(12, Math.round(duration * ratio))
+  if (!captions?.length || duration < 72) return duration < 72 ? fallback : snapToBeat(fallback, beatFrames, Math.max(24, Math.round(duration * Math.min(0.25, ratio * 0.55))), duration - 24)
+  const target = duration * ratio
+  const lo = Math.max(24, Math.round(duration * Math.min(0.25, ratio * 0.55)))
   const hi = duration - 24
   let best = fallback
   let bestScore = Infinity
@@ -51,4 +51,19 @@ export function snapToBeat(frame: number, beatFrames: number[] | undefined, lo: 
     }
   }
   return best
+}
+
+/**
+ * Fotogramas de corte de una escena con `clips` planos (2–4): cada corte busca su frontera de frase cerca
+ * de k/clips de la duración. Si dos cortes quedan a menos de 30 fotogramas, se descarta el segundo.
+ */
+export function pickCutFrames(captions: CaptionCue[] | undefined, duration: number, clips: number, beatFrames?: number[]): number[] {
+  if (clips <= 2) return [pickCutFrame(captions, duration, beatFrames)]
+  const cuts: number[] = []
+  for (let k = 1; k < clips; k++) {
+    const frame = pickCutFrame(captions, duration, beatFrames, k / clips)
+    const last = cuts[cuts.length - 1] ?? 0
+    if (frame - last >= 30 && duration - frame >= 30) cuts.push(frame)
+  }
+  return cuts.length ? cuts : [pickCutFrame(captions, duration, beatFrames)]
 }

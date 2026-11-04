@@ -28,6 +28,7 @@ import { isJobStoppedError, ledger, uploadRenderOutputs, withRetry, type Logger 
 export type SceneMedia = {
   videoSrc?: string
   videoSrcB?: string
+  videoSrcExtra?: string[]
   imageSrc?: string
   stock?: { provider: string; id: string; url: string; author: string; license?: string }
 }
@@ -137,6 +138,7 @@ export async function voiceAndRender(opts: {
   const assembled: {
     videoPath?: string
     videoPathB?: string
+    videoPathExtra?: string[]
     imagePath?: string
     audioPath: string
     audioSec: number
@@ -211,6 +213,7 @@ export async function voiceAndRender(opts: {
     assembled.push({
       videoPath,
       videoPathB: media.videoSrcB ? join(opts.publicDir, media.videoSrcB) : undefined,
+      videoPathExtra: media.videoSrcExtra?.map((src) => join(opts.publicDir, src)),
       imagePath,
       audioPath: fittedPath,
       audioSec: fitted.durationSec,
@@ -228,6 +231,7 @@ export async function voiceAndRender(opts: {
       durationSec: pictureDur,
       ...(media.videoSrc ? { videoPath: media.videoSrc } : {}),
       ...(media.videoSrcB ? { videoPathB: media.videoSrcB } : {}),
+      ...(media.videoSrcExtra?.length ? { videoPathExtra: media.videoSrcExtra } : {}),
       ...(media.imageSrc ? { imagePath: media.imageSrc } : {}),
       ...(media.stock ? { stock: media.stock } : {}),
     })
@@ -363,6 +367,7 @@ export async function voiceAndRender(opts: {
               : {}),
             videoSrc: scene.videoPath ? basename(scene.videoPath) : undefined,
             videoSrcB: scene.videoPathB ? basename(scene.videoPathB) : undefined,
+            ...(scene.videoPathExtra?.length ? { videoSrcExtra: scene.videoPathExtra.map((path) => basename(path)) } : {}),
             imageSrc: scene.imagePath ? basename(scene.imagePath) : undefined,
             audioSrc: basename(scene.audioPath),
             durationInFrames: Math.max(1, Math.round(scene.audioSec * 24)),

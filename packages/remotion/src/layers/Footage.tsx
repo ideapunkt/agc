@@ -4,7 +4,7 @@ import type { ResolvedLook } from '../look'
 import { cameraMove, cameraPose, EASE_SLOW, type CameraMove } from '../motion'
 import type { SceneProps } from '../types'
 import { mediaSrc } from '../util'
-import { pickCutFrame } from '../cut'
+import { pickCutFrames } from '../cut'
 
 const CLAMP = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
@@ -17,19 +17,22 @@ export const Footage: React.FC<{
   frameOffset?: number
 }> = ({ scene, frame: layerFrame, look, index, frameOffset = 0 }) => {
   const frame = layerFrame + frameOffset
-  const cutAt = scene.videoSrcB ? pickCutFrame(scene.captions, scene.durationInFrames, scene.beatFrames) : scene.durationInFrames
-  const useB = Boolean(scene.videoSrcB) && frame >= cutAt
-  const src = useB ? scene.videoSrcB : scene.videoSrc
-  const span = useB ? scene.durationInFrames - cutAt : cutAt
-  const local = useB ? frame - cutAt : frame
-  const trimBefore = frameOffset > 0 ? Math.max(0, frameOffset - (useB ? cutAt : 0)) : undefined
+  const clips = [scene.videoSrc, scene.videoSrcB, ...(scene.videoSrcExtra || [])].filter((c): c is string => Boolean(c))
+  const cuts = clips.length > 1 ? pickCutFrames(scene.captions, scene.durationInFrames, clips.length, scene.beatFrames) : []
+  const segment = cuts.filter((cut) => frame >= cut).length
+  const segStart = segment === 0 ? 0 : cuts[segment - 1]!
+  const segEnd = cuts[segment] ?? scene.durationInFrames
+  const src = clips.length > 1 ? clips[Math.min(segment, clips.length - 1)] : scene.videoSrc
+  const span = segEnd - segStart
+  const local = frame - segStart
+  const trimBefore = frameOffset > 0 ? Math.max(0, frameOffset - segStart) : undefined
 
   if (src) {
     return (
       <MotionFill
         frame={local}
         durationInFrames={span}
-        move={cameraMove(index, useB ? 1 : 0)}
+        move={cameraMove(index, segment)}
         kenBurns={look.kenBurns}
       >
         <OffthreadVideo
