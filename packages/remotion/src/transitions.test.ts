@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { enterStyle, isOverlapTransition, pairTransition, tailStyle } from './transitions'
 
 test('las transiciones nuevas se solapan con la escena anterior', () => {
-  for (const kind of ['flip', 'clock', 'iris'] as const) assert.equal(isOverlapTransition(kind), true)
+  for (const kind of ['flip', 'clock', 'iris', 'blinds', 'halftone'] as const) assert.equal(isOverlapTransition(kind), true)
   assert.equal(isOverlapTransition('cut'), false)
   assert.equal(isOverlapTransition('dip'), false)
 })
@@ -59,4 +59,22 @@ test('entre plano de video y escena gráfica se funde, y entre iguales manda el 
   assert.equal(pairTransition(look, 1, { prev: 'stat', next: 'chart' }), 'iris')
   assert.equal(pairTransition(look, 1, { prev: 'footage', next: 'footage' }), 'iris')
   assert.equal(pairTransition({ transition: 'cut' }, 1, { prev: 'footage', next: 'stat' }), 'cut')
+})
+
+test('persianas abren 8 lamas a la vez, en horizontal o vertical según la orientación', () => {
+  const v = enterStyle('blinds', 0.5, true)
+  assert.match(String(v.maskImage), /180deg, #000 50\.00%, transparent 50\.00%/)
+  assert.equal(v.maskSize, '100% 12.5%')
+  const h = enterStyle('blinds', 0.25, false)
+  assert.match(String(h.maskImage), /90deg, #000 25\.00%/)
+  assert.equal(h.maskSize, '12.5% 100%')
+  assert.deepEqual(enterStyle('blinds', 1, true), {})
+})
+
+test('puntos de media tinta crecen en celdas cuadradas', () => {
+  const v = enterStyle('halftone', 0.4, true)
+  assert.match(String(v.maskImage), /circle at 50% 50%, #000 40\.00%/)
+  assert.equal(v.maskSize, '16.667% 9.375%')
+  assert.equal(enterStyle('halftone', 0.4, false).maskSize, '12.5% 22.222%')
+  assert.equal(v.maskImage, v.WebkitMaskImage)
 })

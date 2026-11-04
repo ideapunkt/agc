@@ -6,7 +6,7 @@ export type VideoLookKey = (typeof VIDEO_LOOK_KEYS)[number]
 export const videoLookKeySchema = z.enum(VIDEO_LOOK_KEYS)
 export const DEFAULT_VIDEO_LOOK_KEY: VideoLookKey = 'news'
 
-export type VideoLookTransition = 'cut' | 'dissolve' | 'dip' | 'slide' | 'wipe' | 'zoom' | 'flip' | 'clock' | 'iris'
+export type VideoLookTransition = 'cut' | 'dissolve' | 'dip' | 'slide' | 'wipe' | 'zoom' | 'flip' | 'clock' | 'iris' | 'blinds' | 'halftone'
 export type VideoLookKenBurns = 'off' | 'subtle' | 'medium'
 export type VideoLookScrim = 'none' | 'soft' | 'heavy'
 export type VideoLookTitleStyle = 'lower-third' | 'headline' | 'whisper' | 'none'
@@ -217,7 +217,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     note: 'Fondo arena, bloques durazno y azul acero, tipografía condensada en mayúsculas. Pensado para video 100 % Remotion.',
     clipSec: 10,
     transition: 'slide',
-    transitionPool: ['slide', 'iris', 'flip'],
+    transitionPool: ['slide', 'iris', 'flip', 'halftone'],
     transitionSec: 0.3,
     broll: false,
     kenBurns: 'subtle',
@@ -243,7 +243,7 @@ export const VIDEO_LOOK_CATALOG: VideoLook[] = [
     note: 'Fondo marfil, círculos rojos y línea verde azulada, estilo infografía editorial. Pensado para video 100 % Remotion.',
     clipSec: 10,
     transition: 'wipe',
-    transitionPool: ['wipe', 'clock', 'iris'],
+    transitionPool: ['wipe', 'clock', 'iris', 'blinds'],
     transitionSec: 0.25,
     broll: false,
     kenBurns: 'subtle',

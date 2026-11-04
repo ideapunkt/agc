@@ -20,7 +20,9 @@ export function isOverlapTransition(kind: LookTransition) {
     kind === 'zoom' ||
     kind === 'flip' ||
     kind === 'clock' ||
-    kind === 'iris'
+    kind === 'iris' ||
+    kind === 'blinds' ||
+    kind === 'halftone'
   )
 }
 
@@ -76,6 +78,24 @@ export function enterStyle(kind: LookTransition, p: number, vertical: boolean): 
   if (kind === 'iris') {
     // Iris: un círculo crece desde el centro hasta cubrir las esquinas (72 % del lado de referencia).
     return { clipPath: `circle(${(p * 72).toFixed(2)}% at 50% 50%)` }
+  }
+  if (kind === 'blinds') {
+    // Persianas: cada lama se abre de un lado al otro (8 lamas), a la vez.
+    const open = (p * 100).toFixed(2)
+    const dir = vertical ? '180deg' : '90deg'
+    return {
+      WebkitMaskImage: `linear-gradient(${dir}, #000 ${open}%, transparent ${open}%)`,
+      maskImage: `linear-gradient(${dir}, #000 ${open}%, transparent ${open}%)`,
+      WebkitMaskSize: vertical ? '100% 12.5%' : '12.5% 100%',
+      maskSize: vertical ? '100% 12.5%' : '12.5% 100%',
+    }
+  }
+  if (kind === 'halftone') {
+    // Puntos de media tinta: un círculo en cada celda cuadrada crece hasta tocar a los vecinos y cubrirlo todo.
+    const r = (p * 100).toFixed(2)
+    const mask = `radial-gradient(circle at 50% 50%, #000 ${r}%, transparent ${r}%)`
+    const size = vertical ? '16.667% 9.375%' : '12.5% 22.222%'
+    return { WebkitMaskImage: mask, maskImage: mask, WebkitMaskSize: size, maskSize: size }
   }
   return { opacity: p }
 }

@@ -19,6 +19,8 @@ const transitionLabel: Record<string, string> = {
   flip: 'giro',
   clock: 'reloj',
   iris: 'iris',
+  blinds: 'persianas',
+  halftone: 'puntos',
 }
 
 export function VideoLookEditor({

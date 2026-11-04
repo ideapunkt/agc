@@ -3,9 +3,9 @@ export type CaptionCue = { text: string; startFrame: number; endFrame: number; w
 
 export type VideoLookProps = {
   key?: string
-  transition?: 'cut' | 'dissolve' | 'dip' | 'slide' | 'wipe' | 'zoom' | 'flip' | 'clock' | 'iris'
+  transition?: 'cut' | 'dissolve' | 'dip' | 'slide' | 'wipe' | 'zoom' | 'flip' | 'clock' | 'iris' | 'blinds' | 'halftone'
   /** Transiciones de entrada que se alternan escena a escena (solo si la base se solapa). */
-  transitionPool?: ('dissolve' | 'slide' | 'wipe' | 'zoom' | 'flip' | 'clock' | 'iris')[]
+  transitionPool?: ('dissolve' | 'slide' | 'wipe' | 'zoom' | 'flip' | 'clock' | 'iris' | 'blinds' | 'halftone')[]
   transitionSec?: number
   kenBurns?: 'off' | 'subtle' | 'medium'
   motion?: 'standard' | 'crisp' | 'smooth' | 'lively'
