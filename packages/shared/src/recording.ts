@@ -90,3 +90,56 @@ export const createRecordingInput = z.object({
   caption_look: z.unknown().optional(),
 })
 export type CreateRecordingInput = z.infer<typeof createRecordingInput>
+
+/** Gráficos grandes: ocupan media pantalla, así que la persona pasa a la ventana de abajo y ellos van arriba. */
+const WINDOW_TYPES = new Set(['list', 'chart', 'compare', 'timeline', 'terminal', 'highlight', 'dialog'])
+/** Gráficos que son el contenido (una frase, un título): la persona se oculta y se oye su voz. */
+const GRAPHIC_TYPES = new Set(['kinetic', 'quote', 'frame', 'title'])
+const SEGMENT_PAD_SEC = 0.2
+/** Un tramo graphic no debería durar menos para no parecer un parpadeo. */
+const MIN_GRAPHIC_SEC = 2
+/** Dos tramos del mismo modo a menos de esto se unen en uno; si son de modo distinto, el segundo empieza cuando acaba el primero. */
+const MIN_BREATH_SEC = 1.5
+
+/**
+ * Propone los cambios de modo a partir de los gráficos ya planificados: ventana (y gráfico arriba) para los
+ * grandes, solo gráfico para frases y títulos, y pantalla completa para el resto. Es una propuesta: el usuario
+ * la edita en la revisión. Devuelve también los overlays con la zona ajustada (en `window` van arriba).
+ */
+export function proposeSegments(
+  overlays: z.infer<typeof overlaySpecSchema>[],
+  totalSec: number,
+  tone: 'light' | 'dark' = 'light',
+): { segments: SegmentSpec[]; overlays: z.infer<typeof overlaySpecSchema>[] } {
+  const background = tone === 'dark' ? 'dark' : 'light'
+  const raw: SegmentSpec[] = []
+  const adjusted = overlays.map((overlay) => {
+    const duration = overlay.endSec - overlay.startSec
+    const startSec = Math.max(0, overlay.startSec - SEGMENT_PAD_SEC)
+    const endSec = Math.min(totalSec, overlay.endSec + SEGMENT_PAD_SEC)
+    if (WINDOW_TYPES.has(overlay.type)) {
+      raw.push({ startSec, endSec, mode: 'window', background })
+      return { ...overlay, anchor: 'top' as const }
+    }
+    if (GRAPHIC_TYPES.has(overlay.type) && duration >= MIN_GRAPHIC_SEC) {
+      raw.push({ startSec, endSec, mode: 'graphic', background })
+      return { ...overlay, anchor: 'middle' as const }
+    }
+    return overlay
+  })
+  raw.sort((a, b) => a.startSec - b.startSec)
+  // Une tramos del mismo modo casi pegados y evita que dos modos distintos se solapen.
+  const merged: SegmentSpec[] = []
+  for (const seg of raw) {
+    const prev = merged[merged.length - 1]
+    if (prev && seg.startSec - prev.endSec < MIN_BREATH_SEC) {
+      if (prev.mode === seg.mode) {
+        prev.endSec = Math.max(prev.endSec, seg.endSec)
+        continue
+      }
+      seg.startSec = Math.max(seg.startSec, prev.endSec)
+    }
+    merged.push({ ...seg })
+  }
+  return { segments: normalizeSegmentSpecs(merged, totalSec), overlays: adjusted }
+}

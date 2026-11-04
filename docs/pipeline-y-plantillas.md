@@ -121,7 +121,7 @@ uploads de hasta 500 MB con mp4/mov/webm); sin ella el formulario falla al crear
 
 ## 4. Límites conocidos
 
-- El flujo de grabaciones (9.6) no se ha probado con una grabación real, Scribe ni la migración 019 aplicada; el planificador no propone tramos de modo (los pones tú) ni usa seguimiento de cabeza (9.3).
+- El flujo de grabaciones (9.6) no se ha probado con una grabación real, Scribe ni la migración 019 aplicada; los tramos de modo los propone una regla (`proposeSegments`: ventana para lista, gráfica, comparativa, línea de tiempo, terminal, resaltado y diálogo; solo gráfico para frase, cita, texto cinético y título de ≥ 2 s), no el LLM, y no hay seguimiento de cabeza (9.3).
 - Los modos con IA (`motion_ai`, `motion_stock_ai`) no existen todavía.
 - El flujo completo con LLM, ElevenLabs y PocketBase reales solo lo ha probado el usuario; los cambios
   recientes de movimiento, grano y cortes se verificaron con stills y pruebas unitarias.

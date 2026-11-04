@@ -67,3 +67,32 @@ test('las cuñas no se pisan y el SRT lleva tiempos con coma', () => {
   assert.match(srt, /^1\n00:00:00,000 --> 00:00:01,500\nHola\n/)
   assert.equal(cuesToSrt([], 24), '')
 })
+
+import { proposeSegments } from '@agc/shared'
+
+const ov = (type: string, startSec: number, endSec: number, anchor = 'bottom') =>
+  ({ startSec, endSec, type, anchor, data: {} }) as never
+
+test('proposeSegments: lista → ventana con el gráfico arriba; frase larga → solo gráfico; cifra → nada', () => {
+  const { segments, overlays } = proposeSegments(
+    [ov('stat', 1, 3), ov('list', 10, 14), ov('quote', 20, 24, 'top'), ov('kinetic', 30, 31)],
+    40,
+    'dark',
+  )
+  assert.deepEqual(segments.map((s) => [s.mode, s.background]), [['window', 'dark'], ['graphic', 'dark']])
+  assert.equal(overlays[0]!.anchor, 'bottom')
+  assert.equal(overlays[1]!.anchor, 'top')
+  assert.equal(overlays[2]!.anchor, 'middle')
+  assert.equal(overlays[3]!.anchor, 'bottom')
+  assert.ok(segments[0]!.startSec < 10 && segments[0]!.endSec > 14)
+})
+
+test('proposeSegments: une ventanas cercanas y deja respirar entre modos distintos', () => {
+  const near = proposeSegments([ov('list', 5, 8), ov('chart', 8.5, 11)], 30)
+  assert.equal(near.segments.length, 1)
+  assert.equal(near.segments[0]!.mode, 'window')
+  const mixed = proposeSegments([ov('list', 5, 8), ov('quote', 8.4, 12)], 30)
+  assert.equal(mixed.segments.length, 2)
+  assert.ok(mixed.segments[1]!.startSec >= mixed.segments[0]!.endSec)
+  assert.deepEqual(proposeSegments([], 30).segments, [])
+})

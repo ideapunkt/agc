@@ -15,6 +15,7 @@ import {
   normalizeOverlays,
   overlaysToFrames,
   parseVideoLookKey,
+  proposeSegments,
   recordingDraftSchema,
   remotionLookProps,
   segmentsToFrames,
@@ -128,6 +129,7 @@ export async function produceRecording(pb: PocketBase, job: JobRow): Promise<Pro
       await log({ phase: 'script', percent: 55, etaSec: 40, message: 'Planificando gráficos', line: `words ${transcript.words.length}` })
       const overlays = await planOverlays({ words: transcript.words, totalSec: durationSec, language, vertical })
       await ledger(pb, video.user, videoId, 'openrouter', 1, { step: 'plan_overlays' })
+      const proposal = proposeSegments(overlays, durationSec, look.surface.tone)
       draft = cleanRecordingDraft(
         recordingDraftSchema.parse({
           title: String(payload.title || video.prompt || '').slice(0, 300),
@@ -135,12 +137,12 @@ export async function produceRecording(pb: PocketBase, job: JobRow): Promise<Pro
           durationSec,
           uploadId,
           words: transcript.words,
-          overlays,
-          segments: [],
+          overlays: proposal.overlays,
+          segments: proposal.segments,
         }),
       )
       await pb.collection('videos').update(videoId, { draft, source_title: draft.title })
-      await log({ phase: 'script', percent: 70, etaSec: 20, message: 'Borrador listo', line: `overlays ${overlays.length}` })
+      await log({ phase: 'script', percent: 70, etaSec: 20, message: 'Borrador listo', line: `overlays ${overlays.length} · tramos ${proposal.segments.length}` })
       await pauseReview(pb, job.id, videoId, 'overlays')
       return { paused: true, gate: 'overlays' }
     }
