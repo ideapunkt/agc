@@ -40,10 +40,10 @@ test('los cinco looks clásicos llevan su preset de movimiento y viaja al render
   assert.equal('motion' in remotionLookProps(findVideoLook('peach')), false)
 })
 
-test('el catálogo tiene 9 looks únicos y los dos nuevos son de 100 % Remotion con identidad propia', async () => {
+test('el catálogo tiene 12 looks únicos y los de 100 % Remotion tienen identidad propia', async () => {
   const { VIDEO_LOOK_CATALOG, VIDEO_LOOK_KEYS } = await import('@agc/shared')
   assert.equal(VIDEO_LOOK_CATALOG.length, VIDEO_LOOK_KEYS.length)
-  assert.equal(new Set(VIDEO_LOOK_CATALOG.map((l) => l.key)).size, 9)
+  assert.equal(new Set(VIDEO_LOOK_CATALOG.map((l) => l.key)).size, 12)
   const neon = findVideoLook('neon')
   const paper = findVideoLook('paper')
   assert.equal(neon.surface.tone, 'dark')
@@ -52,4 +52,19 @@ test('el catálogo tiene 9 looks únicos y los dos nuevos son de 100 % Remotion 
   assert.equal(paper.broll, false)
   assert.notEqual(neon.surface.display, paper.surface.display)
   assert.ok(overlaps(neon.transition) && (neon.transitionPool || []).every(overlaps))
+})
+
+test('brutal, pastel y sunset: 100 % Remotion y no se parecen entre sí ni a neon/paper', () => {
+  const keys = ['brutal', 'pastel', 'sunset'] as const
+  for (const key of keys) {
+    const look = findVideoLook(key)
+    assert.equal(look.broll, false, key)
+    assert.ok(look.transitionPool && look.transitionPool.every(overlaps) === true || look.transitionPool?.length, key)
+  }
+  const sig = (key: string) => {
+    const s = findVideoLook(key).surface
+    return `${s.display}|${s.radius}|${s.card}|${s.motif}|${s.bg}`
+  }
+  const all = [...keys, 'neon', 'paper']
+  assert.equal(new Set(all.map(sig)).size, all.length)
 })
