@@ -25,6 +25,7 @@ import { DEFAULT_STYLE_KEY, findVisualStyle } from './styles'
 import { DEFAULT_DURATION_SEC, parseDurationSec } from './duration'
 import { parseCaptionLook, type CaptionLook } from './captions'
 import { findVideoLook, parseVideoLookKey, type VideoLookKey } from './looks'
+import { createRecordingInput, type CreateRecordingInput } from './recording'
 import type { VisualMode } from './templates'
 
 type EnqueueOpts = { userId: string; accountId: string }
@@ -478,6 +479,63 @@ export async function enqueueSocialPost(
     slug: video.slug as string,
     kind: 'social_post' as const,
     mode,
+    status: 'pending' as const,
+    stage: 'queued' as const,
+  }
+}
+
+/** Grabación subida por el usuario (9.6): se transcribe, se planifican gráficos y se pausa en `overlays` para revisar. */
+export async function enqueueRecording(pb: PocketBase, opts: EnqueueOpts, raw: CreateRecordingInput) {
+  const input = createRecordingInput.parse(raw)
+  await assertQuota(pb, opts.accountId)
+  const upload = await pb.collection('uploads').getOne(input.upload_id)
+  if (String(upload.account) !== opts.accountId) throw new Error('La grabación no pertenece a esta cuenta.')
+  const language = input.language || 'es'
+  const slug = randomSlug(12)
+  const look = parseVideoLookKey(input.video_look)
+  const video = await pb.collection('videos').create({
+    user: opts.userId,
+    account: opts.accountId,
+    kind: 'recording',
+    prompt: (input.title || '').slice(0, 300),
+    source_url: '',
+    orientation: input.orientation,
+    language,
+    voice_id: '',
+    music_id: 'none',
+    slug,
+    mode: 'guided',
+    review_gate: '',
+    status: 'queued',
+    stage: 'queued',
+    manifest: { videoLook: look, ...(input.caption_look ? { captionLook: input.caption_look } : {}) },
+    progress: progressSeed('guided', input.orientation, language, 'recording'),
+  })
+  await pb.collection('uploads').update(input.upload_id, { video: video.id, sort_order: 0 })
+  const job = await pb.collection('jobs').create({
+    user: opts.userId,
+    account: opts.accountId,
+    video: video.id,
+    type: 'produce_recording',
+    payload: {
+      kind: 'recording',
+      upload_id: input.upload_id,
+      title: input.title || '',
+      language,
+      orientation: input.orientation,
+      video_look: look,
+      resume_from: 'start',
+    },
+    status: 'pending',
+    attempts: 0,
+    run_after: new Date().toISOString(),
+  })
+  return {
+    job_id: job.id as string,
+    video_id: video.id as string,
+    slug: video.slug as string,
+    kind: 'recording' as const,
+    mode: 'guided' as const,
     status: 'pending' as const,
     stage: 'queued' as const,
   }

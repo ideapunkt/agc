@@ -12,6 +12,7 @@ export const PROJECT_KINDS = [
   'ai_video',
   'real_estate',
   'social_post',
+  'recording',
 ] as const
 
 export type ProjectKind = (typeof PROJECT_KINDS)[number]

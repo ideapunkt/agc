@@ -213,10 +213,24 @@ export async function saveDraftFromForm(
   if (gate === 'layout') {
     return updateVideoDraft(pb, accountId, videoId, socialDraftFromForm(form), gate)
   }
+  if (gate === 'overlays') {
+    return updateVideoDraft(pb, accountId, videoId, recordingDraftFromForm(form), gate)
+  }
   return updateVideoDraft(pb, accountId, videoId, sceneDraftFromForm(form), gate)
 }
 
+/** Borrador de una grabación: el formulario lo manda entero como JSON en `recording_draft`. */
+function recordingDraftFromForm(form: FormData) {
+  const raw = text(form, 'recording_draft')
+  try {
+    return JSON.parse(raw) as unknown
+  } catch {
+    throw new Error('El borrador de la grabación no es un JSON válido.')
+  }
+}
+
 export function formHasDraft(form: FormData, gate: ReviewGate) {
+  if (gate === 'overlays') return form.has('recording_draft')
   if (gate === 'layout') return form.has('slide_count') && form.has('caption')
   if (gate === 'photo_order') return form.has('photo_count')
   if (gate === 'copy') return form.has('copy_key')

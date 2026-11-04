@@ -10,6 +10,7 @@ import {
   findVideoLook,
   parseBumperLook,
   parseCaptionLook,
+  recordingDraftSchema,
   sceneWantsMotion,
   type AssetsDraft,
   type ProductionProgress,
@@ -21,6 +22,7 @@ import {
 import { authService } from '@/server/pb'
 import { requireAccount } from '@/server/auth'
 import { ScriptReviewForm } from '@/components/ScriptReviewForm'
+import { RecordingReviewForm } from '@/components/RecordingReviewForm'
 import { MotionReviewForm } from '@/components/MotionReviewForm'
 import { AssetsReviewForm } from '@/components/AssetsReviewForm'
 import { PhotoOrderForm } from '@/components/PhotoOrderForm'
@@ -242,6 +244,10 @@ export default async function VideoDetailPage({
             bumper={String(video.bumper || '')}
             orientation={(video.orientation as 'horizontal' | 'vertical') || 'vertical'}
           />
+        </div>
+      ) : reviewing && gate === 'overlays' ? (
+        <div className="mt-10">
+          <RecordingReviewForm videoId={video.id} draft={recordingDraftSchema.parse(video.draft)} />
         </div>
       ) : reviewing && gate === 'motion' ? (
         <div className="mt-10">

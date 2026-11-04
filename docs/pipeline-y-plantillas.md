@@ -103,8 +103,25 @@ Ejemplo de referencia: `highlight` (tarjeta de texto con frases subrayadas).
 6. **Galería.** Una muestra en `GALLERY_SAMPLES` (`apps/worker/src/gallery/render.ts`) y regenera.
 7. **Pruebas.** Normalización en `script-motion.test.ts`, conversión de campos en `scene-fields.test.ts`.
 
+## 3b. Video con grabación propia (9.6)
+
+Tipo de video `recording`. Requiere la migración `pocketbase/migrations/019_recording_kind.js` (nuevo `kind` y
+uploads de hasta 500 MB con mp4/mov/webm); sin ella el formulario falla al crear el video.
+
+1. **Subida.** Pestaña «Mi grabación» → `POST /api/videos/create-recording` (tope de 300 MB en la web) guarda el
+   archivo en `uploads` y `enqueueRecording` crea el video y el job `produce_recording`.
+2. **Worker** (`produce-recording.ts`). Descarga por streaming, normaliza a H.264 + AAC a 24 fps y ≤ 1080 px,
+   extrae el audio, transcribe con Scribe (`transcribeRecording`), pide los gráficos al LLM (`planOverlays`) y guarda
+   el borrador (`recordingDraftSchema`: palabras, `overlays`, `segments`). Se pausa en el gate `overlays`.
+3. **Revisión** (`RecordingReviewForm`). Línea de tiempo con gráficos y tramos de modo (`full`, `window`,
+   `graphic`), editables; el borrador viaja entero como JSON y se limpia al largo real (`cleanRecordingDraft`).
+4. **Render** (`render-overlay.ts`, composición `AgcOverlays*`). Al aprobar, el job vuelve con `resume_from: render`
+   (repite la descarga y la normalización: el directorio de trabajo no se conserva entre pausas), construye las
+   cuñas de subtítulo con palabra activa (`recording-captions.ts`) y renderiza. El audio es el de la grabación.
+
 ## 4. Límites conocidos
 
+- El flujo de grabaciones (9.6) no se ha probado con una grabación real, Scribe ni la migración 019 aplicada; el planificador no propone tramos de modo (los pones tú) ni usa seguimiento de cabeza (9.3).
 - Los modos con IA (`motion_ai`, `motion_stock_ai`) no existen todavía.
 - El flujo completo con LLM, ElevenLabs y PocketBase reales solo lo ha probado el usuario; los cambios
   recientes de movimiento, grano y cortes se verificaron con stills y pruebas unitarias.

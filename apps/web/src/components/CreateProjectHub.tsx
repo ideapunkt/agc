@@ -7,6 +7,7 @@ import {
   DEFAULT_VISUAL_MODE,
   estimateVisualMode,
   IMPLEMENTED_VISUAL_MODES,
+  VIDEO_LOOK_CATALOG,
   VISUAL_MODE_CATALOG,
   DURATION_PRESETS,
   MAX_SOCIAL_SLIDES,
@@ -54,6 +55,7 @@ const TABS = [
   { id: 'ai', label: 'Video con IA', note: 'prompt → imágenes generadas' },
   { id: 'real_estate', label: 'Real estate', note: 'vos curás las fotos · recorrido' },
   { id: 'social', label: 'Post para redes', note: 'placa o carrusel' },
+  { id: 'recording', label: 'Mi grabación', note: 'subes tu video · gráficos y subtítulos' },
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
@@ -102,6 +104,7 @@ export function CreateProjectHub({ catalog }: { catalog: HubCatalog }) {
         {tab === 'ai' ? <AiForm catalog={catalog} /> : null}
         {tab === 'real_estate' ? <RealEstateForm catalog={catalog} /> : null}
         {tab === 'social' ? <SocialForm catalog={catalog} /> : null}
+        {tab === 'recording' ? <RecordingForm /> : null}
       </div>
     </section>
   )
@@ -977,6 +980,56 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
 
       <button type="submit" className={submitClass}>
         Generar recorrido de la propiedad
+      </button>
+    </form>
+  )
+}
+
+function RecordingForm() {
+  return (
+    <form action="/api/videos/create-recording" method="post" encType="multipart/form-data" className="space-y-5">
+      <p className="max-w-2xl text-sm text-muted">
+        Sube un video tuyo hablando a cámara (mp4, mov o webm, hasta 300 MB). Se transcribe, se proponen gráficos y
+        cambios de modo, y antes de renderizar lo revisas en una línea de tiempo. Usa tu propia voz: no genera locución.
+      </p>
+      <label className="block">
+        <span className={labelClass}>Grabación</span>
+        <input name="recording" type="file" required accept="video/mp4,video/quicktime,video/webm" className={fieldClass} />
+      </label>
+      <label className="block">
+        <span className={labelClass}>Título (opcional)</span>
+        <input name="title" maxLength={200} className={fieldClass} />
+      </label>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <label className="block">
+          <span className={labelClass}>Formato</span>
+          <select name="orientation" defaultValue="vertical" className={fieldClass}>
+            <option value="vertical">Vertical 9:16</option>
+            <option value="horizontal">Horizontal 16:9</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelClass}>Idioma</span>
+          <select name="language" defaultValue="es" className={fieldClass}>
+            <option value="es">Español</option>
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+            <option value="pt">Português</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className={labelClass}>Look de los gráficos</span>
+          <select name="video_look" defaultValue="social" className={fieldClass}>
+            {VIDEO_LOOK_CATALOG.map((look) => (
+              <option key={look.key} value={look.key}>
+                {look.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <button type="submit" className={submitClass}>
+        Subir y transcribir
       </button>
     </form>
   )

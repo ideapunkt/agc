@@ -33,6 +33,7 @@ const KIND_LABEL: Record<ProjectKind, string> = {
   ai_video: 'ia',
   real_estate: 'real estate',
   social_post: 'post',
+  recording: 'grabación',
 }
 
 const GATE_CTA: Record<string, string> = {
@@ -44,6 +45,7 @@ const GATE_CTA: Record<string, string> = {
   photo_order: 'Curar fotos',
   copy: 'Revisar guión',
   layout: 'Revisar placas',
+  overlays: 'Revisar gráficos',
 }
 
 export default async function AppPage({

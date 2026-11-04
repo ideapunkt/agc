@@ -70,5 +70,8 @@ export type {
 export type { SocialDraft, ReopenTarget, RealEstateDraft } from './schemas'
 export { applyFieldText, BLEND_MODES, fieldText, SCENE_FIELDS } from './scene-fields'
 export type { SceneField } from './scene-fields'
+export { OVERLAY_ANCHORS, OVERLAY_TYPES } from './overlays'
+export { COMPOSITION_MODES, recordingDraftSchema } from './recording'
+export type { RecordingDraft, SegmentSpec } from './recording'
 export { SCENE_TYPE_CATALOG } from './templates'
 export type { SceneType } from './templates'

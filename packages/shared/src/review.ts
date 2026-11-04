@@ -28,6 +28,7 @@ import { parseCaptionLook, type CaptionLook } from './captions'
 import { parseBumperLook } from './branding'
 import { getBrandLogo, getBrandLogoById } from './logos'
 import { findVideoLook, parseVideoLookKey } from './looks'
+import { cleanRecordingDraft, recordingDraftSchema } from './recording'
 import { realEstateTourDurationSec } from './duration'
 import {
   assertTourCast,
@@ -303,6 +304,15 @@ export async function updateVideoDraft(
     return { video_id: video.id as string, draft: parsed, review_gate: 'layout' as const }
   }
 
+  if (activeGate === 'overlays') {
+    const parsed = cleanRecordingDraft(recordingDraftSchema.parse(draftRaw))
+    await pb.collection('videos').update(video.id, {
+      draft: parsed,
+      source_title: parsed.title.slice(0, 300),
+    })
+    return { video_id: video.id as string, draft: parsed, review_gate: 'overlays' as const }
+  }
+
   const parsed = assetsDraftSchema.parse(draftRaw) as AssetsDraft
   const orientation = video.orientation as 'horizontal' | 'vertical'
   const previous = assetsDraftSchema.parse(video.draft || parsed)
@@ -473,6 +483,9 @@ export async function approveVideoStage(
   }
   if (gate === 'layout') {
     socialDraftSchema.parse(video.draft)
+  }
+  if (gate === 'overlays') {
+    recordingDraftSchema.parse(video.draft)
   }
   if (gate === 'motion') {
     const draft = videoDraftSchema.parse(video.draft)
@@ -950,7 +963,7 @@ function resumeFromForGate(gate: ReviewGate, kind: string, draft?: unknown) {
     return 'copy'
   }
   if (gate === 'copy') return 'tts'
-  if (gate === 'layout') return 'render'
+  if (gate === 'layout' || gate === 'overlays') return 'render'
   if (gate === 'scene_images') {
     if (kind === 'ai_video' && isPresenterDraft(draft)) return 'tts'
     if (kind === 'ai_video') return 'motion'

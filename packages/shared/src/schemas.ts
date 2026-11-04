@@ -3,6 +3,7 @@ import { MAX_SOCIAL_SLIDES, PROJECT_KINDS, SOCIAL_FORMATS } from './constants'
 import { BUMPER_MODES, bumperLookSchema } from './branding'
 import { MAX_DURATION_SEC, MAX_SCRIPT_SCENES, MIN_DURATION_SEC } from './duration'
 import { captionLookSchema } from './captions'
+import { recordingDraftSchema } from './recording'
 import { videoLookKeySchema } from './looks'
 import { isVisualModeImplemented, sceneTypeSchema, visualModeSchema } from './templates'
 
@@ -18,6 +19,7 @@ export const reviewGateSchema = z.enum([
   'scene_images',
   'motion',
   'clips',
+  'overlays',
 ])
 
 export const draftSceneSchema = z.object({
@@ -346,6 +348,7 @@ export const updateStageInput = z.object({
     assetsDraftSchema,
     realEstateDraftSchema,
     socialDraftSchema,
+    recordingDraftSchema,
   ]),
 })
 

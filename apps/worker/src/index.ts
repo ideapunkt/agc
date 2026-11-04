@@ -7,6 +7,7 @@ import { produceVideo } from './pipeline/produce.js'
 import { produceAiVideo } from './pipeline/produce-ai.js'
 import { produceRealEstate } from './pipeline/produce-real-estate.js'
 import { produceSocialPost } from './pipeline/produce-social.js'
+import { produceRecording } from './pipeline/produce-recording.js'
 import {
   abortRunIfStale,
   abortRunIfStopped,
@@ -56,6 +57,8 @@ function producerFor(type: string): ((job: JobRow) => Promise<ProduceResult>) | 
       return (job) => produceRealEstate(pb, job)
     case 'produce_social_post':
       return (job) => produceSocialPost(pb, job)
+    case 'produce_recording':
+      return (job) => produceRecording(pb, job)
     default:
       return null
   }
@@ -275,6 +278,7 @@ function briefJobError(message: string) {
 function firstPhase(type: string) {
   if (type === 'produce_real_estate') return 'photos'
   if (type === 'produce_social_post') return 'layout'
+  if (type === 'produce_recording') return 'script'
   return 'script'
 }
 
