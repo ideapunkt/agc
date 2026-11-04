@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   if (prompt.length < 12) {
     return isJson
       ? createErrorResponse(req, true, new Error('Contá un poco más en el prompt (mínimo 12 caracteres).'))
-      : redirect303(req, '/app?error=Cont%C3%A1%20un%20poco%20m%C3%A1s%20en%20el%20prompt')
+      : redirect303(req, '/app/nuevo?error=Cont%C3%A1%20un%20poco%20m%C3%A1s%20en%20el%20prompt')
   }
   if (orientation !== 'horizontal' && orientation !== 'vertical') {
     return createErrorResponse(req, isJson, new Error('Orientación inválida'))

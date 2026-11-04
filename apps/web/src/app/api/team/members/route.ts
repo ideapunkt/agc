@@ -15,13 +15,13 @@ export async function POST(req: NextRequest) {
     assertAccountOwner(account)
   } catch (err) {
     const message = err instanceof AccountError ? err.message : 'Sin permiso'
-    return redirect303(req, `/app?error=${encodeURIComponent(message)}`)
+    return redirect303(req, `/app/equipo?error=${encodeURIComponent(message)}`)
   }
 
   const form = await req.formData()
   const memberId = String(form.get('member_id') || '')
   const action = String(form.get('action') || '')
-  if (!memberId) return redirect303(req, '/app?error=Falta+miembro')
+  if (!memberId) return redirect303(req, '/app/equipo?error=Falta+miembro')
 
   const pb = await authService()
   try {
@@ -53,12 +53,12 @@ export async function POST(req: NextRequest) {
         label: String(form.get('label') || ''),
       })
     } else {
-      return redirect303(req, '/app?error=Acci%C3%B3n+inv%C3%A1lida')
+      return redirect303(req, '/app/equipo?error=Acci%C3%B3n+inv%C3%A1lida')
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'No se pudo actualizar'
-    return redirect303(req, `/app?error=${encodeURIComponent(message)}`)
+    return redirect303(req, `/app/equipo?error=${encodeURIComponent(message)}`)
   }
 
-  return redirect303(req, '/app')
+  return redirect303(req, '/app/equipo')
 }

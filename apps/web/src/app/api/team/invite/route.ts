@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     if (req.headers.get('content-type')?.includes('application/json')) {
       return NextResponse.json({ error: message }, { status: 403 })
     }
-    return redirect303(req, `/app?error=${encodeURIComponent(message)}`)
+    return redirect303(req, `/app/equipo?error=${encodeURIComponent(message)}`)
   }
 
   const pb = await authService()
@@ -54,10 +54,10 @@ export async function POST(req: NextRequest) {
       await revokeAccountInvite(pb, account.accountId, inviteId)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'No se pudo revocar'
-      return redirect303(req, `/app?error=${encodeURIComponent(message)}`)
+      return redirect303(req, `/app/equipo?error=${encodeURIComponent(message)}`)
     }
-    return redirect303(req, '/app')
+    return redirect303(req, '/app/equipo')
   }
 
-  return redirect303(req, '/app')
+  return redirect303(req, '/app/equipo')
 }

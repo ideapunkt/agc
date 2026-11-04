@@ -24,7 +24,7 @@ export default async function LooksPage({
   return (
     <main className="mx-auto max-w-4xl px-6 py-12">
       <a href="/app" className="font-mono text-xs text-accent">
-        ← Panel
+        ← Proyectos
       </a>
       <p className="mt-6 font-mono text-xs tracking-[0.18em] text-accent uppercase">Estilos guardados</p>
       <h1 className="mt-2 text-3xl font-semibold">Mis looks</h1>

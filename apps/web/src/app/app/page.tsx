@@ -1,31 +1,6 @@
-import {
-  COPY_VOICE_PRESETS,
-  DEFAULT_IMAGE_MODEL_KEY,
-  DEFAULT_MUSIC_KEY,
-  DEFAULT_VIDEO_MODEL_KEY,
-  DEFAULT_VOICE_KEY,
-  DEFAULT_STYLE_KEY,
-  IMAGE_MODEL_CATALOG,
-  MUSIC_CATALOG,
-  SOCIAL_LAYOUT_CATALOG,
-  SOCIAL_SIZES,
-  STYLE_CATALOG,
-  VIDEO_MODEL_CATALOG,
-  VOICE_CATALOG,
-  listAccountAvatars,
-  listAccountMembers,
-  listBrandLogos,
-  listCustomLooks,
-  listPendingInvites,
-  parseBumperLook,
-  type ProjectKind,
-} from '@agc/shared'
+import { type ProjectKind } from '@agc/shared'
 import { authService } from '@/server/pb'
-import { consumeFlashKey, requireAccount } from '@/server/auth'
-import { KeyPanel } from '@/components/KeyPanel'
-import { BrandingPanel } from '@/components/BrandingPanel'
-import { CreateProjectHub, type HubCatalog } from '@/components/CreateProjectHub'
-import { TeamPanel } from '@/components/TeamPanel'
+import { requireAccount } from '@/server/auth'
 import { ProjectControls } from '@/components/ProjectControls'
 
 const KIND_LABEL: Record<ProjectKind, string> = {
@@ -48,6 +23,20 @@ const GATE_CTA: Record<string, string> = {
   overlays: 'Revisar gráficos',
 }
 
+const GROUPS = [
+  { key: 'review', title: 'Esperan tu revisión', hint: 'Estos proyectos están pausados hasta que los revises.' },
+  { key: 'working', title: 'En producción', hint: 'Se están generando; puedes abrirlos para ver el avance.' },
+  { key: 'ready', title: 'Listos', hint: '' },
+  { key: 'failed', title: 'Con fallo', hint: 'Ábrelos para ver qué pasó y reintentar.' },
+] as const
+
+function groupOf(status: string): (typeof GROUPS)[number]['key'] {
+  if (status === 'awaiting_review') return 'review'
+  if (status === 'ready') return 'ready'
+  if (status === 'failed') return 'failed'
+  return 'working'
+}
+
 export default async function AppPage({
   searchParams,
 }: {
@@ -55,13 +44,7 @@ export default async function AppPage({
 }) {
   const { user, account } = await requireAccount()
   const pb = await authService()
-  const flashKey = await consumeFlashKey()
   const params = await searchParams
-  const profile = await pb.collection('users').getOne(user.id)
-  const keys = await pb.collection('api_keys').getList(1, 5, {
-    filter: `user = "${user.id}" && revoked_at = null`,
-    sort: '-id',
-  })
   const videos = await pb.collection('videos').getList(1, 50, {
     filter: `account = "${account.accountId}"`,
     sort: '-created',
@@ -76,146 +59,71 @@ export default async function AppPage({
       creatorEmail.set(uid, uid)
     }
   }
-  const active = keys.items[0]
-  let logos: Awaited<ReturnType<typeof listBrandLogos>> = []
-  try {
-    logos = await listBrandLogos(pb, account.accountId)
-  } catch {
-    logos = []
-  }
-
-  const catalog: HubCatalog = {
-    logos: logos.map((logo) => ({ id: logo.id, key: logo.key, label: logo.label })),
-    voices: VOICE_CATALOG.map((voice) => ({
-      key: voice.key,
-      label: voice.label,
-      note: voice.note,
-    })),
-    defaultVoice: DEFAULT_VOICE_KEY,
-    music: MUSIC_CATALOG.map((track) => ({
-      key: track.key,
-      label: track.label,
-      note: track.note,
-    })),
-    defaultMusic: DEFAULT_MUSIC_KEY,
-    imageModels: IMAGE_MODEL_CATALOG.map((model) => ({
-      key: model.key,
-      label: model.label,
-      note: model.note,
-    })),
-    defaultImageModel: DEFAULT_IMAGE_MODEL_KEY,
-    videoModels: VIDEO_MODEL_CATALOG.map((model) => ({
-      key: model.key,
-      label: model.label,
-      note: model.note,
-    })),
-    defaultVideoModel: DEFAULT_VIDEO_MODEL_KEY,
-    visualStyles: STYLE_CATALOG.map((style) => ({
-      key: style.key,
-      label: style.label,
-      note: style.note,
-    })),
-    defaultVisualStyle: DEFAULT_STYLE_KEY,
-    defaultContactUrl: String(profile.contact_url || ''),
-    defaultContactPhone: String(profile.contact_phone || ''),
-    formats: Object.entries(SOCIAL_SIZES).map(([key, size]) => ({
-      key,
-      label: `${size.label} · ${size.width}×${size.height}`,
-    })),
-    socialLayouts: SOCIAL_LAYOUT_CATALOG.map((row) => ({
-      key: row.key,
-      label: row.label,
-      note: row.note,
-    })),
-    copyVoices: COPY_VOICE_PRESETS.map((preset) => ({
-      key: preset.key,
-      label: preset.label,
-      note: preset.note,
-    })),
-    avatars: await loadAvatars(pb, account.accountId),
-    customLooks: await loadCustomLooks(pb, account.accountId),
-    brandName: String(profile.brand_name || 'agc'),
-    defaultBumperLook: parseBumperLook(profile.bumper_look),
-  }
-
-  const isOwner = account.role === 'owner' && account.status === 'active'
   const canProduce = account.status === 'active'
-  let members: Awaited<ReturnType<typeof listAccountMembers>> = []
-  let invites: Awaited<ReturnType<typeof listPendingInvites>> = []
-  if (isOwner) {
-    try {
-      members = await listAccountMembers(pb, account.accountId)
-      invites = await listPendingInvites(pb, account.accountId)
-    } catch {
-      members = []
-      invites = []
-    }
-  }
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-12">
-      <p className="font-mono text-xs tracking-[0.18em] text-accent uppercase">Panel</p>
-      <h1 className="mt-2 text-3xl font-semibold">Hola, {user.name || user.email}</h1>
-      <p className="mt-2 text-muted">
-        Cuenta <span className="text-ink">{account.accountName || 'sin nombre'}</span>
-        {account.role === 'owner' ? ' · dueño' : ' · miembro'}
-        {account.status === 'paused' ? ' · pausado' : ''}. Configurá tu marca, generá videos acá o
-        pedíselos al agente con la misma API key.
-      </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="font-mono text-xs tracking-[0.18em] text-accent uppercase">Proyectos</p>
+          <h1 className="mt-2 text-3xl font-semibold">Hola, {user.name || user.email}</h1>
+          <p className="mt-2 text-muted">
+            Cuenta <span className="text-ink">{account.accountName || 'sin nombre'}</span>
+            {account.role === 'owner' ? ' · dueño' : ' · miembro'}
+            {account.status === 'paused' ? ' · pausado' : ''}. Todos los miembros activos ven los mismos proyectos.
+          </p>
+        </div>
+        {canProduce ? (
+          <a href="/app/nuevo" className="bg-primary px-5 py-3 text-sm font-semibold text-white hover:brightness-110">
+            Nuevo video
+          </a>
+        ) : null}
+      </div>
 
       {account.status === 'paused' ? (
         <p className="mt-6 border border-primary/40 bg-surface px-4 py-3 text-sm text-primary">
-          Tu acceso está pausado. Podés ver el panel, pero no crear videos ni usar la API hasta que
-          el dueño te reactive.
+          Tu acceso está pausado. Puedes ver los proyectos, pero no crear videos ni usar la API hasta que el dueño te reactive.
         </p>
       ) : null}
-
       {params.created ? (
         <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
           Video en cola. En unos minutos aparece abajo como listo.
         </p>
       ) : null}
       {params.invited ? (
-        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
-          Listo: ya formás parte del equipo.
-        </p>
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">Listo: ya formas parte del equipo.</p>
       ) : null}
       {params.deleted ? (
-        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">
-          Proyecto borrado. El job en curso se cortó.
-        </p>
+        <p className="mt-6 border border-line bg-surface px-4 py-3 text-sm">Proyecto borrado. El job en curso se cortó.</p>
       ) : null}
       {params.error ? (
-        <p className="mt-6 border border-primary/40 bg-surface px-4 py-3 text-sm text-primary">
-          {params.error}
-        </p>
+        <p className="mt-6 border border-primary/40 bg-surface px-4 py-3 text-sm text-primary">{params.error}</p>
       ) : null}
 
-      <KeyPanel prefix={active?.prefix ?? '—'} flashKey={flashKey} />
-
-      {isOwner ? <TeamPanel members={members} invites={invites} /> : null}
-
-      {canProduce ? (
-        <BrandingPanel
-          brandName={String(profile.brand_name || '')}
-          contactUrl={String(profile.contact_url || '')}
-          contactPhone={String(profile.contact_phone || '')}
-          logos={logos}
-          bumperLook={parseBumperLook(profile.bumper_look)}
-        />
-      ) : null}
-      {canProduce ? <CreateProjectHub catalog={catalog} /> : null}
-
-      <section className="mt-14">
-        <h2 className="text-xl font-semibold">Proyectos del equipo</h2>
-        <p className="mt-2 text-sm text-muted">
-          Todos los miembros activos de la cuenta ven los mismos proyectos.
-        </p>
-        {videos.items.length === 0 ? (
-          <p className="mt-4 text-muted">Todavía no hay renders.</p>
-        ) : (
-          <ul className="mt-6 divide-y divide-line border border-line">
-            {videos.items.map((v) => {
+      {videos.items.length === 0 ? (
+        <section className="mt-10 border border-line px-6 py-10">
+          <h2 className="text-xl font-semibold">Todavía no hay proyectos</h2>
+          <p className="mt-2 max-w-xl text-sm text-muted">
+            Crea el primero: eliges el tipo de video, escribes de qué trata y el resto se prepara solo.
+          </p>
+          {canProduce ? (
+            <a href="/app/nuevo" className="mt-5 inline-block bg-primary px-5 py-3 text-sm font-semibold text-white">
+              Crear el primer video
+            </a>
+          ) : null}
+        </section>
+      ) : (
+        GROUPS.map((group) => {
+          const rows = videos.items.filter((v) => groupOf(String(v.status)) === group.key)
+          if (rows.length === 0) return null
+          return (
+            <section key={group.key} className="mt-10">
+              <h2 className="text-xl font-semibold">
+                {group.title} <span className="font-mono text-sm text-muted">{rows.length}</span>
+              </h2>
+              {group.hint ? <p className="mt-1 text-sm text-muted">{group.hint}</p> : null}
+              <ul className="mt-4 divide-y divide-line border border-line">
+                {rows.map((v) => {
               const kind = String(v.kind || 'stock_video') as ProjectKind
               const isPost = kind === 'social_post'
               return (
@@ -271,29 +179,12 @@ export default async function AppPage({
                   </div>
                 </li>
               )
-            })}
-          </ul>
-        )}
-      </section>
+                })}
+              </ul>
+            </section>
+          )
+        })
+      )}
     </main>
   )
-}
-
-async function loadCustomLooks(pb: Awaited<ReturnType<typeof authService>>, accountId: string) {
-  try {
-    const rows = await listCustomLooks(pb, accountId)
-    return rows.map((row) => ({ id: row.id, name: row.name }))
-  } catch {
-    // La colección no existe hasta que corra la migración 017.
-    return []
-  }
-}
-
-async function loadAvatars(pb: Awaited<ReturnType<typeof authService>>, accountId: string) {
-  try {
-    const rows = await listAccountAvatars(pb, accountId)
-    return rows.map((row) => ({ id: row.id, name: row.name, person: row.person }))
-  } catch {
-    return []
-  }
 }

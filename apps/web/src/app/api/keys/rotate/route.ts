@@ -28,5 +28,5 @@ export async function POST(req: NextRequest) {
     meta: { account_id: account.accountId },
   })
   await setFlashKey(next.raw)
-  return redirect303(req, '/app')
+  return redirect303(req, '/app/conexion')
 }

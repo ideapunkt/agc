@@ -34,7 +34,7 @@ export default async function GalleryPage({ searchParams }: { searchParams: Prom
   return (
     <main className="mx-auto max-w-6xl px-6 py-12">
       <a href="/app" className="font-mono text-xs text-accent">
-        ← Panel
+        ← Proyectos
       </a>
       <p className="mt-6 font-mono text-xs tracking-[0.18em] text-accent uppercase">Catálogo</p>
       <h1 className="mt-2 text-3xl font-semibold">Galería de looks y escenas</h1>

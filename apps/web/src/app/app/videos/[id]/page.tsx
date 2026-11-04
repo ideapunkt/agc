@@ -136,7 +136,7 @@ export default async function VideoDetailPage({
   return (
     <main className="mx-auto max-w-4xl px-6 py-12">
       <a href="/app" className="font-mono text-xs text-accent">
-        ← Panel
+        ← Proyectos
       </a>
       <p className="mt-6 font-mono text-xs tracking-[0.16em] text-accent uppercase">
         {kind} · {video.mode || 'auto'} · {video.status}
@@ -343,6 +343,12 @@ export default async function VideoDetailPage({
         </section>
       )}
 
+      {canEditLook || canEditBumper || canEditCaptions ? (
+        <details className="mt-10 border border-line bg-surface p-6">
+          <summary className="cursor-pointer font-mono text-sm text-accent">
+            Ajustes de estilo: look, cortinilla y subtítulos
+          </summary>
+          <div className="mt-2 space-y-10">
       {canEditLook ? (
         <div className="mt-10">
           <VideoLookEditor
@@ -395,6 +401,9 @@ export default async function VideoDetailPage({
           />
         </div>
       ) : null}
+          </div>
+        </details>
+      ) : null}
 
       {aiDraft?.scenes?.length &&
       (video.status === 'ready' ||
@@ -407,6 +416,12 @@ export default async function VideoDetailPage({
           kenBurns={kenBurns}
           videoModel={String(video.video_model || '')}
         />
+      ) : null}
+
+      {!processing || canReopen ? (
+        <h2 className="mt-14 border-t border-line pt-6 font-mono text-xs tracking-[0.18em] text-accent uppercase">
+          Más acciones
+        </h2>
       ) : null}
 
       {!processing ? (

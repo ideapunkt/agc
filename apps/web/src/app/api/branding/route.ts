@@ -36,5 +36,5 @@ export async function POST(req: Request) {
       /* ignore */
     }
   }
-  return redirect303(req, '/app')
+  return redirect303(req, '/app/marca')
 }

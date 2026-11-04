@@ -60,6 +60,47 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id']
 
+/** Bloque numerado de un formulario de creación: agrupa campos que van juntos. */
+function FormSection({
+  step,
+  title,
+  hint,
+  children,
+}: {
+  step: number
+  title: string
+  hint?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="border-t border-line pt-6">
+      <h3 className="flex items-baseline gap-3 text-base font-semibold">
+        <span className="font-mono text-xs text-accent">{String(step).padStart(2, '0')}</span>
+        {title}
+      </h3>
+      {hint ? <p className="mt-1 max-w-2xl text-xs text-muted">{hint}</p> : null}
+      <div className="mt-4 space-y-5">{children}</div>
+    </section>
+  )
+}
+
+/** Lo opcional queda plegado: los campos siguen en el formulario aunque no se abra. */
+function Customize({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="border-t border-line pt-6">
+      <summary className="cursor-pointer font-mono text-sm text-accent">
+        Personalizar cortinillas y subtítulos (opcional)
+      </summary>
+      <div className="mt-5 space-y-5">{children}</div>
+    </details>
+  )
+}
+
+/** Barra de envío: separa la acción final del formulario. */
+function SubmitBar({ children }: { children: React.ReactNode }) {
+  return <div className="border-t border-line pt-6">{children}</div>
+}
+
 const fieldClass = 'mt-2 w-full border border-line bg-bg px-3 py-2'
 const labelClass = 'font-mono text-xs text-muted'
 const submitClass = 'bg-primary px-5 py-3 text-sm font-semibold text-white'
@@ -405,7 +446,8 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
   const look = findVideoLook(lookKey)
   const plan = scenePlan({ durationSec, bumper, clipSec: look.clipSec })
   return (
-    <form action="/api/videos/create" method="post" encType="multipart/form-data" className="space-y-5">
+    <form action="/api/videos/create" method="post" encType="multipart/form-data" className="space-y-8">
+      <FormSection step={1} title="Qué quieres contar">
       <label className="block">
         <span className={labelClass}>Qué querés contar</span>
         <textarea
@@ -486,10 +528,11 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
         ) : null}
         </>
       ) : null}
+      </FormSection>
 
+      <FormSection step={2} title="Formato y duración">
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <VisualModeField value={visualMode} onChange={setVisualMode} durationSec={durationSec} sceneCount={plan.sceneCount} />
-        <ModeField />
         <OrientationField value={orientation} onChange={setOrientation} />
         <DurationField
           value={durationSec}
@@ -497,8 +540,19 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
           hint={`${plan.sceneCount} escenas · clip ${plan.clipSec}s · locución ~${plan.speechSec}s por toma`}
         />
         <LanguageField />
+        <ModeField />
+      </div>
+      </FormSection>
+
+      <FormSection step={3} title="Voz y música">
+      <div className="grid gap-5 sm:grid-cols-2">
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} />
+      </div>
+      </FormSection>
+
+      <FormSection step={4} title="Marca" hint="Logo y contacto que aparecen en el video. Se rellenan con los datos de tu marca.">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <BrandFields
           catalog={catalog}
           logoKey={logoKey}
@@ -507,7 +561,9 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
           onBumperChange={setBumper}
         />
       </div>
+      </FormSection>
 
+      <FormSection step={5} title="Look del video">
       <VideoLookEditor orientation={orientation} defaultLook={lookKey} onChange={setLookKey} />
       {motionOnly ? (
         <p className="text-xs text-muted">
@@ -517,7 +573,9 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
           </a>
         </p>
       ) : null}
+      </FormSection>
 
+      <Customize>
       {bumper !== 'none' ? (
         <BumperLookEditor
           orientation={orientation}
@@ -531,10 +589,13 @@ function StockForm({ catalog }: { catalog: HubCatalog }) {
       ) : null}
 
       <CaptionLookEditor orientation={orientation} />
+      </Customize>
 
+      <SubmitBar>
       <button type="submit" className={submitClass}>
         {motionOnly ? 'Generar video 100 % Remotion' : 'Generar video con stock'}
       </button>
+      </SubmitBar>
     </form>
   )
 }
@@ -550,7 +611,8 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
     videoModel: videoModel === 'ken_burns' ? 'ken_burns' : videoModel,
   })
   return (
-    <form action="/api/videos/create-ai" method="post" className="space-y-5">
+    <form action="/api/videos/create-ai" method="post" className="space-y-8">
+      <FormSection step={1} title="Qué quieres contar y cómo se ve">
       <label className="block">
         <span className={labelClass}>Qué querés contar</span>
         <textarea
@@ -586,9 +648,10 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
           imágenes antes de gastar en animación.
         </span>
       </label>
+      </FormSection>
 
+      <FormSection step={2} title="Formato y duración">
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <ModeField />
         <OrientationField value={orientation} onChange={setOrientation} />
         <DurationField
           value={durationSec}
@@ -596,15 +659,12 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
           hint={`${plan.sceneCount} escenas · clip ${plan.clipSec}s · locución ~${plan.speechSec}s por toma`}
         />
         <LanguageField />
-        <VoiceField catalog={catalog} />
-        <MusicField catalog={catalog} defaultKey="cinematic" />
-        <BrandFields
-          catalog={catalog}
-          logoKey={logoKey}
-          onLogoChange={setLogoKey}
-          bumper={bumper}
-          onBumperChange={setBumper}
-        />
+        <ModeField />
+      </div>
+      </FormSection>
+
+      <FormSection step={3} title="Imágenes y animación" hint="Qué modelos generan las imágenes y cómo se animan. Los modelos con más calidad cuestan más.">
+      <div className="grid gap-5 sm:grid-cols-2">
         <label className="block">
           <span className={labelClass}>Modelo de imagen</span>
           <select
@@ -621,13 +681,33 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
           </select>
         </label>
       </div>
-
       <MotionField
         catalog={catalog}
         videoModel={videoModel}
         onVideoModelChange={setVideoModel}
       />
+      </FormSection>
 
+      <FormSection step={4} title="Voz y música">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <VoiceField catalog={catalog} />
+        <MusicField catalog={catalog} defaultKey="cinematic" />
+      </div>
+      </FormSection>
+
+      <FormSection step={5} title="Marca" hint="Logo y contacto que aparecen en el video.">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <BrandFields
+          catalog={catalog}
+          logoKey={logoKey}
+          onLogoChange={setLogoKey}
+          bumper={bumper}
+          onBumperChange={setBumper}
+        />
+      </div>
+      </FormSection>
+
+      <Customize>
       {bumper !== 'none' ? (
         <BumperLookEditor
           orientation={orientation}
@@ -641,10 +721,13 @@ function AiForm({ catalog }: { catalog: HubCatalog }) {
       ) : null}
 
       <CaptionLookEditor orientation={orientation} />
+      </Customize>
 
+      <SubmitBar>
       <button type="submit" className={submitClass}>
         Generar video con IA
       </button>
+      </SubmitBar>
     </form>
   )
 }
@@ -657,10 +740,11 @@ function PresenterForm({ catalog }: { catalog: HubCatalog }) {
   const [bumper, setBumper] = useState('out')
   const plan = scenePlan({ durationSec, videoModel: catalog.defaultVideoModel })
   return (
-    <form action="/api/videos/create-ai" method="post" className="space-y-5">
+    <form action="/api/videos/create-ai" method="post" className="space-y-8">
       <input type="hidden" name="motion" value="presenter" />
       <input type="hidden" name="video_model" value="heygen/avatar-iv" />
       <input type="hidden" name="visual_style" value={catalog.defaultVisualStyle} />
+      <FormSection step={1} title="Qué quieres contar">
       <label className="block">
         <span className={labelClass}>Qué querés contar</span>
         <textarea
@@ -676,6 +760,9 @@ function PresenterForm({ catalog }: { catalog: HubCatalog }) {
           cara, cuántas tomas con IA van y en qué orden, con la acción de cada una.
         </span>
       </label>
+      </FormSection>
+
+      <FormSection step={2} title="El presentador" hint="Quién aparece en pantalla y dónde arranca la escena.">
       {catalog.avatars.length ? (
         <label className="block">
           <span className={labelClass}>Avatar guardado</span>
@@ -725,24 +812,7 @@ function PresenterForm({ catalog }: { catalog: HubCatalog }) {
           este lugar, la ropa y el fondo.
         </span>
       </label>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <ModeField />
-        <OrientationField value={orientation} onChange={setOrientation} />
-        <DurationField
-          value={durationSec}
-          onChange={setDurationSec}
-          hint={`${plan.sceneCount} escenas · presentador + stock`}
-        />
-        <LanguageField />
-        <VoiceField catalog={catalog} />
-        <MusicField catalog={catalog} defaultKey="cinematic" />
-        <BrandFields
-          catalog={catalog}
-          logoKey={logoKey}
-          onLogoChange={setLogoKey}
-          bumper={bumper}
-          onBumperChange={setBumper}
-        />
+      <div className="grid gap-5 sm:grid-cols-2">
         <label className="block">
           <span className={labelClass}>Modelo de imagen</span>
           <select name="image_model" defaultValue={catalog.defaultImageModel} className={fieldClass}>
@@ -755,6 +825,41 @@ function PresenterForm({ catalog }: { catalog: HubCatalog }) {
           </select>
         </label>
       </div>
+      </FormSection>
+
+      <FormSection step={3} title="Formato y duración">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <OrientationField value={orientation} onChange={setOrientation} />
+        <DurationField
+          value={durationSec}
+          onChange={setDurationSec}
+          hint={`${plan.sceneCount} escenas · presentador + stock`}
+        />
+        <LanguageField />
+        <ModeField />
+      </div>
+      </FormSection>
+
+      <FormSection step={4} title="Voz y música">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <VoiceField catalog={catalog} />
+        <MusicField catalog={catalog} defaultKey="cinematic" />
+      </div>
+      </FormSection>
+
+      <FormSection step={5} title="Marca" hint="Logo y contacto que aparecen en el video.">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <BrandFields
+          catalog={catalog}
+          logoKey={logoKey}
+          onLogoChange={setLogoKey}
+          bumper={bumper}
+          onBumperChange={setBumper}
+        />
+      </div>
+      </FormSection>
+
+      <Customize>
       {bumper !== 'none' ? (
         <BumperLookEditor
           orientation={orientation}
@@ -767,9 +872,13 @@ function PresenterForm({ catalog }: { catalog: HubCatalog }) {
         />
       ) : null}
       <CaptionLookEditor orientation={orientation} />
+      </Customize>
+
+      <SubmitBar>
       <button type="submit" className={submitClass}>
         Generar presentador + stock
       </button>
+      </SubmitBar>
     </form>
   )
 }
@@ -865,8 +974,9 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
       action="/api/videos/create-real-estate"
       method="post"
       encType="multipart/form-data"
-      className="space-y-5"
+      className="space-y-8"
     >
+      <FormSection step={1} title="La propiedad">
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="block">
           <span className={labelClass}>Título de la propiedad</span>
@@ -911,7 +1021,9 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
         <span className={labelClass}>Notas del asesor</span>
         <textarea name="notes" rows={3} maxLength={4000} className={`${fieldClass} leading-relaxed`} />
       </label>
+      </FormSection>
 
+      <FormSection step={2} title="Fotos y textos">
       <label className="block">
         <span className={labelClass}>Fotos de la propiedad</span>
         <input
@@ -949,12 +1061,25 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
         </div>
       </fieldset>
 
+      </FormSection>
+
+      <FormSection step={3} title="Formato">
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <ModeField />
         <OrientationField value={orientation} onChange={setOrientation} />
         <LanguageField />
+        <ModeField />
+      </div>
+      </FormSection>
+
+      <FormSection step={4} title="Voz y música">
+      <div className="grid gap-5 sm:grid-cols-2">
         <VoiceField catalog={catalog} />
         <MusicField catalog={catalog} defaultKey="real_estate" />
+      </div>
+      </FormSection>
+
+      <FormSection step={5} title="Marca" hint="Logo y contacto que aparecen en el video.">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <BrandFields
           catalog={catalog}
           logoKey={logoKey}
@@ -963,7 +1088,9 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
           onBumperChange={setBumper}
         />
       </div>
+      </FormSection>
 
+      <Customize>
       {bumper !== 'none' ? (
         <BumperLookEditor
           orientation={orientation}
@@ -977,17 +1104,21 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
       ) : null}
 
       <CaptionLookEditor orientation={orientation} />
+      </Customize>
 
+      <SubmitBar>
       <button type="submit" className={submitClass}>
         Generar recorrido de la propiedad
       </button>
+      </SubmitBar>
     </form>
   )
 }
 
 function RecordingForm() {
   return (
-    <form action="/api/videos/create-recording" method="post" encType="multipart/form-data" className="space-y-5">
+    <form action="/api/videos/create-recording" method="post" encType="multipart/form-data" className="space-y-8">
+      <FormSection step={1} title="Tu grabación">
       <p className="max-w-2xl text-sm text-muted">
         Sube un video tuyo hablando a cámara (mp4, mov o webm, hasta 300 MB). Se transcribe, se proponen gráficos y
         cambios de modo, y antes de renderizar lo revisas en una línea de tiempo. Usa tu propia voz: no genera locución.
@@ -1000,6 +1131,9 @@ function RecordingForm() {
         <span className={labelClass}>Título (opcional)</span>
         <input name="title" maxLength={200} className={fieldClass} />
       </label>
+      </FormSection>
+
+      <FormSection step={2} title="Formato y look">
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="block">
           <span className={labelClass}>Formato</span>
@@ -1028,9 +1162,13 @@ function RecordingForm() {
           </select>
         </label>
       </div>
+      </FormSection>
+
+      <SubmitBar>
       <button type="submit" className={submitClass}>
         Subir y transcribir
       </button>
+      </SubmitBar>
     </form>
   )
 }
@@ -1042,7 +1180,7 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
       action="/api/videos/create-social"
       method="post"
       encType="multipart/form-data"
-      className="space-y-5"
+      className="space-y-8"
       onSubmit={(event) => {
         if (event.currentTarget.images_over_limit) {
           event.preventDefault()
@@ -1050,6 +1188,7 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
         }
       }}
     >
+      <FormSection step={1} title="Qué quieres postear">
       <label className="block">
         <span className={labelClass}>Qué querés postear</span>
         <textarea
@@ -1061,7 +1200,9 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
           className={`${fieldClass} leading-relaxed`}
         />
       </label>
+      </FormSection>
 
+      <FormSection step={2} title="Formato y diseño">
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <label className="block">
           <span className={labelClass}>Red y tamaño</span>
@@ -1106,14 +1247,24 @@ function SocialForm({ catalog }: { catalog: HubCatalog }) {
         </label>
         <ModeField />
         <LanguageField />
+      </div>
+      </FormSection>
+
+      <FormSection step={3} title="Marca">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         <BrandFields catalog={catalog} includeBumper={false} logoKey={logoKey} onLogoChange={setLogoKey} />
       </div>
+      </FormSection>
 
+      <FormSection step={4} title="Imágenes">
       <SocialImagePicker />
+      </FormSection>
 
+      <SubmitBar>
       <button type="submit" className={submitClass}>
         Generar post
       </button>
+      </SubmitBar>
     </form>
   )
 }

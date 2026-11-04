@@ -143,7 +143,7 @@ export function guardAccount(req: Request, account: AccountContext) {
     return null
   } catch (err) {
     const message = err instanceof AccountError ? err.message : 'Sin acceso'
-    return redirect303(req, `/app?error=${encodeURIComponent(message)}`)
+    return redirect303(req, `/app/nuevo?error=${encodeURIComponent(message)}`)
   }
 }
 
@@ -170,5 +170,5 @@ export function createErrorResponse(req: Request, isJson: boolean, err: unknown)
         ? err.message
         : 'No se pudo crear el proyecto'
   if (isJson) return NextResponse.json({ error: message }, { status: 400 })
-  return redirect303(req, `/app?error=${encodeURIComponent(message)}`)
+  return redirect303(req, `/app/nuevo?error=${encodeURIComponent(message)}`)
 }
