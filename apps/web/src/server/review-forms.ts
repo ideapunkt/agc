@@ -147,6 +147,7 @@ export function photosFromForm(form: FormData) {
     order: number
     visionNotes: string
     included: boolean
+    zone: string
   }[] = []
   for (let i = 0; i < count; i++) {
     const uploadId = text(form, `photo_${i}_uploadId`)
@@ -157,6 +158,7 @@ export function photosFromForm(form: FormData) {
       order: Number(form.get(`photo_${i}_order`) ?? i),
       visionNotes: text(form, `photo_${i}_visionNotes`),
       included: form.get(`photo_${i}_included`) === '1',
+      zone: text(form, `photo_${i}_zone`),
     })
   }
   return photos

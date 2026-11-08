@@ -122,8 +122,13 @@ export const assetsDraftSchema = videoDraftSchema.extend({
   scenes: z.array(draftSceneWithStockSchema).min(1).max(MAX_SCRIPT_SCENES),
 })
 
+export const REAL_ESTATE_ZONE_KEYS = ['exterior', 'ground', 'upper', 'roof', 'amenities', 'other'] as const
+export const realEstateZoneSchema = z.enum(REAL_ESTATE_ZONE_KEYS)
+
 export const photoDraftItemSchema = z.object({
   uploadId: z.string(),
+  /** Zona de la casa a la que pertenece la foto (el humano manda; la visión solo sugiere). */
+  zone: realEstateZoneSchema.optional().default('other'),
   label: z.string().default(''),
   order: z.number().int().min(0),
   visionNotes: z.string().optional().default(''),
@@ -151,7 +156,28 @@ export const copyVariantSchema = z.object({
     .optional(),
 })
 
+export const areaPoiSchema = z.object({
+  name: z.string(),
+  category: z.string(),
+  lat: z.number(),
+  lng: z.number(),
+  distanceM: z.number(),
+  minutes: z.number(),
+  mode: z.enum(['walk', 'drive']),
+})
+
+export const areaDraftSchema = z.object({
+  lat: z.number(),
+  lng: z.number(),
+  pois: z.array(areaPoiSchema),
+  /** Locución de la escena de zona (editable). */
+  narration: z.string().default(''),
+})
+export type AreaDraft = z.infer<typeof areaDraftSchema>
+
 export const realEstateDraftSchema = z.object({
+  /** Análisis de la zona (puntos de interés cercanos); ausente si la ficha no trae coordenadas. */
+  area: areaDraftSchema.optional(),
   title: z.string().optional().default(''),
   summary: z.string().optional().default(''),
   language: z.string().optional(),
@@ -209,6 +235,11 @@ export const propertyInputSchema = z.object({
   bedrooms: z.string().max(20).optional().default(''),
   bathrooms: z.string().max(20).optional().default(''),
   area: z.string().max(40).optional().default(''),
+  /** Coordenadas del pin (texto, como llegan del formulario). Sin ellas no hay análisis de zona. */
+  lat: z.string().max(24).optional().default(''),
+  lng: z.string().max(24).optional().default(''),
+  /** Niveles de la propiedad ("1", "2", "3"…): la IA no inventa plantas. */
+  levels: z.string().max(10).optional().default(''),
   amenities: z.string().max(2000).optional().default(''),
   notes: z.string().max(4000).optional().default(''),
   copyVoices: z.array(z.string()).optional(),

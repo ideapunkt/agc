@@ -12,7 +12,14 @@ export {
 } from './duration'
 export { DEFAULT_VISUAL_MODE, estimateVisualMode, isMotionVisualMode, MAX_AI_SCENES, IMPLEMENTED_VISUAL_MODES, VISUAL_MODE_CATALOG } from './templates'
 export type { VisualMode } from './templates'
-export { includedTourPhotos } from './real-estate'
+export {
+  includedTourPhotos,
+  REAL_ESTATE_ZONES,
+  sortPhotosByZone,
+  zoneLabel,
+  zoneRank,
+} from './real-estate'
+export type { RealEstateZone } from './real-estate'
 export { MAX_SOCIAL_SLIDES } from './constants'
 export {
   CAPTION_FONTS,
@@ -78,3 +85,6 @@ export { overlaysToFrames, normalizeOverlays } from './overlays'
 export { segmentsToFrames } from './recording'
 export { SCENE_TYPE_CATALOG } from './templates'
 export type { SceneType } from './templates'
+
+export { AREA_MAP_SIZE, areaMapHalfExtent, distanceM, fitZoom, mercatorPx, offsetPx } from './geo'
+export type { LatLng } from './geo'

@@ -122,6 +122,22 @@ export function CopyVariantsForm({
                       </li>
                     ))}
                   </ol>
+                  {draft.area ? (
+                    <div className="mt-6 border border-line bg-bg p-4">
+                      <p className="font-mono text-xs text-accent uppercase">Escena de la zona</p>
+                      <p className="mt-2 text-xs text-muted">
+                        Mapa con {draft.area.pois.length} lugares cercanos:{' '}
+                        {draft.area.pois.map((poi) => poi.name).join(' · ')}. Va al final del recorrido. Deja la
+                        locución vacía para omitirla.
+                      </p>
+                      <textarea
+                        name="area_narration"
+                        rows={3}
+                        defaultValue={draft.area.narration}
+                        className="mt-3 w-full border border-line bg-surface px-3 py-2 text-sm leading-relaxed"
+                      />
+                    </div>
+                  ) : null}
                   <div className="mt-6 flex flex-wrap gap-3">
                     <button
                       type="submit"

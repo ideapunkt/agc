@@ -272,6 +272,7 @@ export default async function VideoDetailPage({
             videoId={video.id}
             draft={video.draft as RealEstateDraft}
             bumper={String(video.bumper || '')}
+            levels={String((video.property as { levels?: string } | null)?.levels || '')}
           />
         </div>
       ) : reviewing && gate === 'copy' ? (

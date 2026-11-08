@@ -7,6 +7,9 @@ import {
   listVideoUploads,
   realEstateDraftSchema,
   includedTourPhotos,
+  tourZoneOutline,
+  zoneLabel,
+  REAL_ESTATE_ZONE_KEYS,
   assertTourCast,
   realEstateTourDurationSec,
   nativeClipSec,
@@ -14,9 +17,12 @@ import {
   REAL_ESTATE_MAX_TOUR_PHOTOS,
   type PropertyInput,
   type ProductionProgress,
+  type AreaDraft,
   type RealEstateDraft,
   type UploadRow,
   resolveBumperLook,
+  resolveVideoLook,
+  sortPhotosByZone,
   resumeWithoutCaptionMaster,
 } from '@agc/shared'
 import { chatJson, visionJson } from './openrouter.js'
@@ -30,10 +36,11 @@ import {
   type JobRow,
   type ProduceResult,
 } from './common.js'
-import { voiceAndRender } from './voice-render.js'
+import { analyzeArea, areaMapZoom, downloadAreaMap, AREA_MAP_FILE } from './area.js'
+import { voiceAndRender, type RenderableScene } from './voice-render.js'
 import { resolveCaptionLook, restyleCaptionsIfRequested } from './restyle-captions.js'
 
-type VisionPhoto = { index: number; label: string; notes: string; redundant: boolean }
+type VisionPhoto = { index: number; label: string; notes: string; redundant: boolean; zone?: string }
 
 /** fotos + ficha → elenco humano → visión → copy de la casa → slideshow. */
 export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<ProduceResult> {
@@ -55,6 +62,8 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     target_duration_sec?: number
     captionLook?: unknown
     bumperLook?: unknown
+    videoLook?: unknown
+    assemble?: 'remotion' | 'ffmpeg'
   }
   const orientation = (payload.orientation || video.orientation || 'vertical') as
     | 'horizontal'
@@ -160,6 +169,8 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
         return {
           ...photo,
           label: photo.label.trim() || next.label,
+          // El humano manda: la zona sugerida solo llena las fotos aún sin zona.
+          zone: photo.zone && photo.zone !== 'other' ? photo.zone : next.zone,
           visionNotes: next.notes,
           redundant: next.redundant,
         }
@@ -169,7 +180,9 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
         photos: pending.length,
       })
     }
-    draft.targetDurationSec = realEstateTourDurationSec(included.length, bumper)
+    // Sin humano (modo auto) la visión ordena por zona; en guiado manda el orden que dejó la persona.
+    if (mode === 'auto') draft.photos = sortPhotosByZone(draft.photos)
+    draft.targetDurationSec = realEstateTourDurationSec(includedTourPhotos(draft.photos).length, bumper)
     await pb.collection('videos').update(videoId, {
       draft,
       duration_sec: draft.targetDurationSec,
@@ -216,6 +229,19 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
       photos: included,
       durationSec,
     })
+    if (!draft.area) {
+      // Zona: puntos de interés reales cerca del pin. Si Mapbox falla, el video sale sin esa escena.
+      try {
+        const area = await analyzeArea(property, language)
+        if (area) {
+          draft.area = area
+          await ledger(pb, video.user, videoId, 'openrouter', 1, { step: 'area', pois: area.pois.length })
+          await log({ phase: 'copy', message: 'Zona analizada', line: `area · ${area.pois.length} puntos de interés` })
+        }
+      } catch (err) {
+        await log({ phase: 'copy', message: 'Sin análisis de zona', line: `area skipped · ${err instanceof Error ? err.message : err}` })
+      }
+    }
     if (!draft.selectedCopyKey) draft.selectedCopyKey = draft.copyVariants[0]?.key
     const selected = draft.copyVariants.find((row) => row.key === draft.selectedCopyKey)
     draft.title = selected?.title || draft.title || property.title
@@ -249,6 +275,13 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
   if (!photos.length) throw new Error('No hay fotos en el recorrido')
 
   const scenes = buildScenes(selected, photos)
+  const specsData = propertySpecsData(property, selected.title || property.title, language)
+  const clipSec = nativeClipSec('ken_burns')
+  const videoLook = resolveVideoLook(video, payload)
+  const areaScenes: RenderableScene[] =
+    draft.area && draft.area.narration.trim() && payload.assemble !== 'ffmpeg'
+      ? [areaScene(draft.area, orientation, language, publicDir)]
+      : []
   draft.scenes = scenes.map((scene) => ({
     narration: scene.narration,
     onScreenTitle: scene.onScreenTitle,
@@ -284,12 +317,24 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
     prompt: `${property.title} · ${property.location}`,
     captionLook: draft.captionLook || captionLook,
     bumperLook: draft.bumperLook || bumperLook,
-    defaultClipSec: nativeClipSec('ken_burns'),
-    scenes: scenes.map((scene) => ({
+    defaultClipSec: clipSec,
+    // Montaje Remotion: tarjetas animadas sobre las fotos. `assemble: 'ffmpeg'` conserva el slideshow simple.
+    assemble: payload.assemble === 'ffmpeg' ? 'ffmpeg' : 'remotion',
+    visualMode: payload.assemble === 'ffmpeg' ? undefined : 'motion',
+    videoLook: videoLook.key,
+    // Acento azul propio de inmobiliaria (el del look 'news' es café).
+    themeOverride: { accent: REAL_ESTATE_ACCENT, surface: {} },
+    scenes: [...scenes.map((scene, sceneIndex) => ({
       narration: scene.narration,
       onScreenTitle: scene.onScreenTitle,
       visualQuery: scene.label,
-      resolveMedia: async (index) => {
+      ...(sceneIndex === 0 && specsData && payload.assemble !== 'ffmpeg'
+        ? {
+            motion: { type: 'property_specs', label: '', data: specsData },
+            minPictureSec: clipSec,
+          }
+        : {}),
+      resolveMedia: async (index: number) => {
         const upload = uploadById.get(scene.photoUploadId)
         if (!upload) throw new Error(`Falta la foto de la escena ${index + 1}`)
         const { bytes } = await fetchUploadBytes(pb, upload, '1200x1200')
@@ -297,7 +342,7 @@ export async function produceRealEstate(pb: PocketBase, job: JobRow): Promise<Pr
         await writeFile(join(publicDir, file), bytes)
         return { imageSrc: file }
       },
-    })),
+    })), ...areaScenes],
   })
   return { paused: false }
 }
@@ -325,6 +370,7 @@ function seedDraft(opts: {
       fileName: upload.fileName || '',
       included: true,
       redundant: false,
+      zone: 'other',
     }
   })
   photos.sort((a, b) => a.order - b.order)
@@ -351,7 +397,7 @@ async function describePhotos(
   property: PropertyInput,
   language: string,
   pb: PocketBase,
-): Promise<{ uploadId: string; label: string; notes: string; redundant: boolean }[]> {
+): Promise<{ uploadId: string; label: string; notes: string; redundant: boolean; zone: RealEstateDraft['photos'][number]['zone'] }[]> {
   const uploadById = new Map(uploads.map((row) => [row.id, row]))
   const images: { dataUrl: string; note?: string }[] = []
   for (const photo of pending) {
@@ -369,14 +415,16 @@ async function describePhotos(
 
 Propiedad (ficha; no inventes cuartos de más):
 ${property.title || 'sin título'} · ${property.location || 'sin ubicación'}
-${property.price ? `Precio: ${property.price}\n` : ''}${property.bedrooms ? `Recámaras: ${property.bedrooms}\n` : ''}${property.bathrooms ? `Baños: ${property.bathrooms}\n` : ''}${property.area ? `Superficie: ${property.area}\n` : ''}${property.amenities ? `Amenidades: ${property.amenities}\n` : ''}
+${property.price ? `Precio: ${property.price}\n` : ''}${property.bedrooms ? `Recámaras: ${property.bedrooms}\n` : ''}${property.bathrooms ? `Baños: ${property.bathrooms}\n` : ''}${property.area ? `Superficie: ${property.area}\n` : ''}${property.amenities ? `Amenidades: ${property.amenities}\n` : ''}${property.levels ? `Niveles: ${property.levels}\n` : ''}
 Tareas, en ${language}:
 1. label: el espacio que se VE (máx 4 palabras). Ej. "Cocina", "Fachada", "Recámara".
 2. notes: lo visible y vendible (luz, materiales, vista). Máx 28 palabras. NO es locución de venta.
 3. redundant: true si es el mismo espacio que otra foto de este lote (otro ángulo).
+4. zone: dónde está el espacio dentro de la casa. Solo una de: ${REAL_ESTATE_ZONE_KEYS.join(', ')}.
+   exterior = fachada, jardín, cochera; ground = planta baja (sala, cocina, comedor); upper = planta alta (recámaras, baños de arriba); roof = azotea o terraza; amenities = alberca, gimnasio, áreas comunes; other = no se sabe.${property.levels === '1' ? ' La casa tiene un solo nivel: no uses upper.' : ''}
 
 Responde SOLO JSON:
-{ "photos": [{ "index": number, "label": string, "notes": string, "redundant": boolean }] }
+{ "photos": [{ "index": number, "label": string, "notes": string, "redundant": boolean, "zone": string }] }
 
 index es 0-based según el orden de las imágenes enviadas.`
 
@@ -391,6 +439,9 @@ index es 0-based según el orden de las imágenes enviadas.`
       label: String(row?.label || photo.label || 'Espacio').slice(0, 60),
       notes: String(row?.notes || 'Espacio de la propiedad').slice(0, 280),
       redundant: Boolean(row?.redundant),
+      zone: ((REAL_ESTATE_ZONE_KEYS as readonly string[]).includes(String(row?.zone))
+        ? row?.zone
+        : 'other') as RealEstateDraft['photos'][number]['zone'],
     }
   })
 }
@@ -413,9 +464,11 @@ async function writeCopyVariants(opts: {
   const tour = opts.photos
     .map((photo, i) => {
       const extra = photo.redundant ? ' (ángulo repetido)' : ''
-      return `${i + 1}. ${photo.label || 'espacio'}${extra} — ${photo.visionNotes || ''}`
+      const zone = photo.zone && photo.zone !== 'other' ? ` [${zoneLabel(photo.zone)}]` : ''
+      return `${i + 1}. ${photo.label || 'espacio'}${zone}${extra} — ${photo.visionNotes || ''}`
     })
     .join('\n')
+  const outline = tourZoneOutline(opts.photos)
 
   const clipSec = nativeClipSec('ken_burns')
   const speechSec = Math.max(3.2, clipSec - SPEECH_TAIL_SEC)
@@ -430,6 +483,7 @@ Propiedad (fuente de verdad para números; no inventes):
 - Título: ${opts.property.title}
 - Ubicación: ${opts.property.location}
 ${opts.property.price ? `- Precio: ${opts.property.price}\n` : ''}${opts.property.bedrooms ? `- Recámaras: ${opts.property.bedrooms}\n` : ''}${opts.property.bathrooms ? `- Baños: ${opts.property.bathrooms}\n` : ''}${opts.property.area ? `- Superficie: ${opts.property.area}\n` : ''}${opts.property.amenities ? `- Amenidades: ${opts.property.amenities}\n` : ''}${opts.property.notes ? `- Notas del asesor: ${opts.property.notes}\n` : ''}
+${opts.property.levels ? `- Niveles: ${opts.property.levels}\n` : ''}${outline ? `\nEstructura del recorrido (así lo ve el espectador): ${outline}\n` : ''}
 Fotos del elenco, en este orden (evidencia visual, no checklist):
 ${tour}
 
@@ -441,6 +495,7 @@ Reglas:
 - Contá la propiedad: ubicación, planta social, privados COMO CONJUNTO, amenidades, cierre.
 - Recámaras y baños se mencionan por el dato de la ficha. Una foto de baño basta para decir "tres baños". No recorra cada recámara ni cada baño.
 - El corte foto/texto es aproximado: podés mencionar los baños mientras se ve una recámara.
+- Respeta la estructura: al cambiar de zona (por ejemplo de planta baja a planta alta) haz una transición natural en el fragmento de la primera foto de la nueva zona. Solo menciona niveles que existan en la ficha.
 - NO escribas "esta recámara", "el segundo baño", "otro baño idéntico".
 - Exactamente ${opts.photos.length} fragmentos (uno por foto, mismo orden). Algunos pueden ser puentes cortos; juntos suenan a un solo guion.
 - narration por fragmento: 6 a ${wordsPerScene + 2} palabras. Total ${minWords} a ${maxWords} palabras.
@@ -522,4 +577,69 @@ function splitSentences(text: string, parts: number) {
     out.push(sentences.slice(i * perPart, (i + 1) * perPart).join(' '))
   }
   return out.filter(Boolean)
+}
+
+const SPEC_LABELS: Record<string, Record<'beds' | 'baths' | 'area' | 'levels', string>> = {
+  es: { beds: 'Recámaras', baths: 'Baños', area: 'Superficie', levels: 'Niveles' },
+  en: { beds: 'Bedrooms', baths: 'Baths', area: 'Area', levels: 'Levels' },
+}
+
+/** Datos de la ficha animada de la portada; null si la ficha no trae nada que mostrar. */
+function propertySpecsData(property: PropertyInput, title: string, language: string) {
+  const labels = SPEC_LABELS[language.slice(0, 2)] ?? SPEC_LABELS.es!
+  const raw: { kind: 'beds' | 'baths' | 'area' | 'levels'; value?: string }[] = [
+    { kind: 'beds', value: property.bedrooms },
+    { kind: 'baths', value: property.bathrooms },
+    { kind: 'area', value: property.area },
+    { kind: 'levels', value: property.levels },
+  ]
+  const items = raw
+    .filter((row) => row.value?.trim())
+    .map((row) => ({ kind: row.kind, value: row.value!.trim(), label: labels[row.kind] }))
+  const price = property.price?.trim() || ''
+  if (!items.length && !price) return null
+  return { title, location: property.location || '', price, items }
+}
+
+const REAL_ESTATE_ACCENT = '#1f6fd6'
+
+const MAP_LABELS: Record<string, { heading: string; walk: string; drive: string; min: string }> = {
+  es: { heading: 'La zona', walk: 'a pie', drive: 'en auto', min: 'min' },
+  en: { heading: 'The area', walk: 'walking', drive: 'by car', min: 'min' },
+}
+
+/** Escena final de la zona: mapa animado con los puntos de interés y su locución. */
+function areaScene(
+  area: AreaDraft,
+  orientation: 'horizontal' | 'vertical',
+  language: string,
+  publicDir: string,
+): RenderableScene {
+  const labels = MAP_LABELS[language.slice(0, 2)] ?? MAP_LABELS.es!
+  const zoom = areaMapZoom(area, orientation)
+  return {
+    narration: area.narration.trim(),
+    onScreenTitle: labels.heading,
+    visualQuery: 'area map',
+    motion: {
+      type: 'area_map',
+      label: labels.heading,
+      data: {
+        heading: labels.heading,
+        walkLabel: labels.walk,
+        driveLabel: labels.drive,
+        minLabel: labels.min,
+        mapSrc: AREA_MAP_FILE,
+        zoom,
+        lat: area.lat,
+        lng: area.lng,
+        pois: area.pois,
+      },
+    },
+    minPictureSec: 9,
+    resolveMedia: async () => {
+      await downloadAreaMap({ area, zoom, publicDir })
+      return {}
+    },
+  }
 }

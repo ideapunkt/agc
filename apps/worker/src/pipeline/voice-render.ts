@@ -38,6 +38,8 @@ export type RenderableScene = {
   narration: string
   /** Escena gráfica (modo `motion`): sin clip, la duración la fija la voz. */
   motion?: { type: string; label?: string; data?: Record<string, unknown> }
+  /** Duración mínima de la toma gráfica (la voz sola la dejaría más corta que las fotos vecinas). */
+  minPictureSec?: number
   onScreenTitle?: string
   visualQuery?: string
   /** Descarga o genera el asset visual justo antes del TTS de esa escena. */
@@ -192,7 +194,7 @@ export async function voiceAndRender(opts: {
     const videoPath = media.videoSrc ? join(opts.publicDir, media.videoSrc) : undefined
     const imagePath = media.imageSrc ? join(opts.publicDir, media.imageSrc) : undefined
     const pictureDur = scene.motion
-      ? Math.max(3, Math.round((tts.durationSec + 0.6) * 10) / 10)
+      ? Math.max(3, scene.minPictureSec || 0, Math.round((tts.durationSec + 0.6) * 10) / 10)
       : await scenePictureDuration({
           videoPath,
           defaultClipSec,

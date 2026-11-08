@@ -47,6 +47,8 @@ export const SceneLayer: React.FC<{
   const layout = layoutFor(vertical)
   const content = isContentScene(scene)
   const hasMedia = Boolean(scene.videoSrc || scene.imageSrc)
+  // Mapa de zona en versión clara: subtítulos con tinta oscura para que se lean sobre el fondo crema.
+  const lightMap = (scene.type === 'area_map' || scene.type === 'property_specs') && scene.data?.tone !== 'dark'
   const lightBackdrop = content && !hasMedia && look.surface.tone === 'light'
   // Gráfico sobre foto: siempre texto claro sobre velo oscuro, aunque el look sea claro.
   const photoGraphic = content && hasMedia
@@ -137,7 +139,16 @@ export const SceneLayer: React.FC<{
           />
         </>
       ) : null}
-      {photoGraphic ? (
+      {photoGraphic && scene.type === 'property_specs' ? (
+        <AbsoluteFill
+          style={{
+            background:
+              scene.data?.tone === 'dark'
+                ? 'linear-gradient(180deg, rgba(6,6,8,0.62) 0%, rgba(6,6,8,0.08) 34%, rgba(6,6,8,0.12) 52%, rgba(6,6,8,0.78) 100%)'
+                : 'linear-gradient(180deg, rgba(243,240,234,0.88) 0%, rgba(243,240,234,0.15) 32%, rgba(243,240,234,0.1) 52%, rgba(243,240,234,0.9) 100%)',
+          }}
+        />
+      ) : photoGraphic ? (
         <AbsoluteFill
           style={{
             background:
@@ -185,7 +196,7 @@ export const SceneLayer: React.FC<{
           look={captionLook}
           liftForContact={look.contactStrip}
           letterbox={look.letterbox}
-          ink={lightBackdrop ? look.surface.ink : undefined}
+          ink={lightBackdrop ? look.surface.ink : lightMap ? '#1b1d21' : undefined}
         />
       ) : null}
     </AbsoluteFill>

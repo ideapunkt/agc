@@ -12,6 +12,7 @@
     "@agc/remotion": "*",
     "@agc/shared": "*",
     "@remotion/player": "^4.0.297",
+    "mapbox-gl": "^3.9.4",
     "next": "^15.5.2",
     "pocketbase": "^0.26.2",
     "react": "^19.1.0",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.4",
+    "@types/mapbox-gl": "^3.4.1",
     "@types/node": "^22.10.0",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",

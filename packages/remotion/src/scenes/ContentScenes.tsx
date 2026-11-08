@@ -6,6 +6,7 @@ import type { MotionSceneType, SceneProps } from '../types'
 import { sceneTheme } from './Backdrop'
 import { ChartScene, CompareScene, KineticScene, TimelineScene } from './DataScenes'
 import { GalleryScene, SplitScene } from './MediaScenes'
+import { AreaMapScene, PropertySpecsScene } from './PropertyScenes'
 import { BadgeScene, DialogScene, FrameScene, HighlightScene, ProgressScene, TerminalScene } from './RichScenes'
 import { AccentBar, Frame, cardStyle, displayFamily, Label, SubText, Words, list, text, type ContentProps } from './parts'
 
@@ -213,6 +214,8 @@ const REGISTRY: Partial<Record<MotionSceneType, React.FC<ContentProps>>> = {
   dialog: DialogScene,
   split: SplitScene,
   gallery: GalleryScene,
+  property_specs: PropertySpecsScene,
+  area_map: AreaMapScene,
 }
 
 /** ¿La escena es gráfica (se dibuja por código) en lugar de un plano de video? */

@@ -32,6 +32,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           title: String(form.get('copy_title') || '') || undefined,
           summary: String(form.get('copy_summary') || '') || undefined,
           narration: String(form.get('copy_narration') || '') || undefined,
+          areaNarration: form.has('area_narration') ? String(form.get('area_narration') || '') : undefined,
           scenes: copyScenesFromForm(form),
         })
       } else {

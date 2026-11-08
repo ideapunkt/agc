@@ -57,6 +57,10 @@ export type MotionSceneType =
   | 'dialog'
   | 'split'
   | 'gallery'
+  /** Ficha animada de una propiedad (solo real estate). */
+  | 'property_specs'
+  /** Mapa de la zona con puntos de interés (solo real estate). */
+  | 'area_map'
 
 export type SceneProps = {
   /** Por defecto `footage`. El resto son escenas gráficas dibujadas por código. */

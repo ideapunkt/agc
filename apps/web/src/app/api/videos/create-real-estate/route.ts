@@ -13,6 +13,12 @@ import {
   bumperLookFromBody,
 } from '@/server/create'
 
+/** Coordenada válida en texto; vacía si viene rota o fuera de rango. */
+function coord(raw: string, limit: number) {
+  const value = Number(raw)
+  return raw && Number.isFinite(value) && Math.abs(value) <= limit ? String(value) : ''
+}
+
 export async function POST(req: Request) {
   const { user, account } = await requireAccount()
   const { isJson, body, files } = await readCreateBody(req)
@@ -30,6 +36,9 @@ export async function POST(req: Request) {
     bedrooms: str(raw, 'bedrooms'),
     bathrooms: str(raw, 'bathrooms'),
     area: str(raw, 'area'),
+    levels: str(raw, 'levels'),
+    lat: coord(str(raw, 'lat'), 90),
+    lng: coord(str(raw, 'lng'), 180),
     amenities: str(raw, 'amenities'),
     notes: str(raw, 'notes'),
     copyVoices: list(raw, 'copyVoices'),

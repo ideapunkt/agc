@@ -5,6 +5,7 @@ import {
   assetsDraftSchema,
   reopenStageInput,
   realEstateDraftSchema,
+  realEstateZoneSchema,
   socialDraftSchema,
   type AssetsDraft,
   type DraftStock,
@@ -340,6 +341,11 @@ async function loadGateVideo(
 }
 
 /** Reordena, reetiqueta y cura el elenco de un proyecto real estate en gate=photo_order. */
+function parseZone(value?: string) {
+  const parsed = realEstateZoneSchema.safeParse(value)
+  return parsed.success ? parsed.data : undefined
+}
+
 export async function updateRealEstatePhotos(
   pb: PocketBase,
   accountId: string,
@@ -350,6 +356,7 @@ export async function updateRealEstatePhotos(
     order?: number
     visionNotes?: string
     included?: boolean
+    zone?: string
   }[],
 ) {
   const video = await loadGateVideo(pb, accountId, videoId, 'photo_order')
@@ -367,6 +374,7 @@ export async function updateRealEstatePhotos(
         label: row.label ?? existing.label,
         visionNotes: row.visionNotes ?? existing.visionNotes,
         included: row.included ?? existing.included,
+        zone: parseZone(row.zone) ?? existing.zone,
         order: i,
       })
       byId.delete(row.uploadId)
@@ -411,6 +419,8 @@ export async function selectCopyVariant(
     title?: string
     summary?: string
     narration?: string
+    /** Locución de la escena de zona; vacía la quita del video. */
+    areaNarration?: string
     scenes?: { narration: string; onScreenTitle?: string; photoUploadId?: string }[]
   },
 ) {
@@ -433,6 +443,7 @@ export async function selectCopyVariant(
   } else if (edits?.narration) {
     variant.narration = edits.narration
   }
+  if (draft.area && edits?.areaNarration !== undefined) draft.area.narration = edits.areaNarration.trim()
   draft.selectedCopyKey = variant.key
   draft.title = variant.title
   draft.summary = variant.summary

@@ -1,5 +1,6 @@
 'use client'
 
+import { LocationPicker } from '@/components/LocationPicker'
 import { useState } from 'react'
 import {
   DEFAULT_DURATION_SEC,
@@ -984,13 +985,14 @@ function RealEstateForm({ catalog }: { catalog: HubCatalog }) {
           <span className={labelClass}>Título de la propiedad</span>
           <input name="title" required maxLength={200} className={fieldClass} />
         </label>
-        <label className="block">
-          <span className={labelClass}>Ubicación</span>
-          <input name="location" required maxLength={200} className={fieldClass} />
-        </label>
       </div>
+      <LocationPicker inputClass={fieldClass} labelClass={labelClass} />
 
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+        <label className="block">
+          <span className={labelClass}>Niveles</span>
+          <input name="levels" maxLength={10} placeholder="2" inputMode="numeric" className={fieldClass} />
+        </label>
         <label className="block">
           <span className={labelClass}>Precio</span>
           <input name="price" maxLength={80} placeholder="$4,200,000" className={fieldClass} />
